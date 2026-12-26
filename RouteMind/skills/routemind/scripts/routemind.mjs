@@ -24,15 +24,45 @@ import {padAudit,bindFootprints,recheckBindings,bindingPage} from './pad-proof.m
 import {terminalScan,repairTerminals,recheckTerminals,terminalPage,recheckTerminalPours} from './terminals.mjs';
 import {routeBus,recheckBus,busPage} from './bus.mjs';
 import {camAudit,normalizeRounds,recheckRounds,camPage} from './cam.mjs';
+import {laneMap,laneNets,laneAudit,lanePage,tuneLane,recheckLane,estimateDelay} from './lanes.mjs';
 import {captureTerminals} from './terminal-capture.mjs';
 const read=path=>readFileSync(path,'utf8');
 const json=path=>JSON.parse(read(path).replace(/^\uFEFF/,''));
 const print=obj=>console.log(JSON.stringify(obj,null,2));
 const [cmd,...a]=process.argv.slice(2);
 const capture=(prefix,full=true)=>Object.fromEntries(['net','pads','drc','fmt',...(full?['lines','lengths']:[])].map(k=>[k,json(prefix+'-'+k+'.json')]));
+const laneData=p=>({...capture(p),bus:json(p+'-bus.json')});
 const camData=p=>({...capture(p),cam:json(p+'-cam.json')});
 try {
-  if(cmd==='capture-cam'&&a.length===3){
+  if(cmd==='lane-map'&&a.length===1){
+    print(laneMap(read(a[0])));
+  }else if(cmd==='capture-lanes'&&a.length===4){
+    print(captureTerminals(a[0],a[1],a[2],undefined,laneNets(json(a[3]))));process.exitCode=2;
+  }else if(cmd==='lane-scan'&&[3,4].includes(a.length)){
+    const [file,prefix,config,page]=a,src=read(file);
+    const report=laneAudit(src,laneData(prefix),json(config));
+    if(page&&!page.endsWith('.html'))throw Error('需要新的 HTML 文件');
+    if(page)writeFileSync(page,lanePage(src,report),{flag:'wx'});
+    print(report);process.exitCode=2;
+  }else if(cmd==='lane-delay'&&a.length===4){
+    print(estimateDelay(laneAudit(read(a[0]),laneData(a[1]),json(a[2])),json(a[3])));process.exitCode=2;
+  }else if(cmd==='tune-lane'&&[5,6].includes(a.length)){
+    const [file,prefix,config,request,out,page]=a;
+    if(out!=='-'&&!out.endsWith('.candidate.epcb2'))throw Error('需要新的 .candidate.epcb2 文件');
+    if(page&&!page.endsWith('.html'))throw Error('需要新的 HTML 文件');
+    const src=read(file),data=laneData(prefix),map=json(config),req=json(request);
+    const {candidate,report}=tuneLane(src,data,map,req);
+    if(page)writeFileSync(page,lanePage(src,laneAudit(src,data,map),candidate,req,report),{flag:'wx'});
+    if(out!=='-')writeFileSync(out,candidate,{flag:'wx'});
+    print({...report,written:out!=='-'});process.exitCode=2;
+  }else if(cmd==='recheck-lane'&&[10,11].includes(a.length)){
+    const [file,prefix,config,request,out,trial,saved,repour,isolated,last,page]=a;
+    if(page&&!page.endsWith('.html'))throw Error('需要新的 HTML 文件');
+    const src=read(file),data=laneData(prefix),map=json(config),req=json(request),candidate=read(out);
+    const report=recheckLane(src,data,map,req,candidate,laneData(trial),read(saved),json(repour),read(isolated),laneData(last));
+    if(page)writeFileSync(page,lanePage(src,laneAudit(src,data,map),candidate,req,report),{flag:'wx'});
+    print(report);process.exitCode=2;
+  }else if(cmd==='capture-cam'&&a.length===3){
     print(captureTerminals(...a,undefined,undefined,true));process.exitCode=2;
   }else if(cmd==='cam-audit'&&[2,3].includes(a.length)){
     const [file,prefix,page]=a;
@@ -303,6 +333,12 @@ try {
     console.log('routemind.mjs migrate-legacy board.epcb2 format.json pcb-net.json sha256 [out.candidate.epcb2]');
     console.log('routemind.mjs footprints board.epcb2 pcb-net.json inspect.json [out.html]');
     console.log('routemind.mjs pair-lengths board.epcb2 lengths.json');
+    console.log('routemind.mjs lane-map board.epcb2');
+    console.log('routemind.mjs capture-lanes session-id board.epcb2 prefix map.json');
+    console.log('routemind.mjs lane-scan board.epcb2 prefix map.json [review.html]');
+    console.log('routemind.mjs lane-delay board.epcb2 prefix map.json model.json');
+    console.log('routemind.mjs tune-lane board.epcb2 prefix map.json request.json out.candidate.epcb2|- [review.html]');
+    console.log('routemind.mjs recheck-lane board.epcb2 prefix map.json request.json candidate.epcb2 trial-prefix saved.epcb2 repour.json isolated.epcb2 final-prefix [review.html]');
     console.log('routemind.mjs capture-cam session-id board.epcb2 prefix');
     console.log('routemind.mjs cam-audit board.epcb2 prefix [review.html]');
     console.log('routemind.mjs normalize-rounds board.epcb2 prefix request.json out.candidate.epcb2');

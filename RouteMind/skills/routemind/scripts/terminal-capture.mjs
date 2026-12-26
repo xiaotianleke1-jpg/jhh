@@ -15,7 +15,7 @@ export function captureTerminals(session,file,prefix,run=execFileSync,nets,cam=f
   const board=realpathSync(file),src=readFileSync(board,'utf8'),b=parseBoard(src);
   const scripts={net:'legacy-net',pads:'native-pads',drc:'native-check',lines:'native-lines',lengths:'native-pair-lengths'};
   if(nets!==undefined){
-    check(Array.isArray(nets)&&nets.length&&nets.length<=16&&new Set(nets).size===nets.length&&
+    check(Array.isArray(nets)&&nets.length&&nets.length<=320&&new Set(nets).size===nets.length&&
       nets.every(n=>typeof n==='string'&&b.nets.has(n)),'需要总线报告中的网络');
     scripts.bus='native-bus';
   }

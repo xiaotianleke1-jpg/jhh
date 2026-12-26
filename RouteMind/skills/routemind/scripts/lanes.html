@@ -1,0 +1,148 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>jhh · 内存布线复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172f43;background:#f0f4f7;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{background:#122d41;color:white;padding:16px 3vw}header b{font-size:19px}header span{color:#ffcc83}
+main{margin:16px auto;width:95%;max-width:1560px}
+section,.panel{border:1px solid #d5e0e7;border-radius:12px;background:white;overflow:hidden;min-width:0;padding:13px 16px}
+section{margin-bottom:14px}h2{font-size:17px;margin:0}p{margin:6px 0;color:#496175}
+button,input,select{font:inherit;color:inherit;padding:6px 11px;border:1px solid #c3d4dd;background:white;border-radius:7px;max-width:100%}
+button{cursor:pointer}button:hover{background:#eef6fa}button[aria-pressed=true],#save{background:#086861;color:white;border-color:#086861}
+button:disabled{opacity:.5;cursor:default}small{font-size:12px;color:#567084}
+#groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:5px;margin-top:9px}
+#groups button{display:grid;gap:4px;font:13px/1.5 Consolas,monospace;padding:5px 1px}
+#groups .alert{box-shadow:inset 0 -4px #ff8a54}#groups .swap{box-shadow:inset 0 -4px #9477de}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(385px,35%);gap:14px;margin-bottom:14px}
+#plot{padding:0}nav{padding:12px 15px}canvas{display:block;width:100%;height:clamp(340px,45vh,700px);background:#0c2233;touch-action:none;cursor:grab}
+#legend{background:#122d41;color:#c3dce6;padding:9px 14px;font-size:13px}#info{padding:8px 14px;overflow-wrap:anywhere}
+#nets button,.cols{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:4px;font:13px/1.4 Consolas,monospace;width:100%;text-align:right;padding:6px 4px;border-color:transparent}
+#nets span:first-child,.cols span:first-child{text-align:left;overflow-wrap:anywhere}
+#nets i{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;border:1px solid #3453}
+#nets button[aria-pressed=true]{color:#064846;background:#e3f5f2;border:1px solid #73bbb0}
+.cols{color:#5e7383;font-size:12px;margin-top:4px}
+#summary{margin-top:8px;padding:8px;background:#edf5f7;border-radius:7px}
+#notice{background:#fff5dd;color:#714514;padding:10px 14px;border-radius:8px;margin:11px 0}
+#ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+label{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap}input[type=number]{width:110px}input[type=checkbox]{accent-color:#086861}
+summary{cursor:pointer;font-weight:600}#more{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+@media(max-width:950px){.grid{grid-template-columns:100%}section,.panel{padding:10px}#groups{grid-template-columns:repeat(4,minmax(0,1fr))}#groups button{font-size:12px}canvas{height:43vh}header b{font-size:16px}}
+</style>
+<header><b>jhh　/　内存布线复核</b><div id="meta"></div><span>HOLD · 待工程确认</span></header>
+<main>
+<section><div class="row"><h2>各组相对同通道的偏差　/ mil</h2><small>输入板　橙色为统计异常　紫色为选通对顺序与分组相反</small></div>
+<div id="groups"></div></section>
+<div class="grid"><div class="panel" id="plot">
+<nav><h2 id="title"></h2><div class="row"><button id="before">输入</button><button id="after">补长后</button><button id="reset">复位</button></div></nav>
+<canvas aria-label="组内数据与选通走线，点击右侧网络高亮"></canvas>
+<div id="legend">虚线为选通线 · 粗亮线为替换段 · 滚轮缩放 · 拖动平移</div>
+<div id="info"></div></div>
+<div class="panel"><div class="row"><h2>平面长度　/ mil</h2><button id="all">显示全部</button></div>
+<div class="cols"><span>网络</span><span>线长</span><span>减选通均值</span></div><div id="nets"></div>
+<div id="summary"></div></div></div>
+<div id="notice"></div>
+<section><details id="settings"><summary>准备局部补长请求</summary>
+<p>仅处理原输入的整组数据线。先根据引脚表核实映射，再输入设计要求。同通道统计值仅用于实验。</p>
+<div id="ctl"><label>相对选通偏移 / mil<input type="number" id="offset" step="any"></label><label>容差 ± mil<input type="number" id="tolerance" step="any"></label>
+<button id="peer">填入同通道中位数</button></div>
+<div id="more"></div><p><label>已复核的顶层约束区<select id="region"><option value="">不放行约束区</option></select></label></p>
+<label><input type="checkbox" id="confirm">已核实引脚、分组与间距，理解仅输出实验副本</label>
+<button id="save" disabled>导出请求</button><p id="msg"></p></details></section>
+<div class="row"><small id="help"></small><button id="model">导出延时参数模板</button></div>
+</main>
+<script>
+const {audit,geometry,changed,req,result,model}=/*DATA*/;
+const $=s=>document.querySelector(s),set=(s,t)=>$(s).textContent=t,fmt=x=>x.toFixed(3),sign=x=>(x>0?'+':'')+fmt(x);
+const colors=['#54dace','#f9c961','#f786ab','#91abff','#a6de69','#fc906d','#68d0ff','#ce9efb','#f6fafc','#cbd4de'];
+const gs=audit.groups,tracks=new Map(geometry),updates=new Map((changed||[]).map(([n,list,added])=>[n,{list,added}]));
+const c=$('canvas'),ctx=c.getContext('2d');let g,after,active=-1,k=1,x,y,w,h,drag=null;
+const modes={UNDECLARED:'网表未声明选通差分对',AS_LISTED:'选通对与映射顺序一致',REVERSED:'选通对的正负顺序与映射相反，请查引脚表',CONFLICT:'差分声明冲突，禁止补长'};
+set('#meta',gs.length+' 组 · '+audit.nets+' 条网络 · '+(result?.actual?'嘉立创重开复测':result?'离线试算':'原生测量'));
+set('#help',audit.warning+' 图中仅叠加当前组的顶层与信号内层，省略铺铜及其他网络。');
+const fields=[['clearanceMil','走线'],['holeGapMil','过孔'],['padGapMil','焊盘'],['edgeMil','板边']];
+for(const [id,title] of fields){const l=document.createElement('label'),i=document.createElement('input');i.id=id;i.type='number';i.step='any';l.append(title+'间距 / mil',i);$('#more').append(l)}
+for(const [i,a] of audit.regions.entries())$('#region').add(new Option(a.safeRule+' · '+a.id,i));
+function saveJSON(name,data){
+ const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+$('#model').onclick=()=>saveJSON('delay-model.json',model);
+const buttons=gs.map(t=>{
+ const b=document.createElement('button');b.className=t.finding==='OUTLIER'?'alert':t.assignment==='REVERSED'?'swap':'';
+ const label=document.createElement('b');label.textContent=t.id;b.append(label,t.deviationMil==null?'—':sign(t.deviationMil));b.onclick=()=>select(t);
+ $('#groups').append(b);return b;
+});
+function select(t){
+ g=t;active=-1;const r=req?.group===g.id?req:null;after=!!r;
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',gs[i]===g));
+ $('#confirm').checked=false;$('#after').disabled=!r;$('#peer').disabled=g.baselineMil==null;
+ $('#region').value=r?.region?String(audit.regions.findIndex(a=>a.id===r.region.id)):'';
+ $('#offset').value=r?.offsetMil??'';$('#tolerance').value=r?.toleranceMil??'';
+ for(const [id] of fields)$('#'+id).value=r?.[id]??'';
+ set('#title',g.id+'　'+g.from+' → '+g.to+'　层 '+g.layer);
+ refresh();fit();check();
+}
+function check(){
+ const v=s=>$(s).valueAsNumber;
+ const min=g.strobeMil+v('#offset')+v('#tolerance');
+ const tooLong=g.members.slice(0,8).some(t=>t.lengthMil>min+1e-6);
+ const ok=Number.isFinite(min)&&v('#tolerance')>0&&fields.every(([id])=>v('#'+id)>0);
+ $('#save').disabled=!ok||tooLong||!$('#confirm').checked||g.assignment==='CONFLICT';
+ set('#msg',tooLong?'已有走线超过目标上限，局部补长无法缩短。':ok?'实验绝对目标 '+fmt(min-v('#tolerance'))+' mil。导出后仍需命令行检查规则与可行性。':'请填写全部长度与间距。');
+}
+$('#settings').oninput=check;$('#peer').onclick=()=>{$('#offset').value=g.baselineMil;check()};
+$('#save').onclick=()=>{
+ check();if($('#save').disabled)return;
+ const next={...(req?.group===g.id?req:{}),sha256:audit.source,mapping:audit.mapping,group:g.id,confirmPins:true,offsetMil:$('#offset').valueAsNumber,toleranceMil:$('#tolerance').valueAsNumber,acceptIgnored:audit.ignored,acceptDeleted:audit.deleted};
+ for(const [id] of fields)next[id]=$('#'+id).valueAsNumber;
+ delete next.region;
+ if($('#region').value!=='')next.region=audit.regions[Number($('#region').value)];
+ saveJSON('lane-request.json',next);
+};
+function paths(t){return after&&updates.has(t.net)?[...tracks.get(t.net).filter(s=>s[4]!==g.layer),...updates.get(t.net).list]:tracks.get(t.net)}
+function value(t){return after?(result.actual?.[t.net]??result.jobs.find(j=>j.net===t.net)?.lengthMil??t.lengthMil):t.lengthMil}
+function refresh(){
+ $('#before').setAttribute('aria-pressed',!after);$('#after').setAttribute('aria-pressed',after);
+ $('#nets').replaceChildren();
+ g.members.forEach((t,i)=>{
+  const b=document.createElement('button'),n=value(t);
+  for(const v of [t.net,fmt(n),sign(n-g.strobeMil)]){const s=document.createElement('span');s.textContent=v;b.append(s)}
+  const dot=document.createElement('i');dot.style.background=colors[i];b.firstChild.prepend(dot);
+  b.setAttribute('aria-pressed',i===active);b.onclick=()=>{active=active===i?-1:i;refresh();render()};$('#nets').append(b);
+ });
+ const t=g.members[active];
+ set('#info',t?t.net+'　'+t.from+'.'+t.pin+' → '+t.to+'.'+t.dest+'　顶层 '+fmt(t.topMil)+'　内层 '+fmt(value(t)-t.topMil)+' mil':'点击网络高亮并查看引脚与分层长度。');
+ const lens=g.members.slice(0,8).map(value).sort((a,b)=>a-b);
+ set('#summary','组内极差 '+fmt(lens[7]-lens[0])+' mil　选通对差 '+fmt(g.strobeDiffMil)+' mil　数据相对选通的偏移中位数 '+sign((lens[3]+lens[4])/2-g.strobeMil)+' mil');
+ set('#notice',modes[g.assignment]+'。'+(g.baselineMil!=null?g.peers+' 组参考中位数 '+sign(g.baselineMil)+' mil。':'参考组不足。')+
+ (after&&result.drc?'飞线 '+result.ratlines.join(' → ')+'　DRC '+result.drc.join(' → ')+'。':after?'候选尚未重铺复测。':'')+' 几何比较不能证明时序合格。');
+}
+function fit(){
+ const p=g.members.flatMap(t=>paths(t).flatMap(s=>[s.slice(0,2),s.slice(2,4)])),lo=i=>Math.min(...p.map(q=>q[i])),hi=i=>Math.max(...p.map(q=>q[i]));
+ w=c.clientWidth;h=c.clientHeight;c.width=w*devicePixelRatio;c.height=h*devicePixelRatio;
+ k=Math.min((w-34)/(hi(0)-lo(0)+10),(h-34)/(hi(1)-lo(1)+10));x=(w-k*(hi(0)+lo(0)))/2;y=(h+k*(hi(1)+lo(1)))/2;render();
+}
+function render(){
+ const z=devicePixelRatio;ctx.setTransform(z,0,0,z,0,0);ctx.clearRect(0,0,w,h);
+ ctx.strokeStyle='#19374b';ctx.lineWidth=1;
+ for(let a=0;a<w;a+=40){ctx.beginPath();ctx.moveTo(a,0);ctx.lineTo(a,h);ctx.stroke()}
+ for(let a=0;a<h;a+=40){ctx.beginPath();ctx.moveTo(0,a);ctx.lineTo(w,a);ctx.stroke()}
+ ctx.lineCap='round';
+ for(const [i,t] of g.members.entries()){
+  const bright=active<0||i===active;ctx.globalAlpha=bright?1:.14;
+  const stroke=(items,width)=>{ctx.lineWidth=width;ctx.strokeStyle=colors[i];ctx.beginPath();for(const [a,b,u,v] of items){ctx.moveTo(x+a*k,y-b*k);ctx.lineTo(x+u*k,y-v*k)}ctx.stroke()};
+  if(i>=8)ctx.setLineDash([4,4]);
+  stroke(paths(t),active===i?2.8:1.35);ctx.setLineDash([]);
+  if(after&&updates.has(t.net))stroke(updates.get(t.net).added,3.1);
+  const via=tracks.get(t.net).find(s=>s[4]===null);ctx.beginPath();ctx.arc(x+via[0]*k,y-via[1]*k,Math.max(2,9*k),0,Math.PI*2);ctx.stroke();
+ }
+ ctx.globalAlpha=1;
+}
+c.onwheel=e=>{e.preventDefault();const f=Math.min(50,Math.max(.01,k*Math.exp(-e.deltaY*.001)))/k;k*=f;x=e.offsetX+(x-e.offsetX)*f;y=e.offsetY+(y-e.offsetY)*f;render()};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.offsetX-x,e.offsetY-y]};
+c.onpointermove=e=>{if(drag){x=e.offsetX-drag[0];y=e.offsetY-drag[1];render()}};
+c.onpointerup=c.onpointercancel=()=>drag=null;
+$('#before').onclick=()=>{after=false;refresh();render()};$('#after').onclick=()=>{after=true;refresh();render()};
+$('#reset').onclick=fit;$('#all').onclick=()=>{active=-1;refresh();render()};
+select(gs.find(t=>t.id===req?.group)??gs.find(t=>t.finding==='OUTLIER')??gs[0]);new ResizeObserver(fit).observe(c);
+</script></html>

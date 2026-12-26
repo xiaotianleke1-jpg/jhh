@@ -2,7 +2,7 @@
 const target=await eda.dmt_SelectControl.getCurrentDocumentInfo();
 const {nets}=__CLI__.args??{};
 if(target?.documentType!==3||!target.tabId||!target.uuid||!target.parentProjectUuid||
- !Array.isArray(nets)||!nets.length||nets.length>32||!nets.every(n=>typeof n==='string'&&n.trim())||
+ !Array.isArray(nets)||!nets.length||nets.length>320||!nets.every(n=>typeof n==='string'&&n.trim())||
  new Set(nets).size!==nets.length)throw Error('需要目标 PCB 与唯一的网络清单');
 const verify=async()=>{
  const current=await eda.dmt_SelectControl.getCurrentDocumentInfo();

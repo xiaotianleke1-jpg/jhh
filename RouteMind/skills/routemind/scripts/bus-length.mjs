@@ -1,5 +1,16 @@
 // Tune grid paths by adding chamfered jogs. Work in whole grid steps;
 // the same construction applies to cardinal and 45-degree diagonals.
+import {lineDistance} from './copper.mjs';
+// An already tuned trace may fold back into an apparently empty bay. Check
+// the proposed offset against every original span except the one it replaces.
+function freeOnTrace(points,path,skip,r){
+ for(let i=1;i<points.length;i++){
+  for(let j=1;j<path.length;j++){
+   if(j!==skip&&lineDistance(points[i-1],points[i],path[j-1],path[j])<r.widthMil+r.clearanceMil-1e-7)return false;
+  }
+ }
+ return true;
+}
 const dist=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
 export const length=p=>p.slice(1).reduce((s,v,i)=>s+dist(p[i],v),0);
 const cost=p=>length(p)+4*p.length+5*p.slice(1).filter((v,i)=>dist(p[i],v)<3.5).length;
@@ -101,7 +112,7 @@ function spread(t,routes,grid,r){
     for(const sign of [-1,1]){
       const y=sign*height;
       const path=[[m,0],[m+height,y],[n-m-height,y],[n-m,0]];
-      if(!clear(path))continue;
+      if(!clear(path)||!freeOnTrace(path.map(p=>point(...p)),t.path,i,r))continue;
       const score=routes.filter(v=>v!==t).reduce((acc,v)=>{
         for(let j=1;j<v.path.length;j++){
           const a=v.path[j-1],b=v.path[j];
@@ -155,6 +166,7 @@ function tune(t,routes,grid,r){
     if(leftover>r.toleranceMil&&leftover<26)h-=Math.ceil((26-leftover)/(2*e.u));
     if(h<2*e.chamfer+Math.ceil(4/e.u)||!e.clear(e.teeth(h)))continue;
     const path=e.teeth(h).map(p=>e.point(...p));
+    if(!freeOnTrace(path,t.path,e.i,r))continue;
     const gain=length(path)-dist(path[0],path.at(-1));
     if(gain>remaining+r.toleranceMil)continue;
     chosen.push({...e,path});
@@ -166,6 +178,13 @@ function tune(t,routes,grid,r){
 }
 export function matchLengths(routes,grid,r){
   for(const t of [...routes].reverse())polish(t,grid,routes,r);
+  extendRoutes(routes,grid,r);
+}
+export function extendRoutes(routes,grid,r){
+  for(const t of routes)for(const p of t.path){
+    const idx=grid.index(p);
+    if(idx<0||idx>=grid.W*grid.H||dist(grid.xy(idx),p)>1e-6)throw Error('补长路径在网格之外或未对齐');
+  }
   const ascending=[...routes].sort((a,b)=>total(a)-total(b));
   for(const t of ascending)t.untuned=total(t);
   for(const t of [...ascending].reverse())spread(t,routes,grid,r);

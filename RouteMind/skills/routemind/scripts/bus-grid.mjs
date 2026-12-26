@@ -2,9 +2,9 @@
 // only. The resulting copper is checked again against continuous geometry.
 const sq=x=>x*x;
 const check=(v,msg)=>{if(!v)throw Error(msg)};
-export function channelGrid(b,links,r){
+export function channelGrid(b,links,r,existing=[]){
   const step=r.stepMil,rad=r.widthMil/2,margin=r.marginMil;
-  const points=links.flatMap(t=>[t.at,t.pad.center]);
+  const points=links.flatMap(t=>[t.at,t.pad.center]).concat(existing);
   const min=i=>Math.floor((Math.min(...points.map(p=>p[i]))-margin)/step);
   const max=i=>Math.ceil((Math.max(...points.map(p=>p[i]))+margin)/step);
   const x0=min(0),y0=min(1),W=max(0)-x0+1,H=max(1)-y0+1,N=W*H;

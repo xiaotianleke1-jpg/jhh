@@ -24,7 +24,7 @@ function inspectPath(path,net){
     }
   }
 }
-function checkCopper(b,r,routes){
+export function checkCopper(b,r,routes){
   const all=[],fixed=[...b.shapes,...b.arcs],features=[...b.features,...b.guards];
   const cfg={clearanceMil:r.padGapMil,keepoutMarginMil:r.padGapMil,edgeMarginMil:r.edgeMil};
   let minNew=Infinity,minExisting=Infinity;
@@ -91,9 +91,9 @@ const empty=v=>v&&typeof v==='object'&&Object.keys(v).length===0;
 const positive=n=>Number.isFinite(n)&&n>0;
 const canonical=items=>items.map(e=>JSON.stringify(e,(k,v)=>k==='globalIndex'?undefined:v)).sort();
 const spread=a=>round(Math.max(...a)-Math.min(...a));
-function validate(proof,r){
+export function validate(proof,r,existing=false){
   const {state:{b}}=proof;
-  const sizes=['pitchMil','widthMil','diameterMil','holeMil','clearanceMil','holeGapMil','padGapMil','edgeMil',
+  const sizes=[...(existing?[]:['pitchMil']),'widthMil','diameterMil','holeMil','clearanceMil','holeGapMil','padGapMil','edgeMil',
     'targetMil','toleranceMil','marginMil'];
   keys(r,[...sizes,'sha256','acceptIgnored','acceptDeleted','from','to','layer','stepMil','region','nets','avoid']);
   check(b.digest===r.sha256&&r.acceptIgnored===b.ignored.length&&r.acceptDeleted===b.deleted,'版本或复核记录不匹配');
@@ -107,7 +107,7 @@ function validate(proof,r){
     '需要完整的未锁定内层信号板');
   check(sizes.every(k=>positive(r[k]))&&[.5,1].includes(r.stepMil)&&r.toleranceMil<r.targetMil&&
     r.widthMil>=3&&r.clearanceMil>=4&&r.holeGapMil>=5&&r.padGapMil>=5&&r.edgeMil>=12&&
-    r.marginMil>=2*r.pitchMil&&r.diameterMil>=r.holeMil+8&&r.diameterMil>=r.widthMil+2,'实验参数或孔环余量不合格');
+    (existing||r.marginMil>=2*r.pitchMil)&&r.diameterMil>=r.holeMil+8&&r.diameterMil>=r.widthMil+2,'实验参数或孔环余量不合格');
   const index=boardRules(b);
   const defaults=kind=>[...index.rules].filter(([k,v])=>JSON.parse(k)[1]===kind&&v.ruleState==='DEFAULT');
   const holes=defaults('RADIUS'),h=holes[0]?.[1].ruleContext;
@@ -141,8 +141,18 @@ function validate(proof,r){
   }
   return index;
 }
+export function requireOrdinary(proof,index,net){
+  const {state:{b},netlist}=proof;
+  const sel=index.selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',net]]));
+  check(net&&b.nets.has(net)&&!b.specialNets.has(net)&&!b.nets.get(net).netType&&
+    !b.nets.get(net).differentialName&&!b.nets.get(net).equalLengthGroupName&&
+    !Object.values(netlist.differentialPair).some(d=>[d.positiveNet,d.negativeNet].includes(net))&&
+    !Object.values(netlist.equalLengthNetGroup).some(g=>JSON.stringify(g).includes(JSON.stringify(net)))&&
+    netlist.designRule.netRule[net]?.ruleMap?.TrackPhysics===''&&empty(sel?.ruleKeyValue)&&
+    empty(sel.copperValue)&&empty(sel.innerPlaneValue),'不接受差分、等长、网络类或特殊规则网络 '+net);
+}
 function candidates(proof,r,index){
-  const {state:{b,host,rows},netlist,rats,errors}=proof;
+  const {state:{b,host,rows},rats,errors}=proof;
   const selected=[r.from,r.to].map(ref=>{
     const c=host.filter(x=>x.ref===ref);
     check(c.length===1&&!c[0].locked,'位号不存在、重复或已锁定 '+ref);
@@ -155,13 +165,7 @@ function candidates(proof,r,index){
     const ends=selected.map(c=>records.find(p=>p.ref===c.ref));
     if(!ends.every(Boolean)||r.nets&&!r.nets.includes(net))continue;
     const [src,dst]=ends;
-    const sel=index.selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',net]]));
-    check(net&&b.nets.has(net)&&!b.specialNets.has(net)&&!b.nets.get(net).netType&&
-      !b.nets.get(net).differentialName&&!b.nets.get(net).equalLengthGroupName&&
-      !Object.values(netlist.differentialPair).some(d=>[d.positiveNet,d.negativeNet].includes(net))&&
-      !Object.values(netlist.equalLengthNetGroup).some(g=>JSON.stringify(g).includes(JSON.stringify(net)))&&
-      netlist.designRule.netRule[net]?.ruleMap?.TrackPhysics===''&&empty(sel?.ruleKeyValue)&&
-      empty(sel.copperValue)&&empty(sel.innerPlaneValue),'不接受差分、等长、网络类或特殊规则网络 '+net);
+    requireOrdinary(proof,index,net);
     const graph=topology(b,net);
     check(records.length===2&&graph.pads.length===2&&!graph.tracks.length&&rats.filter(t=>t.net===net).length===1&&
       rat.locked===false&&rat.startId!==rat.endId&&Math.abs(dist(src.xy,dst.xy)-rat.length)<1e-6,
@@ -186,10 +190,7 @@ function candidates(proof,r,index){
   check(result.length>0&&result.length<=16&&(!r.nets||result.length===r.nets.length),'没有匹配的待布总线或目标数超限');
   return result.sort((a,b)=>a.net<b.net?-1:a.net>b.net?1:0);
 }
-function plan(src,data,r){
-  check(sha(src)===r?.sha256,'板图指纹不匹配');
-  const proof=readEvidence(src,data,true),{b}=proof.state;
-  const index=validate(proof,r),inputs=candidates(proof,r,index);
+export function addAvoid(b,r){
   if(r.avoid!==undefined){
     check(Array.isArray(r.avoid)&&r.avoid.length<=32,'避让区过多');
     for(const [i,box] of r.avoid.entries()){
@@ -198,6 +199,12 @@ function plan(src,data,r){
       b.features.push({id:'user-'+i,left,low,right,high,vertices,layer:null,kind:'KEEP_OUT',track:true,via:true,r:0});
     }
   }
+}
+function plan(src,data,r){
+  check(sha(src)===r?.sha256,'板图指纹不匹配');
+  const proof=readEvidence(src,data,true),{b}=proof.state;
+  const index=validate(proof,r),inputs=candidates(proof,r,index);
+  addAvoid(b,r);
   const fan=escapes(inputs.map(l=>l.source),b,r);
   check(fan.sets.length,'找不到互不冲突的引脚扇出');
   const attempts=[];
@@ -266,7 +273,10 @@ export function nativeBus(b,target,data,nets){
   return new Map(v.lengths.map(j=>[j.net,j.length]));
 }
 export function recheckBus(src,data,r,candidate,trial,saved,repour,isolated,last){
-  const {proof:a,candidate:computed,report}=plan(src,data,r);
+  return verifyBusStages(plan(src,data,r),r,candidate,trial,saved,repour,isolated,last);
+}
+export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolated,last,reference){
+  const {proof:a,candidate:computed,report}=planResult;
   check(computed===candidate,'布线候选和重算结果不符');
   const pours=isolatePours(candidate,saved,repour,true);
   check(pours.candidate===isolated,'重铺候选与缓存提取结果不符');
@@ -280,7 +290,8 @@ export function recheckBus(src,data,r,candidate,trial,saved,repour,isolated,last
   for(const [proof,d] of [[x,trial],[y,last]]){
     check(equal(a.netlist,proof.netlist)&&equal(sort(a.state.host),sort(proof.state.host))&&
       equal(a.counts,proof.counts),'网表、焊盘、格式或规则变化');
-    const lengths=nativeBus(proof.state.b,proof.state.target,d.bus,nets);
+    const lengths=nativeBus(proof.state.b,proof.state.target,d.bus,reference?[...reference.keys()]:nets);
+    if(reference)for(const [net,n] of reference)if(!nets.includes(net))check(lengths.get(net)===n,'未授权的网络长度变化 '+net);
     check(report.jobs.every(j=>Math.abs(lengths.get(j.net)-j.lengthMil)<1.1e-6&&
       Math.abs(lengths.get(j.net)-r.targetMil)<=r.toleranceMil),'原生长度和几何长度或目标不符');
     measured.push(lengths);
@@ -290,7 +301,7 @@ export function recheckBus(src,data,r,candidate,trial,saved,repour,isolated,last
   const pre=snapshot(before),post=snapshot(after);
   const expected=canonical(a.errors.filter(e=>e.errorType!=='Connection Error'||!nets.includes(e.net)));
   const rats=canonical(a.rats.filter(q=>!nets.includes(q.net)));
-  const copper=new Map(report.jobs.flatMap(j=>[[j.via,'Via'],...[...j.top,...j.inner].map(id=>[id,'Track'])]));
+  const copper=new Map(report.jobs.flatMap(j=>j.added?j.added.map(id=>[id,'Track']):[[j.via,'Via'],...[...j.top,...j.inner].map(id=>[id,'Track'])]));
   const fills=new Set();
   for(const row of a.state.b.rows)if(row.startsWith('{"type":"POURED",')){
     const obj=JSON.parse(row.slice(row.indexOf('||')+2).trim().replace(/\|$/,''));
@@ -305,7 +316,7 @@ export function recheckBus(src,data,r,candidate,trial,saved,repour,isolated,last
     '布线后出现非旧铺铜冲突或重铺输入变化');
   check([pre.rats,post.rats,x.rats,y.rats].every(v=>equal(canonical(v),rats))&&
     [post.rows,y.errors].every(v=>equal(canonical(v),expected)),'仍有断路、新增间距冲突或其他 DRC 变化');
-  const actual=Object.fromEntries(measured[1]);
+  const actual=Object.fromEntries(nets.map(n=>[n,measured[1].get(n)]));
   return {...report,isolatedSha256:sha(isolated),outlines:pours.report.outlines,changed:pours.report.changed,
     ratlines:[a.rats.length,x.rats.length,post.rats.length,y.rats.length],
     drc:[a.errors.length,x.errors.length,post.rows.length,y.errors.length],stale:x.errors.filter(stale).length,

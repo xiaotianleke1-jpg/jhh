@@ -7,6 +7,12 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 基于 easyeda/easyeda-cli-skill 的扩展工作流。先做离线诊断和改错，再做分组布线。脚本相对本文件所在目录解析，Node.js 22+，无需 npm 依赖。所有板上数值使用 mil。保留原件，不向云端传输工程。
 
+## 已布内存组的局部补长
+
+1. 详见项目 LANES.md。先用 `node scripts/routemind.mjs lane-map board.epcb2` 推测分组。逐组对照引脚表核实 8 条数据线、正负选通信号和起止器件。不得依据名称修正极性。对不能确认的分组，只报告疑点。
+2. 在无头离线工程副本运行 capture-lanes，随后用 lane-scan 输出复核页。识别同通道几何偏移异常。只有具备板层、封装、过孔和允许时序偏差参数时才可用 lane-delay 估算。没有这些数据时不得推断时序合格。
+3. 只按明确的设计目标或隔离实验参数，在用户选定的组内用 tune-lane 试算。不得把参考中位数直接当作设计规范。保留已有转折点、选通信号、过孔与其他组。用独立工程采集试算、重铺和隔离重开结果，再用 recheck-lane 验证。任何阶段都保留 HOLD。
+
 ## 封装间距、钻孔及制版资料
 
 1. 对照项目 CAM.md，只在已经核对过的无头离线副本中执行 `node scripts/routemind.mjs capture-cam session-id board.epcb2 prefix`。输出包含完整制版包、板图几何与工程资料，留在本地实验目录。用 `cam-audit board.epcb2 prefix review.html` 生成页面。解释原生 DRC、顶层跨网铜片、非金属化孔及接口与钻孔文件的差异，不把几何相连推断成设计错误。

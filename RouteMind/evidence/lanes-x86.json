@@ -1,0 +1,73 @@
+{
+  "sample": "X86-PC after experimental DDR routing and CAM normalization",
+  "status": "HOLD",
+  "request": {
+    "sha256": "4be7b974b2793ce63ce61e4ad1bbf828c8e35b0e0bf1c4c4cc83552dcebf14b7",
+    "mapping": "12376cd747288c39165485ca2034c2bbade248298397f47dd7022b361f49e773",
+    "group": "A/0",
+    "confirmPins": true,
+    "offsetMil": 302.236603,
+    "toleranceMil": 2,
+    "clearanceMil": 4,
+    "padGapMil": 5,
+    "holeGapMil": 5,
+    "edgeMil": 12,
+    "acceptIgnored": 282,
+    "acceptDeleted": 16427,
+    "region": {
+      "id": "e093b155d88405b2",
+      "safeRule": "BGA"
+    }
+  },
+  "groups": 16,
+  "matchedNetworks": 160,
+  "unchangedNetworks": 152,
+  "undeclared": 14,
+  "reverseOrder": [
+    "B/5",
+    "B/6"
+  ],
+  "referenceMil": 2965.047926,
+  "peerCount": 7,
+  "medianOffsetMil": [
+    34.607068,
+    302.358331
+  ],
+  "deviationMil": [
+    -267.629535,
+    0.121728
+  ],
+  "spreadMil": [
+    7.117749,
+    1.921789
+  ],
+  "actualMil": {
+    "M_DATA_A0": 3267.496661,
+    "M_DATA_A1": 3266.05301,
+    "M_DATA_A2": 3267.889446,
+    "M_DATA_A3": 3267.54125,
+    "M_DATA_A4": 3267.94327,
+    "M_DATA_A5": 3266.538725,
+    "M_DATA_A6": 3266.021481,
+    "M_DATA_A7": 3267.315853
+  },
+  "replaced": 16,
+  "newLines": 184,
+  "viaCount": 4542,
+  "changedPours": 94,
+  "ratlines": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "drc": [
+    50,
+    60,
+    50,
+    50
+  ],
+  "candidate": "7daebb06635b83de7d288fcf28939ba2750953791bc462306ba051695c3aee3d",
+  "isolated": "9c32224e4ca540c896baecf0ba87590d3c88371e001514937a6e078020435c50",
+  "warning": "已核对独立副本与重铺后回读。保留原有 DRC，平面长度不能证明时序、阻抗、回流、原理图或实板功能。"
+}
