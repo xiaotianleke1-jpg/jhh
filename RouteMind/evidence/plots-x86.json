@@ -1,0 +1,41 @@
+{
+  "status": "HOLD",
+  "source": "cfe3ab307ea41c98c123a39860980d9b530bd25b74eafe224300782f4c1c2fb4",
+  "candidate": "ce1c5fc5722cdf863ab8d88f2a7104dd09b3c93769c97827c7b34b7e3e854e31",
+  "polygons": [
+    {
+      "label": "U5.16",
+      "net": "CLK_PCIE1#",
+      "sides": 7,
+      "marginMil": 11.901,
+      "apiMil": 6
+    }
+  ],
+  "basic": 2,
+  "withSpacingOnly": 4,
+  "withPlots": 5,
+  "afterRepour": {
+    "outlines": 94,
+    "updated": 94,
+    "matchedLengths": 234
+  },
+  "ratlines": [
+    5,
+    0,
+    0
+  ],
+  "drc": [
+    61,
+    50,
+    50
+  ],
+  "nativeLines": [
+    37298,
+    37303
+  ],
+  "top": 3,
+  "bottom": 2,
+  "drills": 5659,
+  "pads": 6521,
+  "limitation": "公开板受控断线实验。未验证回流、时序、电气、热或制造性能。"
+}

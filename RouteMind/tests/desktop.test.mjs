@@ -4,7 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync} from
 import {join} from 'node:path';
 import {example,simulated,request} from '../examples/terminal-fixture.mjs';
 import {runAgent,dashboard} from '../skills/routemind/scripts/agent.mjs';
-import {project,inspectCopy,json} from '../skills/routemind/scripts/agent-host.mjs';
+import {project,inspectCopy,repourCopy,json} from '../skills/routemind/scripts/agent-host.mjs';
 import {suggestTerminals} from '../skills/routemind/scripts/terminals.mjs';
 
 function fixture(t){
@@ -101,5 +101,43 @@ test('close only the created offline session, even after failure',t=>{
    if(mode==='missing')assert.equal(result.missing.pads,'no pads');
   }else assert.throws(call);
   assert.equal(closed,['ok','error','missing'].includes(mode));
+ }
+});
+test('repour requires trial mode and a verified candidate',t=>{
+ const {manifest,out,inspect}=fixture(t);
+ assert.throws(()=>runAgent(manifest,{out,inspect,repour:true}),/同时/);
+ assert.ok(!existsSync(out));
+ const {report}=runAgent(manifest,{out,inspect,trial:true,repour:true,rebuild:()=>assert.fail('missing plots')});
+ assert.equal(report.trial.ratlines,0);
+ assert.equal(report.notes.at(-1).title,'已跳过重铺');
+});
+test('repour refuses the wrong tab, partial pours, remaining ratlines and failed disk writes',t=>{
+ const {root,src,meta}=fixture(t);
+ for(const mode of ['wrong','partial','open','save','stale','changed','ok']){
+  const path=join(root,'pour-'+mode),d=simulated(src,false);
+  const target=d.drc.value.target,before=d.drc.value.before;
+  const s={sessionId:'s',status:'alive',origin:'cli',headless:true,mode:'OFFLINE',path:join(path,'Review.eprj3')};
+  let active=false,saved=false,closed=false;
+  const run=(_,args)=>{
+   const ok=value=>JSON.stringify({ok:true,value});
+   if(args[0]==='open'){active=true;return ok({sessionId:'s'})}
+   if(args[1]==='list')return ok(active?[s]:[]);
+   if(args[1]==='close'){closed=true;return ok(true)}
+   assert.equal(args[2],'s');
+   if(args[4].endsWith('native-activate.js.txt'))return ok(target);
+   const request=JSON.parse(args[6]);
+   assert.deepEqual(request,{action:'repour-copy',confirmCopy:true,uuid:target.uuid,tab:target.tabId,project:target.parentProjectUuid});
+   if(args[4].endsWith('native-check.js.txt')){
+    if(mode==='changed')s.origin='user';
+    return ok({target:mode==='wrong'?{...target,tabId:'else'}:target,action:'repour-copy',before,
+     after:mode==='open'?simulated(src).drc.value.before:before,pours:{outlines:2,rebuilt:mode==='partial'?1:2}});
+   }
+   assert.ok(args[4].endsWith('native-save-copy.js.txt'));saved=true;
+   if(mode==='ok')writeFileSync(join(path,'pcb','PCB.epcb2'),src+'\n');
+   return ok(mode!=='save');
+  };
+  const call=()=>repourCopy(path,meta,src,run);
+  if(mode==='ok')assert.equal(call().saved,src+'\n');else assert.throws(call);
+  assert.equal(saved,['save','stale','ok'].includes(mode));assert.equal(closed,mode!=='changed');
  }
 });

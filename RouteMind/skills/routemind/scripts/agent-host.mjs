@@ -41,12 +41,18 @@ export function workspace(out){
  return root;
 }
 export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true){
+ return sessionCopy(root,meta,src,nets,run,cam,false);
+}
+export function repourCopy(root,meta,src,run=execFileSync){
+ return sessionCopy(root,meta,src,undefined,run,false,true);
+}
+function sessionCopy(root,meta,src,nets,run,cam,repour){
  const b=parseBoard(src);
  mkdirSync(root);
  const dir=realpathSync(root),folder=join(dir,'pcb'),file=join(folder,'PCB.epcb2'),path=join(dir,'Review.eprj3');
  mkdirSync(folder);write(path,meta);write(file,src);
  const cli=(...args)=>{
-  const raw=run('lceda-pro',args,{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024,timeout:300000});
+  const raw=run('lceda-pro',args,{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024,timeout:repour?580000:300000});
   const r=JSON.parse(raw);
   check(r.ok===true,r.error?.message||'嘉立创 CLI 不可用');
   return r.value;
@@ -72,12 +78,36 @@ export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true){
   }
   check(!tab?.loading,'工程未就绪');
   check(tab?.uuid===b.uuid&&tab.documentType===3&&tab.tabId&&tab.parentProjectUuid,'未能激活指定板图');
-  capture=captureEvidence(id,file,join(dir,'host'),run,nets,cam,true);
-  inspected(capture.data.drc,tab);
-  check(capture.src===src,'打开后副本已变化');
+  if(repour){
+   const request=JSON.stringify({action:'repour-copy',confirmCopy:true,uuid:tab.uuid,tab:tab.tabId,project:tab.parentProjectUuid});
+   const invoke=script=>{
+    owned(id);
+    const code=fileURLToPath(new URL('./'+script+'.js.txt',import.meta.url));
+    return cli('invoke','--session',id,'--code-file',code,'--args',request,'--timeout','540000');
+   };
+   check(read(file)===src,'重铺前板图有变化');
+   const v=invoke('native-check');
+   check(v?.action==='repour-copy'&&v.target?.tabId===tab.tabId&&v.target.uuid===tab.uuid&&
+    v.target.parentProjectUuid===tab.parentProjectUuid&&v.pours?.outlines>0&&v.pours.rebuilt===v.pours.outlines,'重铺会话或轮廓数不符');
+   for(const before of [v.before,v.after]){
+    const stage=inspected({ok:true,value:{action:'inspect',target:v.target,before}},tab);
+    check(!stage.rats.length,'重铺前后仍有飞线');
+   }
+   check(invoke('native-save-copy')===true,'重铺副本保存失败');
+   capture={ok:true,value:v};
+  }else{
+   capture=captureEvidence(id,file,join(dir,'host'),run,nets,cam,true);
+   inspected(capture.data.drc,tab);
+   check(capture.src===src,'打开后副本已变化');
+  }
  }finally{
   owned(id);
   cli('session','close','--session',id,'--destroy');
+ }
+ if(repour){
+  const saved=read(file);
+  check(saved!==src&&parseBoard(saved).uuid===b.uuid,'重铺副本未落盘或板图改变');
+  return {saved,raw:capture};
  }
  check(read(file)===src,'关闭会话后板图发生变化');
  return {data:capture.data,missing:capture.missing};

@@ -37,7 +37,7 @@ section,article{padding:14px}h1{font-size:22px}article b{font-size:23px}input{wi
 <div class="row"><h2>原板问题明细 <small id="num"></small></h2><input type="search" id="search" aria-label="筛选" placeholder="搜索网络、位号、规则"></div>
 <nav id="tabs"></nav><div id="grid"></div>
 </section>
-<footer><p>本地单板副本 · 未修改原工程 · 未重铺或验证原理图、时序与电气性能。检查结果不用于直接投产。</p><p id="hash"></p></footer>
+<footer><p>本地单板副本 · 未修改原工程 · <span id="pourstate">未重铺，</span>未验证原理图、时序与电气性能。检查结果不用于直接投产。</p><p id="hash"></p></footer>
 </main>
 <script>
 'use strict';
@@ -58,6 +58,17 @@ $('result').textContent=r.failed?'保留原板，按下方提示核对异常。'
 $('why').textContent=[r.cam?'已核对 '+r.cam.holes+' 处钻孔，'+r.cam.cases+' 组局部间距待复核。':'',
  r.memory?.outliers.length?'内存组 '+r.memory.outliers.join('、')+' 与同通道偏差较大，请对照时序要求。':'',
  t?'试验目录 trial，详见 recheck.json。':''].join(' ');
+if(t?.plots){
+ const p=t.plots;
+ el($('plan'),'p','制版复检　顶层新增 '+p.top+' 段，底层新增 '+p.bottom+' 段。原有外层走线曝光、'+p.drills+' 处钻孔和 '+p.probePads+' 个焊盘的飞针记录保持不变。');
+}
+if(t?.poured){
+ const a=t.poured;
+ $('pourstate').textContent='';
+ el($('plan'),'p','重铺后重开　'+a.changed+' / '+a.outlines+' 个铜区更新，剩余 '+a.ratlines+' 条飞线、'+a.drc+' 项 DRC。已核对保留原库的 poured 副本。');
+}
+if(r.regions?.length)el($('plan'),'small','补线预览使用的间距区规则　'+r.regions.map(g=>g.safeRule+' ≥ '+g.clearanceMil+' mil').join('、'));
+for(const c of r.contacts??[])el($('plan'),'small',c.label+'　接口显示孔径 '+c.apiMil+' mil。已核对顶层铜形与无孔飞针记录，附近钻孔和槽孔距焊盘至少 '+c.marginMil+' mil。');
 for(const p of r.pages)el($('links'),'a',p.title+' ↗').href=p.file;
 $('links').hidden=!r.pages.length;
 for(const n of [...r.blocked,...r.notes]){

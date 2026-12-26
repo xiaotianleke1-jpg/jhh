@@ -243,14 +243,14 @@ function plan(proof,req){
 }
 function generate(src,req,proof){
   const {jobs,placed}=plan(proof,req),{b,idx}=proof.state;
-  const rows=[...b.rows],index=Math.min(...jobs.map(t=>b.items.get(t.id).index));
+  const used=new Set(idx.used),rows=[...b.rows],index=Math.min(...jobs.map(t=>b.items.get(t.id).index));
   const cr=rows[index].endsWith('\r')?'\r':'';
   const insert=placed.map(({a,b:q,net,r,layer},i)=>{
     const value={partitionId:'',groupId:0,netName:net,layerId:layer,startX:a[0],startY:a[1],
       endX:q[0],endY:q[1],width:2*r,locked:false,zIndex:-1};
     const id=sha(JSON.stringify(['terminal',b.digest,i,value])).slice(0,16);
-    check(!idx.used.has(id),'新线编号冲突');
-    idx.used.add(id);
+    check(!used.has(id),'新线编号冲突');
+    used.add(id);
     jobs.find(j=>j.net===net).ids.push(id);
     return JSON.stringify({type:'LINE',ticket:1,id})+'||'+JSON.stringify(value)+'|'+cr;
   });
@@ -267,8 +267,27 @@ function generate(src,req,proof){
   return {candidate,report:{status:'HOLD',source:sha(src),candidateSha256:next.digest,jobs,added:insert.length,
     warning:'仅生成试验副本。未重铺或复核原理图。保留特殊焊盘、孔信息和自由端点提示，须独立重开核对。'}};
 }
-// Preview only. Never grant exceptions for constraint regions or ambiguous holes.
-export function suggestTerminals(src,data){
+// Only infer an isolated rectangular region whose sole selector is SAFE.
+// The same rule validator and guard geometry are used again for every segment.
+export function spacingRegions(index,b,ends,jobs){
+  const proposed=[];
+  for(const [id,v] of index.regions){
+    if(v.regionType!=='CONSTRAINT'||!Array.isArray(v.path)||v.path.length!==1||v.path[0]?.[0]!=='R')continue;
+    const [,x,y,w,h,angle,r]=v.path[0];
+    if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||angle!==0||r!==0)continue;
+    const guards=b.guards.filter(g=>g.id===id&&g.reason==='约束区域'&&g.layer===v.layerId);
+    if(guards.length!==1||!equal(guards[0].vertices,[[x,y],[x+w,y],[x+w,y-h],[x,y-h]]))continue;
+    const local=ends.filter(t=>t.layer===v.layerId&&t.to[0]>x&&t.to[0]<x+w&&t.to[1]<y&&t.to[1]>y-h);
+    if(!local.length)continue;
+    const safeRule=index.selectors.get(selectKey('REGION',id))?.ruleKeyValue?.SAFE;
+    if(typeof safeRule!=='string'||!safeRule.trim())continue;
+    const region={id,safeRule,clearanceMil:Math.max(...jobs.map(j=>j.clearanceMil))};
+    try{validateRegion(index,region)}catch{continue}
+    proposed.push(region);
+  }
+  return proposed.length===1?proposed:[];
+}
+export function suggestTerminals(src,data,plots){
   const proof=readEvidence(src,data,true),{report,state:{b}}=proof;
   const index=boardRules(b),blocked=[];
   const defaults=type=>[...index.rules].filter(([k,v])=>JSON.parse(k)[1]===type&&v.ruleState==='DEFAULT');
@@ -279,19 +298,33 @@ export function suggestTerminals(src,data){
   let trials=0;
   for(const [name,ends] of Object.entries(groups)){
     try{
-      check(!ends.some(t=>t.holeNote),'特殊孔属性需人工复核');
+      for(const t of ends.filter(t=>t.holeNote)){
+        const p=plots?.contacts.get(t.pad);
+        check(p&&p.net===t.net&&p.label===t.label&&t.holeNote==='POLYGON_HOLE_API',
+          plots?.issues.get(t.pad)||'特殊孔属性需人工复核');
+      }
       check(diff.length===1&&safe.length===1&&spacing.unit==='mil'&&spacing.isForAll==='ALL'&&
         spacing.safeSpacing?.length===1&&spacing.safeSpacing[0].isOpen===true,'需要唯一的默认差分与全层间距规则');
       const minimum=spacing.safeSpacing[0].content?.[0]?.[0];
-      const next=ends.map(({net,pad,label,widthMil,layer})=>{
+      const next=ends.map(({net,pad,label,widthMil,layer,holeNote})=>{
         const gap=context.spacing.content.find(r=>r.layerId===layer);
         check(positive(gap?.spacDef)&&positive(gap.spacMin)&&positive(minimum),'缺少默认线距');
         return {net,pad,label,widthMil,rule:JSON.parse(diff[0][0])[2],clearanceMil:Math.max(gap.spacDef,gap.spacMin,minimum),
-          maxLengthMil:60,maxSkewMil:context.differPairLenTolerMax};
+          maxLengthMil:60,maxSkewMil:context.differPairLenTolerMax,...(holeNote?{reviewPolygonHole:true}:{})};
       });
       check(++trials<=8,'超出单轮自动试算范围');
       const proposed={...request,jobs:[...request.jobs,...next]};
-      preview=generate(src,proposed,proof);
+      let trial;
+      try{trial=generate(src,proposed,proof)}
+      catch(e){
+        if(!plots||!e.message.startsWith('未找到满足转角'))throw e;
+        const regions=spacingRegions(index,b,ends,next).filter(r=>!request.regions.some(g=>g.id===r.id));
+        if(!regions.length)throw e;
+        proposed.regions=[...request.regions,...regions];
+        trial=generate(src,proposed,proof);
+        check(trial.report.jobs.some(t=>t.regions.includes(regions[0].id)),'间距区未用于补线');
+      }
+      preview=trial;
       request=proposed;
     }catch(e){blocked.push({name,reason:e.message})}
   }
@@ -356,7 +389,7 @@ export function recheckTerminals(src,data,req,candidate,final){
 
 // Visualize only evaluated paths and local copper. Export a subset of the
 // original request by pair, never a partially modified board.
-export function terminalPage(src,data,request,report){
+export function terminalPage(src,data,request,report,contacts){
   check(sha(src)===report.source,'复核页面与输入不匹配');
   const b=parseBoard(src),pads=new Map(data.pads.value.components.flatMap(c=>c.pads.map(p=>[p.id,p])));
   const selection=[...new Set(report.jobs.map(t=>t.name))].map(name=>{
@@ -367,7 +400,7 @@ export function terminalPage(src,data,request,report){
       const tracks=[...b.shapes,...b.arcs].filter(o=>(o.via||o.layer===t.layer)&&nearby(o))
         .map(o=>({points:o.points??[o.a,o.b],width:o.r*2,net:o.net,id:o.id}));
       const areas=b.guards.filter(o=>o.reason==='约束区域'&&o.layer===t.layer&&nearby(o)&&o.vertices).map(o=>o.vertices);
-      return {...t,tracks,areas,padShape:p.pad,angle:p.angle,aperture:t.hole?p.hole:null};
+      return {...t,tracks,areas,contact:contacts?.get(t.pad),padShape:p.pad,angle:p.angle,aperture:t.hole?p.hole:null};
     });
     return {name,traces};
   });

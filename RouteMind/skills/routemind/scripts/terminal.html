@@ -68,7 +68,8 @@ function draw(t){
  el('code',t.at.map(length).join(', ')+' → '+t.to.map(length).join(', '),card);
  el('p','规则 '+t.rule+'　邻近异网走线及过孔最小净距 '+(t.minOtherTrackMil==null?'未测得':length(t.minOtherTrackMil)+' mil'),card);
  if(t.regions.length)el('p','已纳入间距区 '+t.regions.map(id=>request.regions.find(r=>r.id===id).safeRule).join('、'),card).className='tip';
- if(t.holeNote)el('p','文件未声明孔，接口返回圆孔。本图按文件绘制，请核对钻孔输出。',card).className='tip';
+ if(t.contact)el('p','已核对顶层 '+t.contact.sides+' 边铜形与飞针贴片记录。接口孔径 '+t.contact.apiMil+' mil，钻孔文件中孔或槽距焊盘至少 '+t.contact.marginMil+' mil。',card).className='tip';
+ else if(t.holeNote)el('p','文件未声明孔，接口返回圆孔。本图按文件绘制，请核对钻孔输出。',card).className='tip';
 }
 function tally(){
  $('#save').disabled=!sel.size;

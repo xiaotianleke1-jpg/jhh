@@ -13,6 +13,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 要求试修时加 `--trial`。用户选好了差分补线或圆孔请求则改用 `--request "文件.json"`，核对板图指纹与授权范围。此入口不接受内存补长请求，按照下节处理。只把报告中有 trial 字段且通过独立复检的结果列为试验候选。回复中给出 index.html、前后飞线和 DRC 数、受阻原因及 HOLD 限制，勿把试验目录当完整工程或交付生产。
 
+若用户希望进一步重铺检查，组合使用 `--trial --repour` 或 `--request "补线.json" --repour`。仅在外层补线制版验证通过、无飞线后，才会另开独立工作副本重铺保存。核实 `report.json` 中的 `trial.poured` 和 `poured/verified.json`，仅将保留原库的 poured 副本列作重铺结果。对缺少该字段、失败或跳过重铺的结果，说明原因。对用户原工程不要运行保存脚本。
+
 ## 已布内存组的局部补长
 
 1. 详见项目 LANES.md。先用 `node scripts/routemind.mjs lane-map board.epcb2` 推测分组。逐组对照引脚表核实 8 条数据线、正负选通信号和起止器件。不得依据名称修正极性。对不能确认的分组，只报告疑点。

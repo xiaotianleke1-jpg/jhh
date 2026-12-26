@@ -2,8 +2,10 @@
 import {readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {project,workspace,inspectCopy,write,json} from './agent-host.mjs';
-import {suggestTerminals,terminalPage,repairTerminals,recheckTerminals} from './terminals.mjs';
+import {project,workspace,inspectCopy,repourCopy,write,json} from './agent-host.mjs';
+import {isolatePours} from './pair-pours.mjs';
+import {recheckTerminalPours,suggestTerminals,terminalPage,repairTerminals,recheckTerminals} from './terminals.mjs';
+import {plotEvidence,verifyPlots} from './terminal-plots.mjs';
 import {camAudit,camPage,normalizeRounds,recheckRounds} from './cam.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
@@ -26,7 +28,8 @@ function summarize(drc,b){
    measured:e.explanation.param?.minDistance??e.explanation.param?.width,required:e.explanation.param?.shouldBe})),
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
-export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,log=()=>{}}={}){
+export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,log=()=>{}}={}){
+ check(!repour||trial||request,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged}=project(input);
  check(!request||request.sha256===b.digest,'修复请求与当前板图指纹不符');
  const dir=workspace(out),save=(f,s)=>write(join(dir,f),s);
@@ -46,17 +49,21 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,log=
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
  log('核对原生走线、焊盘、制版输出与内存网络');
- const plan=attempt('差分线头',()=>suggestTerminals(src,data));
+ const cam=data.cam&&attempt('钻孔与制版文件',()=>camAudit(src,data));
+ const targets=new Set(data.drc.value.before.ratlines.flatMap(t=>[t.startId,t.endId]));
+ const plots=cam&&targets.size?attempt('补线制版证据',()=>plotEvidence(src,data,targets,cam)):undefined;
+ const plan=attempt('差分线头',()=>suggestTerminals(src,data,plots));
  if(plan){
   const {counts,loose}=plan.report;
   Object.assign(report,{counts,loose,blocked:plan.blocked});
   if(plan.preview){
+   report.regions=plan.request.regions;
+   report.contacts=plan.request.jobs.filter(j=>j.reviewPolygonHole).map(j=>plots.contacts.get(j.pad));
    save('terminals.json',plan.request);
    report.actions.push({type:'terminals',items:plan.request.jobs.map(j=>j.net)});
-   attempt('补线预览',()=>page('terminals.html','逐对查看补线',terminalPage(src,data,plan.request,plan.preview.report)));
+   attempt('补线预览',()=>page('terminals.html','逐对查看补线',terminalPage(src,data,plan.request,plan.preview.report,plots?.contacts)));
   }
  }
- const cam=data.cam&&attempt('钻孔与制版文件',()=>camAudit(src,data));
  if(cam){
   report.cam={holes:cam.holes.total,pads:cam.pads,cases:cam.cases.length,unresolved:cam.unresolved,rounds:cam.rounds.map(t=>t.id)};
   attempt('制版复核页',()=>page('cam.html','查看钻孔与铜桥',camPage(src,data,cam)));
@@ -82,18 +89,49 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,log=
    const type=pins?'rounds':'terminals';
    const {candidate,report:preview}=pins?normalizeRounds(src,data,req):repairTerminals(src,data,req);
    check(preview.candidateSha256===sha(candidate),'试算指纹不一致');
-   if(!pins&&request)page('selected.html','查看本次选定的补线',terminalPage(src,data,req,preview));
+   if(!pins&&preview.jobs.some(t=>t.holeNote)){
+    for(const t of preview.jobs.filter(t=>t.holeNote))check(plots?.contacts.get(t.pad)?.net===t.net,'需要顶层光绘、钻孔和飞针共同确认特殊焊盘');
+   }
+   if(!pins&&request)page('selected.html','查看本次选定的补线',terminalPage(src,data,req,preview,plots?.contacts));
    save('selected.json',req);
    log('已生成试验方案，正在另开离线副本复检');
-   const final=inspect(join(dir,'trial'),meta,candidate,undefined,undefined,pins);
+   const final=inspect(join(dir,'trial'),meta,candidate,undefined,undefined,pins||!!plots);
    for(const [key,value] of Object.entries(final.data))save('trial/host-'+key+'.json',JSON.stringify(value));
    const result=pins?recheckRounds(src,data,req,candidate,final.data):recheckTerminals(src,data,req,candidate,final.data);
+   if(!pins&&plots){
+    result.plots=verifyPlots(plots,candidate,final.data,result);
+    result.warning='独立重开已复检，并核对外层补线、钻孔和飞针。尚未重铺或验证回流路径、时序及电气性能。';
+   }
    unchanged();
    const after=summarize(final.data.drc,b);
    save('recheck.json',result);
    report.trial={type,hash:sha(candidate),drc:after.drc,ratlines:after.ratlines,warning:result.warning,
-    items:pins?req.pins:req.jobs.map(j=>j.net),files:result.matchedFiles,added:result.added};
+    items:pins?req.pins:req.jobs.map(j=>j.net),files:result.matchedFiles,added:result.added,plots:result.plots};
+   if(repour){
+    if(pins||after.ratlines||!result.plots){
+     report.notes.push({title:'已跳过重铺',reason:'需要已核对制版文件且无剩余飞线的补线副本。'});
+    }else{
+     log('重铺独立副本，核对保存结果并隔离缓存');
+     const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate);
+     save('rebuild/repour.json',raw);
+     const {candidate:isolated}=isolatePours(candidate,saved,raw,true);
+     unchanged();
+     log('重新打开保留原库的重铺副本，检查飞线、规则和制版文件');
+     const reopened=inspect(join(dir,'poured'),meta,isolated,undefined,undefined,true);
+     for(const [key,value] of Object.entries(reopened.data))save('poured/host-'+key+'.json',JSON.stringify(value));
+     const checkup=recheckTerminalPours(candidate,final.data,saved,raw,isolated,reopened.data,true);
+     const afterPlots=verifyPlots(plots,isolated,reopened.data,{...result,candidateSha256:sha(isolated)});
+     const ids=[data,final.data,reopened.data].map(d=>d.net.value.target.parentProjectUuid);
+     check(new Set([...ids,raw.value.target.parentProjectUuid]).size===4,'需要四个独立工程');
+     check(checkup.changed>0,'没有检测到铺铜缓存更新');
+     save('poured/verified.json',{...checkup,plots:afterPlots});
+     report.trial.poured={hash:sha(isolated),outlines:checkup.outlines,changed:checkup.changed,
+      drc:checkup.unchangedDRC,ratlines:checkup.ratlines,plots:afterPlots};
+     report.trial.warning='补线与重铺副本均已重开复检。仍需复核封装、回流路径、时序及电气性能。';
+    }
+   }
   }catch(e){
+   delete report.trial;
    failure=e;
    report.failed=true;
    report.notes.push({title:'修复未通过，请勿使用试验文件',reason:message(e)});
@@ -109,11 +147,12 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,log=
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const [input,...args]=process.argv.slice(2);
-  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--trial | --request 文件.json]');
+  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--trial | --request 文件.json] [--repour]');
   const opts={log:console.log};
   while(args.length){
    const k=args.shift();
    if(k==='--trial'&&!opts.request&&!opts.trial)opts.trial=true;
+   else if(k==='--repour'&&!opts.repour)opts.repour=true;
    else if(k==='--out'&&args.length&&!opts.out)opts.out=args.shift();
    else if(k==='--request'&&args.length&&!opts.request&&!opts.trial){
     opts.request=json(args.shift());

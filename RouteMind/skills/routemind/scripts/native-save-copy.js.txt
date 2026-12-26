@@ -1,0 +1,7 @@
+// Only after a completed native repour on the isolated, CLI-owned work copy.
+const t=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+const a=__CLI__.args;
+if(a?.action!=='repour-copy'||a.confirmCopy!==true||!t?.uuid||!t.tabId||!t.parentProjectUuid||
+ t.documentType!==3||t.uuid!==a.uuid||t.tabId!==a.tab||t.parentProjectUuid!==a.project)
+ throw Error('重铺后活动文档不一致，停止保存');
+return await eda.pcb_Document.save();
