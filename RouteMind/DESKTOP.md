@@ -18,7 +18,7 @@ node skills/routemind/scripts/agent.mjs "D:\Boards\Demo\pcb\PCB.epcb2" --trial -
 node skills/routemind/scripts/agent.mjs "D:\Boards\Demo" --request "D:\Review-01\terminals.json" --out "D:\Review-03"
 ```
 
-请求模式支持[逐脚确认的焊盘修正](PAD-RESTORE.md)、[原理图通道标识](SCHEMATIC.md)、差分补线、圆孔修正和[未布内存总线](AUTO-BUS.md)的 JSON。可把复核页导出的请求拖到 jhh.cmd，选择同一原板，再确认试修。总线布线需同时选择重铺，否则只展示预览。多组总线可通过页面上方的分组按钮切换，分别调整线长目标、容差和避让区。导出文件包含所有组，任一组参数无效时不能导出。优先使用交互页里按整对或共享封装选择后导出的请求。`terminals.json` 包含所有能试算的线头，`rounds.json` 是待复核引脚列表。网络和焊盘受原板摘要约束。修改原板后请重新检查。对已布走线进行内存补长需要额外的设计目标，另见[分组与延时核对](LANES.md)。
+请求模式支持[贴片焊盘无孔字段修正](DRILL-AUDIT.md)、[逐脚确认的焊盘修正](PAD-RESTORE.md)、[原理图通道标识](SCHEMATIC.md)、差分补线、圆孔修正和[未布内存总线](AUTO-BUS.md)的 JSON。可把复核页导出的请求拖到 jhh.cmd，选择同一原板，再确认试修。总线布线需同时选择重铺，否则只展示预览。多组总线可通过页面上方的分组按钮切换，分别调整线长目标、容差和避让区。导出文件包含所有组，任一组参数无效时不能导出。优先使用交互页里按整对或共享封装选择后导出的请求。`terminals.json` 包含所有能试算的线头，`rounds.json` 是待复核引脚列表。网络和焊盘受原板摘要约束。修改原板后请重新检查。对已布走线进行内存补长需要额外的设计目标，另见[分组与延时核对](LANES.md)。
 
 ## 程序如何做决定
 

@@ -15,6 +15,7 @@ import {pairScan} from './pairs.mjs';
 import {sha} from './copper.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
+import {drillPlan,verifyDrills,drillAudit,drillPage} from './drill-audit.mjs';
 import {padPlan,verifyPads,verifyPadPours} from './pad-restore.mjs';
 
 const check=(v,m)=>{if(!v)throw Error(m)};
@@ -73,6 +74,16 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
      report.actions.push({type:'channels',items:original.channels.map(c=>c.ref)});
     }
    }
+   if(!original.issues.length&&!original.channels.length&&!report.drc&&!report.ratlines){
+    const holes=attempt('贴片孔与封装过孔核对',()=>drillAudit(src,data,schematic));
+    if(holes){
+     const pads=holes.groups.flatMap(t=>t.pads);
+     report.drills={count:holes.total,embedded:holes.embedded.length,touch:holes.onPad.length,edges:holes.onPad.filter(v=>v.marginMil<0).length,
+      definitions:pads.length,instances:pads.flatMap(t=>t.instances).length,viaFindings:holes.viaFindings};
+     if(pads.length)report.actions.push({type:'smd-holes',items:holes.groups.flatMap(t=>t.refs)});
+     page('drills.html','核对贴片焊盘与过孔',drillPage(holes));
+    }
+   }
    page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request??padPreview?.request));
   }else report.schematicUnavailable=true;
  }
@@ -129,7 +140,26 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(request?.action==='restore-pads'){
+  if(request?.action==='smd-holes'){
+   try{
+    check(report.drills?.definitions,'没有通过钻孔核对的零尺寸孔请求');
+    unchanged();
+    const {candidate}=drillPlan(src,data,schematic,request);
+    save('selected.json',request);
+    log('在独立副本中核对全部钻孔、焊盘、原理图与制版输出');
+    const last=inspect(join(dir,'trial'),meta,candidate,undefined,undefined,true,schematic).data;
+    for(const [k,v] of Object.entries(last))save('trial/host-'+k+'.json',JSON.stringify(v));
+    unchanged();
+    const {after,verified:v}=verifyDrills(src,data,schematic,request,candidate,last);
+    page('drills-checked.html','复检后的孔位',drillPage(drillAudit(candidate,last,schematic)));
+    save('recheck.json',v);
+    report.trial={...v,type:'smd-holes',items:request.groups.flatMap(t=>t.refs),schematic:after.summary};
+    if(repour)report.notes.push({title:'未重铺',reason:'无孔字段修正保留原有填充，已对照独立工程输出。'});
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'贴片孔复检未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(request?.action==='restore-pads'){
    try{
     check(padPreview&&equal(request,padPreview.request),'焊盘请求未通过图页、原板或接触证据核对');
     unchanged();

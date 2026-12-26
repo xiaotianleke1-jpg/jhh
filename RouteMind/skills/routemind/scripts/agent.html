@@ -90,6 +90,16 @@ if(bus){
  el($('plan'),'small','分组来自网络名称。目标用于平面长度试算，请结合控制器、封装、叠层和时序预算复核。');
  if(t)el($('plan'),'p',(bus.banks?'最大组内极差 ':'原生线长极差 ')+t.spreadMil.toFixed(3)+' mil　DRC '+t.stages.join(' → ')+'　重铺清除 '+t.stale+' 项旧铜区冲突。');
 }
+if(r.drills){
+ const d=r.drills,done=t?.type==='smd-holes';
+ if(!r.failed&&!bus&&(done||!t&&d.definitions)){
+  $('title').textContent=done?'贴片无孔字段已复检':'发现零尺寸圆孔字段';
+  $('result').textContent=d.definitions+' 条封装定义，涉及 '+d.instances+' 个贴片焊盘。'+(done?t.warning:'请先核对共享封装与实际钻孔，再导出请求。');
+ }
+ el($('plan'),'p','独立孔位核对　'+d.count+' 处钻孔，含 '+d.embedded+' 个封装过孔。另有 '+d.touch+' 处板级过孔与贴片焊盘相交，其中 '+d.edges+' 处孔边超出焊盘。');
+ if(done)el($('plan'),'small',t.files+' 份制版输出一致，复核 '+t.probeRows+' 条飞针记录。原有格式错误保留。');
+ el($('plan'),'small','下方通用检查提示针对原板。孔位专项核对保留封装过孔映射，不能据此放行自动布线。');
+}
 if(t?.plots){
  const p=t.plots;
  el($('plan'),'p','制版复检　顶层新增 '+p.top+' 段，底层新增 '+p.bottom+' 段。原有外层走线曝光、'+p.drills+' 处钻孔和 '+p.probePads+' 个焊盘的飞针记录保持不变。');

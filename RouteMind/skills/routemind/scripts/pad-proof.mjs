@@ -29,7 +29,7 @@ function indexBoard(b){
     }
     if(!payload)continue;
     if(doc?.docType==='DEVICE'&&h.type==='META')add(devices,doc.uuid,JSON.parse(payload).attributes?.Footprint);
-    if(doc?.docType==='FOOTPRINT'&&['PAD','CANVAS','ATTR'].includes(h.type))
+    if(doc?.docType==='FOOTPRINT'&&['PAD','CANVAS','ATTR','VIA'].includes(h.type))
       footprints.get(doc.uuid).push({h,v:JSON.parse(payload)});
     if(doc?.docType!=='PCB'||!['COMPONENT','ATTR','PAD_NET'].includes(h.type))continue;
     const v=JSON.parse(payload),r={h,v,i};
@@ -92,7 +92,29 @@ function verifyShape(part,v,p,convert,notes){
   }else check(p.hole===null,'额外孔信息 '+p.id);
   check(close(v.padOffsetX??0,p.dx,.050001)&&close(v.padOffsetY??0,p.dy,.050001),'焊盘偏移不符 '+p.id);
 }
-function inspect(src,nets,probe){
+
+// Additional footprint VIA records are allowed only in a dedicated drill audit.
+// Do not expose this state to the autorouter or waive format errors.
+function footprintVias(c,partsFP,convert,summary,links,embedded){
+ const vias=partsFP.filter(r=>r.h.type==='VIA');
+ for(const {h:{id},v} of vias){
+  const m=summary.get(id);
+  check(str(id)&&v.viaType==='NORMAL'&&!v.netName&&Number.isFinite(v.holeDiameter)&&
+   v.holeDiameter>0&&Number.isFinite(v.viaDiameter)&&v.viaDiameter>v.holeDiameter&&
+   m?.padNumber===id&&str(m.net)&&m.net===links.get(key(c.id,id,id))&&
+   !c.pads.some(p=>p.id===c.id+id||p.num===id),'封装过孔映射不符 '+c.ref);
+  embedded.push({component:c.id,ref:c.ref,local:id,net:m.net,xy:convert([v.centerX,v.centerY]),
+   diameter:v.holeDiameter,width:v.viaDiameter});
+ }
+ return vias.length;
+}
+export function drillState(src,nets,probe){
+ const embedded=[];
+ const state=inspect(src,nets,probe,embedded);
+ verifyCoverage(state);
+ return {...state,embedded};
+}
+function inspect(src,nets,probe,embedded){
   const b=parseBoard(src),native=netData(b.uuid,nets),target=probe?.value?.target,host=probe?.value?.components;
   check(probe?.ok===true&&str(target?.tabId)&&['documentType','uuid','tabId','parentProjectUuid'].every(k=>target[k]===nets.value.target[k])&&
     Array.isArray(host)&&host.length>0,'PCB 网表和焊盘不是同一图页');
@@ -122,8 +144,10 @@ function inspect(src,nets,probe){
     const origin=libraryOrigin(partsFP),convert=p=>mount(p,v,origin);
     const pads=new Map(),summary=new Map();
     for(const part of partsFP)if(part.h.type==='PAD')add(pads,c.id+part.h.id,part);
-    check(Array.isArray(c.map)&&Array.isArray(c.pads)&&c.pads.length===pads.size&&pads.size>0&&c.map.length===pads.size,'物理焊盘数量不符 '+c.ref);
+    check(Array.isArray(c.map)&&Array.isArray(c.pads)&&c.pads.length===pads.size&&pads.size>0,'物理焊盘数量不符 '+c.ref);
     for(const m of c.map)add(summary,m.primitiveId,m);
+    const viaCount=embedded?footprintVias(c,partsFP,convert,summary,links,embedded):0;
+    check(c.map.length===pads.size+viaCount,'物理焊盘数量不符 '+c.ref);
     const pins=new Set();
     for(const p of c.pads){
       const rec=pads.get(p.id),local=rec?.h.id,q=rec?.v,m=summary.get(local);
@@ -143,7 +167,7 @@ function inspect(src,nets,probe){
     check(pins.size===Object.keys(entry.pinInfoMap).length,'逻辑引脚清单不完整 '+c.ref);
     if(origin.some(n=>n!==0))shifted.push({id:c.id,ref:c.ref,origin,pads:pads.size});
   }
-  check(physical.size===links.size,'有未核对的焊盘映射');
+  check(physical.size+(embedded?.length??0)===links.size,'有未核对的焊盘映射');
   return {b,idx,rows,host,target,report:{status:'HOLD',source:b.digest,components:seen.size,pads:physical.size,maxAxisErrorMil:+maxError.toFixed(8),
     inherited,shadowed,shifted,notes,warning:'仅核对当前 PCB 副本的焊盘身份、位置、网络和支持的几何属性。孔属性疑点须单独确认，未核对原理图、覆铜或制造要求。'}};
 }

@@ -60,7 +60,7 @@ export function matchHoles(actual,expected,label){
   used.add(q);
  }
 }
-function pinTable(probe,state,rel){
+export function pinTable(probe,state,rel){
  check(probe.lengthUnit==='mil'&&equal(probe.components.fields,
   ['COMPONENT_NO','COMPONENT_NAME','LAYER','X_COORDINATE','Y_COORDINATE','ANGLE'])&&equal(probe.pins.fields,
   ['PIN_NO','PIN_NAME','PIN_X','PIN_Y','LAYER','PIN_TYPE','NET_NAME','NET_TYPE','PAD_SHAPE','PAD_SIZEX','PAD_SIZEY','HOLE_SIZE','HOLE_LEN','PAD_ANGLE']),

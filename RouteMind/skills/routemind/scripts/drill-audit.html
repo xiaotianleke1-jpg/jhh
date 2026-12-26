@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jhh · 贴片焊盘与钻孔</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#18334a;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+header{background:#112f42;color:white}main,header div{max-width:1120px;margin:auto;padding:22px}header div{display:flex;justify-content:space-between}
+header span{color:#ffe1a0}h1{font-size:25px;margin:0}h2{font-size:18px;margin:0 0 8px}p{margin:7px 0}
+small,.sub{color:#516777}section,aside{background:white;border:1px solid #dce4e9;border-radius:12px;padding:18px;margin-top:16px}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}input,select,button{font:inherit;border-radius:7px;padding:6px 11px;border:1px solid #cdd9e1;background:white;color:inherit;max-width:100%}
+button,select,label{cursor:pointer}button:hover{border-color:#157469}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3297bc}
+#split{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:14px}#list{max-height:390px;overflow:auto;border:1px solid #dce4e9;border-radius:8px}
+#list button{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;width:100%;border:0;border-bottom:1px solid #dee6e9;text-align:left;border-radius:0;padding:10px 13px;overflow-wrap:anywhere}
+#list button:hover,#list button[aria-pressed=true]{background:#dbf1ed}#list button[aria-pressed=true]{box-shadow:inset 4px 0 #138375}
+#view{min-width:0;overflow-wrap:anywhere}#drawing{display:block;width:100%;border-radius:10px;background:#112f42;margin-bottom:9px}
+.bad{color:#ac3f16}.good{color:#056b60}#proposal{background:#fffaf0;border-color:#ecdcb8}label{display:block;padding:6px 0}input[type=checkbox]{accent-color:#087567}
+#save{background:#076b61;color:white;border:none;padding:9px 16px}#save:disabled{opacity:.46;cursor:default}
+summary{cursor:pointer;margin-top:8px}details{overflow-wrap:anywhere}#review{justify-content:space-between;border-top:1px solid #ecdcb8;margin-top:10px;padding-top:12px}
+@media(max-width:750px){#split{grid-template-columns:1fr}#list{max-height:196px}main,header div{padding:13px}section,aside{padding:13px}h1{font-size:21px}#list button{font-size:13px}}
+</style>
+<header><div><b>jhh　/　钻孔复核</b><span>HOLD　仅供复核</span></div></header>
+<main><h1>贴片焊盘与钻孔</h1><p id="count"></p><p id="meta" class="sub"></p>
+<section><h2>与焊盘相交的过孔</h2>
+<div class="row"><input id="search" type="search" aria-label="搜索位号或网络" placeholder="搜索位号或网络">
+<select id="filter" aria-label="筛选类型"><option value="all">全部孔位</option><option value="edge">孔边伸出焊盘</option><option value="board">板级过孔</option><option value="lib">封装过孔</option></select><small id="number"></small></div>
+<div id="split"><div id="list"></div><div id="view" aria-live="polite"><h2 id="name"></h2>
+<svg id="drawing" viewBox="0 0 440 212" role="img" aria-label="焊盘与钻孔相对位置"></svg>
+<p id="detail"></p><small id="location"></small></div></div>
+<p class="sub">金色为名义焊盘，圆圈为钻孔。当前孔用亮色标出。余量按孔边到焊盘边界计算，负值表示孔边伸出。图中未绘制阻焊、钢网或填孔工艺。</p>
+</section>
+<aside id="proposal" hidden><h2>确认共享封装的无孔字段</h2>
+<p id="change"></p><p>请先核实所有实例及孔位。仅将零尺寸圆孔字段改为无孔，独立过孔和封装过孔全部保留。如需移动过孔或改变工艺，请另行处理。</p>
+<div id="groups"></div><div class="row" id="review"><span id="progress" role="status"></span><button id="save" disabled>导出修正请求</button></div>
+<small>把导出的 smd-holes.json 拖到 jhh.cmd，选择同一原始工程并允许试修。</small></aside>
+<section><h2>复核边界</h2><p id="findings"></p>
+<details><summary id="aliasCount"></summary><div id="aliases"></div></details>
+<p>飞针导出中的代号按焊盘位置核对。空网代号不代表原理图中新增了连接。孔位相交需要结合装配、塞孔和焊盘设计复核，不能仅凭此图判定缺陷或直接投产。</p></section></main>
+<script>
+'use strict';
+const a=/*DATA*/,$=id=>document.getElementById(id);
+function el(parent,tag,text){const e=document.createElement(tag);parent.append(e);e.textContent=text??'';return e}
+const holes=[...a.onPad.map(v=>({...v,type:'board'})),...a.embedded.map(v=>({...v,type:'lib'}))];
+holes.sort((x,y)=>(x.marginMil??Infinity)-(y.marginMil??Infinity));
+const edge=v=>v.marginMil<0,fmt=n=>n.toFixed(3);
+$('count').textContent=a.total+' 处钻孔　/　'+a.boardVias+' 个板级过孔　/　'+a.embedded.length+' 个封装过孔　/　'+a.through+' 个器件通孔　/　'+a.mounts+' 个非金属化安装孔';
+$('meta').textContent='核对 '+a.pads+' 个器件焊盘与 '+a.probeRows+' 条飞针记录。'+a.onPad.length+' 处板级过孔与焊盘相交，其中 '+holes.filter(edge).length+' 处孔边伸出。';
+$('findings').textContent='保留 '+a.format.error+' 项格式错误。其中 '+a.viaFindings+' 项引用指向封装过孔，已核对封装定义、网络和导出孔位。另核对 '+a.offsets.length+' 个带偏移量的器件通孔。';
+$('findings').textContent+=' 顶层光绘已匹配 '+a.exposure.flashes+' 个贴片焊盘，与钻孔文件交叉确认 '+a.exposure.intersections+' 处交叠。';
+$('aliasCount').textContent='查看 '+a.aliases.length+' 个飞针代号';
+$('aliases').textContent=a.aliases.map(x=>x.alias+' → '+(x.net||'空网')).join('　');
+function draw(tag,attr){
+ const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [k,v] of Object.entries(attr))e.setAttribute(k,v);
+ $('drawing').append(e);
+}
+function select(v,b){
+ for(const item of $('list').children)item.setAttribute('aria-pressed',String(item===b));
+ const p=a.focus.find(p=>p.label===v.land),related=holes.filter(h=>h.land===v.land);
+ const [w,h]=p.angle%180?[p.height,p.width]:[p.width,p.height];
+ const span=i=>Math.max(...related.map(q=>Math.abs(p.xy[i]-q.xy[i])+q.diameter/2),[w,h][i]/2);
+ const scale=Math.min(190/span(0),87/span(1));
+ $('drawing').replaceChildren();
+ draw('rect',{x:220-w*scale/2,y:106-h*scale/2,width:w*scale,height:h*scale,rx:p.kind==='OVAL'?scale*Math.min(w,h)/2:0,fill:'#deb36a'});
+ for(const q of related)draw('circle',{cx:220+(q.xy[0]-p.xy[0])*scale,cy:106-(q.xy[1]-p.xy[1])*scale,r:q.diameter*scale/2,
+  fill:'#122b3c',stroke:q===v?(edge(q)?'#ff764b':'#73ffdc'):'#9fbed0','stroke-width':q===v?2.8:1.4});
+ $('name').textContent=v.land+'　'+v.net+'　'+(v.type==='lib'?'封装过孔 '+v.local:'板级过孔');
+ $('detail').textContent='孔径 '+fmt(v.diameter)+' mil　'+(v.type==='lib'?'过孔外径 '+fmt(v.width)+' mil':'孔边余量 '+fmt(v.marginMil)+' mil');
+ $('location').textContent='相对板图原点　X '+fmt(v.xy[0])+'　Y '+fmt(v.xy[1])+' mil';
+}
+function render(){
+ const query=$('search').value.trim().toLowerCase(),f=$('filter').value;
+ const rows=holes.filter(v=>(f==='all'||f===v.type||f==='edge'&&edge(v))&&[v.land,v.net,v.local].join(' ').toLowerCase().includes(query));
+ $('list').replaceChildren();$('number').textContent=rows.length+' / '+holes.length;
+ $('view').hidden=!rows.length;
+ for(const v of rows){
+  const b=el($('list'),'button');el(b,'b',v.land);el(b,'span',v.net);
+  el(b,'span',v.type==='lib'?'封装 '+v.local:fmt(v.marginMil)+' mil').className=edge(v)?'bad':'good';
+  b.onclick=()=>select(v,b);
+ }
+ if(rows.length)$('list').firstChild.click();else el($('list'),'p','没有匹配的孔位');
+ $('list').scrollTop=0;
+}
+$('search').oninput=render;$('filter').onchange=render;render();
+if(a.request){
+ $('proposal').hidden=false;
+ const pads=a.groups.flatMap(g=>g.pads);
+ $('change').textContent=pads.length+' 条库定义，涉及 '+pads.flatMap(t=>t.instances).length+' 个贴片焊盘。';
+ const checks=[];
+ for(const g of a.groups){
+  const row=el($('groups'),'label'),box=el(row,'input');box.type='checkbox';checks.push(box);
+  el(row,'span',' 已确认 '+g.refs.join('、')+'　共 '+g.pads.length+' 条定义');
+  const d=el($('groups'),'details');el(d,'summary','查看涉及引脚与网络');
+  el(d,'p',g.pads.flatMap(t=>t.instances).map(i=>i.label+' '+(i.net||'空网')).join('　'));
+ }
+ function update(){const n=checks.filter(b=>b.checked).length;$('progress').textContent='已确认 '+n+' / '+checks.length+' 组';$('save').disabled=n!==checks.length}
+ checks.forEach(b=>b.onchange=update);update();
+ $('save').onclick=()=>{
+  if(checks.some(b=>!b.checked))return;
+  const link=document.createElement('a');link.download='smd-holes.json';
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(a.request,null,2)],{type:'application/json'}));
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+ };
+}
+</script></html>

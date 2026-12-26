@@ -1,0 +1,36 @@
+{
+  "status": "HOLD",
+  "source": "a9382201f45d4780812d291f2210032f0a1c56f59952aa3605ed9793091d0548",
+  "hash": "62d620ab916a48111d30790b304f540b5b4cbd5a20d852065c800416e62797ed",
+  "groups": 3,
+  "definitions": 60,
+  "instances": 111,
+  "components": 10,
+  "files": 17,
+  "drills": 617,
+  "viaPads": 22,
+  "edges": 11,
+  "footprintVias": 12,
+  "probeRows": 741,
+  "lines": 1402,
+  "diskOnly": 1,
+  "pins": 711,
+  "format": {
+    "error": 16,
+    "warning": 0,
+    "info": 1
+  },
+  "drc": 0,
+  "ratlines": 0,
+  "boardVias": 578,
+  "platedPads": 23,
+  "mounts": 4,
+  "offsetHoles": 8,
+  "pads": 718,
+  "probeAliases": 33,
+  "confirmedViaReferences": 12,
+  "exposure": {
+    "flashes": 695,
+    "intersections": 34
+  }
+}

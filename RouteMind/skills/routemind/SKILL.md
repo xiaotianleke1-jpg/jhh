@@ -23,6 +23,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 若原理图对照页有「按原理图恢复焊盘网络」，先向用户说明每个错接引脚的位置、旧网、目标网络、接触的铜线或铺铜及判断局限。仅在用户核实原理图意图并逐脚确认后，使用导出的 `--request "restore-pads.json"`。普通 `--trial` 不会代替确认。获准重铺时追加 `--repour`。只读取 trial.type 为 restore-pads 且有 recheck.json 的复检结果，核对飞针变化、剩余通道差异、格式告警及其他制版输出。若有 poured/verified.json，复核 poured 工程。若有通道差异，保持独立流程，不能混改。任何失败均不使用中途副本，不将 HOLD 当作生产许可。
 
+若报告含 drills，打开 drills.html 核对板级与封装过孔、孔边伸出和共享封装实例。说明板级过孔与贴片焊盘的零直径孔字段相互独立。仅在用户确认各组引脚和所有受影响器件后，使用复核页导出的 `--request "smd-holes.json"` 在新副本试修，保留原铺铜。复核 trial.type 为 smd-holes、recheck.json、drills-checked.html 和残留格式报错。不要据此移动过孔、删除封装映射、豁免通用检查或承诺可投产。
+
 对已布器件的目录工程，优先运行 `node scripts/agent.mjs "工程.eprj3"`。若报告有 bus 字段，查看组名、同通道参考数、选通均长、估算目标和人工避让区。自动计划支持一至四组，已用单组和双组样例验证。所有飞线须属于待布组的数据网络，其他内存网络有可核对的原生读数。多组时按 bus.banks 分别复核每组的选通、未参与试布的对照组、目标和容差，按 trial.banks 报告各组原生长度极差。缺少依据时保留问题，不编造板级参数。组名依据网络命名推断，使用前核对引脚表。
 
 用户要求在副本中完成自动布线与重铺时运行 `node scripts/agent.mjs "工程.eprj3" --trial --repour`。已从页面导出修改请求时用 `--request "bus-request.json" --repour`。只允许调整各组的目标、容差和避让区。保留原板及请求内的分组顺序。确认 report.json 的 trial.type 为 bus 且含 trial.poured，核对四个阶段的飞线与 DRC、剩余问题、原生线长极差和未改网络数。trial 目录使用旧铺铜，优先展示 poured 复核副本及 bus-checked.html。禁止把同组长度统计当作时序设计约束或制造签核。

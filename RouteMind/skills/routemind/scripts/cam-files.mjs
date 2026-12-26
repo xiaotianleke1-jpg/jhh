@@ -88,9 +88,10 @@ export function drillFile(text,layer){
  }
  return result;
 }
-// Positive rectangular flashes only. Reject polarity changes, transformations
+// Positive rectangular and obround flashes only. Reject polarity changes, transformations
 // or unsupported commands rather than silently rendering an incomplete bridge.
-export function topRects(text){
+export function topRects(text){return topPadFlashes(text).filter(p=>p.kind==='RECT').map(({kind,...p})=>p)}
+export function topPadFlashes(text){
  plotStream(text);
  const rows=text.split(/\r?\n/).filter(Boolean);
  check(rows.includes('%FSLAX45Y45*%')&&rows.includes('%MOMM*%')&&rows.at(-1)==='M02*'&&
@@ -102,8 +103,8 @@ export function topRects(text){
   const a=/^%ADD(\d+)(.+)\*%$/.exec(l);
   if(a){
    check(!seen.has(a[1]),'光圈重复');seen.add(a[1]);
-   const r=/^R,([\d.]+)X([\d.]+)$/.exec(a[2]);
-   if(r)shapes.set(a[1],[+r[1]/.0254,+r[2]/.0254]);
+   const r=/^([RO]),([\d.]+)X([\d.]+)$/.exec(a[2]);
+   if(r)shapes.set(a[1],[+r[2]/.0254,+r[3]/.0254,r[1]==='R'?'RECT':'OVAL']);
   }
   if(l==='G04 Pad Start*'){active=true;sections++;tool=undefined}
   if(l==='G04 Pad End*'){check(active,'焊盘段不完整');active=false}
@@ -114,8 +115,8 @@ export function topRects(text){
   const m=/^G01X(-?\d+)Y(-?\d+)D03\*$/.exec(l);
   check(tool&&m,'不支持的焊盘曝光');
   if(shapes.has(tool)){
-   const [w,h]=shapes.get(tool);
-   flashes.push({xy:[+m[1]/2540,+m[2]/2540],w,h});
+   const [w,h,kind]=shapes.get(tool);
+   flashes.push({kind,xy:[+m[1]/2540,+m[2]/2540],w,h});
   }
  }
  check(!active&&sections===1,'顶层焊盘段缺失');
