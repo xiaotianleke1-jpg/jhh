@@ -1,0 +1,333 @@
+// A bus is added as one transaction. Keep original lines, vias, attributes
+// and all rule objects byte-identical. IDs are derived from the plan.
+import {parseBoard,sha,topology,lineDistance} from './copper.mjs';
+import {hit} from './features.mjs';
+import {escapes,gap} from './escape.mjs';
+import {channelGrid} from './bus-grid.mjs';
+import {simplify,matchLengths,total} from './bus-length.mjs';
+import {isDeepStrictEqual as equal} from 'node:util';
+import {readEvidence,boardRules} from './terminals.mjs';
+import {inspected} from './legacy.mjs';
+import {isolatePours} from './pair-pours.mjs';
+import {readFileSync} from 'node:fs';
+const check=(v,msg)=>{if(!v)throw Error(msg)};
+const round=x=>+x.toFixed(6);
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const segments=(path,net,layer,r)=>path.slice(1).map((p,i)=>({net,layer,a:path[i],b:p,r,via:false}));
+function inspectPath(path,net){
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1]);
+    check(dist(a,b)>.1&&(dx<1e-6||dy<1e-6||Math.abs(dx-dy)<1e-6),'存在非 45 度或极短走线 '+net);
+    if(i>1){
+      const p=path[i-2];
+      check((a[0]-p[0])*(b[0]-a[0])+(a[1]-p[1])*(b[1]-a[1])+1e-6>=dist(p,a)*dist(a,b)*Math.SQRT1_2,'存在急转弯 '+net);
+    }
+  }
+}
+function checkCopper(b,r,routes){
+  const all=[],fixed=[...b.shapes,...b.arcs],features=[...b.features,...b.guards];
+  const cfg={clearanceMil:r.padGapMil,keepoutMarginMil:r.padGapMil,edgeMarginMil:r.edgeMil};
+  let minNew=Infinity,minExisting=Infinity;
+  for(const {link,path,net} of routes){
+    check(path.length>=2,'内层走线长度不足 '+net);
+    inspectPath(path,net);inspectPath(link.path,net);
+    const inner=segments(path,net,r.layer,r.widthMil/2);
+    check(dist(link.at,path[0])+r.widthMil/2<r.diameterMil/2&&dist(link.pad.center,path.at(-1))+r.widthMil/2<link.pad.r,'未接到过孔或焊盘');
+    for(const s of [...link.all,...inner]){
+      for(const t of fixed){
+        if(!s.via&&!t.via&&s.layer!==t.layer)continue;
+        const d=gap(s,t);
+        check(d+1e-7>=(s.via&&t.via?r.holeGapMil:r.clearanceMil),'与现有铜冲突 '+net+' '+t.id);
+        minExisting=Math.min(minExisting,d);
+      }
+      for(const t of all){
+        if(!s.via&&!t.via&&s.layer!==t.layer)continue;
+        const d=gap(s,t);
+        if(s.net===t.net){
+          if(!s.via&&!t.via&&t!==all.at(-1))check(d>1e-6,'线段自交 '+net);
+          continue;
+        }
+        check(d+1e-7>=(s.via&&t.via?r.holeGapMil:r.clearanceMil),'新线之间冲突 '+net+' '+t.net);
+        minNew=Math.min(minNew,d);
+      }
+      for(const f of features){
+        if(f.guard&&f.id===r.region?.id&&f.reason==='约束区域')continue;
+        if(!s.via&&(f===link.pad&&s.layer===r.layer||f===link.source&&s.layer===1))continue;
+        check(hit(s,f,cfg,lineDistance,true)===undefined,'与焊盘或区域冲突 '+net+' '+f.id);
+      }
+      all.push(s);
+    }
+  }
+  const minimum=d=>Number.isFinite(d)?round(d):null;
+  return {betweenNetsMil:minimum(minNew),toExistingMil:minimum(minExisting)};
+}
+function writeRoutes(b,r,routes){
+  const added=[],ids=new Set(),index=b.routeIndex,cr=b.rows[index].endsWith('\r')?'\r':'';
+  const put=(type,value)=>{
+    const id=sha(JSON.stringify(['bus',b.digest,type,value])).slice(0,16);
+    check(!ids.has(id)&&!b.items.has(id)&&!b.arcs.some(a=>a.id===id),'图元编号冲突');
+    ids.add(id);
+    added.push(JSON.stringify({type,id,ticket:1})+'||'+JSON.stringify(value)+'|'+cr);
+    return id;
+  };
+  const jobs=routes.map(t=>{
+    const {net,link,path}=t;
+    const base={partitionId:'',groupId:0,netName:net};
+    const lines=ss=>ss.map(s=>put('LINE',{...base,layerId:s.layer,startX:s.a[0],startY:s.a[1],endX:s.b[0],endY:s.b[1],
+      width:r.widthMil,locked:false,zIndex:-1}));
+    const top=lines(link.lines);
+    const via=put('VIA',{...base,ruleName:'',centerX:link.at[0],centerY:link.at[1],holeDiameter:r.holeMil,
+      viaDiameter:r.diameterMil,viaType:'NORMAL',topSolderExpansion:null,bottomSolderExpansion:null,locked:false,unusedInnerLayers:[]});
+    const inner=lines(segments(path,net,r.layer,r.widthMil/2));
+    return {net,from:link.source.label,to:link.pad.label,at:link.at,via,top,inner,initialMil:round(t.untuned),
+      lengthMil:round(total(t)),jogs:t.jogs};
+  });
+  const rows=[...b.rows];rows.splice(index,0,...added);
+  return {candidate:rows.join('\n'),jobs};
+}
+const keys=(obj,allowed)=>check(obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+  Object.keys(obj).every(k=>allowed.includes(k)),'不支持的配置字段');
+const empty=v=>v&&typeof v==='object'&&Object.keys(v).length===0;
+const positive=n=>Number.isFinite(n)&&n>0;
+const canonical=items=>items.map(e=>JSON.stringify(e,(k,v)=>k==='globalIndex'?undefined:v)).sort();
+const spread=a=>round(Math.max(...a)-Math.min(...a));
+function validate(proof,r){
+  const {state:{b}}=proof;
+  const sizes=['pitchMil','widthMil','diameterMil','holeMil','clearanceMil','holeGapMil','padGapMil','edgeMil',
+    'targetMil','toleranceMil','marginMil'];
+  keys(r,[...sizes,'sha256','acceptIgnored','acceptDeleted','from','to','layer','stepMil','region','nets','avoid']);
+  check(b.digest===r.sha256&&r.acceptIgnored===b.ignored.length&&r.acceptDeleted===b.deleted,'版本或复核记录不匹配');
+  const modeled=new Set([...b.guards,...b.arcs].map(g=>g.id));
+  check(!b.guardFailures.length&&!b.unsupportedArcNets.size&&b.ignored.every(id=>modeled.has(id)),'存在无避让范围的铜对象');
+  check(['from','to'].every(k=>typeof r[k]==='string'&&r[k].trim())&&r.from!==r.to,'需要两个不同位号');
+  check(r.nets===undefined||Array.isArray(r.nets)&&r.nets.length&&new Set(r.nets).size===r.nets.length&&
+    r.nets.every(n=>typeof n==='string'&&n.trim()),'所选网络重复或无效');
+  check(b.layers.get(1)==='TOP'&&b.layers.get(2)==='BOTTOM'&&b.layers.get(r.layer)==='SIGNAL'&&
+    ![...b.layers].some(([l,k])=>['TOP','BOTTOM','SIGNAL','PLANE','INTERNAL'].includes(k)&&b.lockedLayers.has(l)),
+    '需要完整的未锁定内层信号板');
+  check(sizes.every(k=>positive(r[k]))&&[.5,1].includes(r.stepMil)&&r.toleranceMil<r.targetMil&&
+    r.widthMil>=3&&r.clearanceMil>=4&&r.holeGapMil>=5&&r.padGapMil>=5&&r.edgeMil>=12&&
+    r.marginMil>=2*r.pitchMil&&r.diameterMil>=r.holeMil+8&&r.diameterMil>=r.widthMil+2,'实验参数或孔环余量不合格');
+  const index=boardRules(b);
+  const defaults=kind=>[...index.rules].filter(([k,v])=>JSON.parse(k)[1]===kind&&v.ruleState==='DEFAULT');
+  const holes=defaults('RADIUS'),h=holes[0]?.[1].ruleContext;
+  check(holes.length===1&&h.unit==='mil'&&r.diameterMil>=2*h.minRadius&&r.diameterMil<=2*h.maxRadius&&
+    r.holeMil>=2*h.minInner&&r.holeMil<=2*h.maxInner,'默认通孔规则不匹配');
+  const design=proof.netlist.designRule;
+  const widths=Object.values(design.trackPhysics).filter(v=>v.isDefault);
+  check(widths.length===1&&widths[0].unit==='mil'&&[1,r.layer].every(l=>{
+    const t=widths[0].strokeValue[l];
+    return t&&t.min<=r.widthMil&&r.widthMil<=t.max;
+  }),'网表默认线宽不匹配');
+  const safe=defaults('SAFE');
+  const spacing=v=>{
+    const c=v?.ruleContext,m=c?.safeSpacing?.[0]?.content;
+    check(c?.unit==='mil'&&c.isForAll==='ALL'&&c.safeSpacing.length===1&&c.safeSpacing[0].isOpen&&
+      Array.isArray(m)&&m.length===13&&m.every((row,i)=>row.length===(i<11?i+1:i)&&row.every(positive))&&
+      r.clearanceMil>=Math.max(m[0][0],m[2][0])&&r.padGapMil>=Math.max(m[1][0],m[2][1],m[3][0],m[3][2])&&r.holeGapMil>=m[2][2]&&r.edgeMil>=Math.max(...m.flat()),
+      '间距矩阵未复核或低于约束');
+  };
+  check(safe.length===1,'缺少唯一默认间距');spacing(safe[0][1]);
+  if(r.region!==undefined){
+    keys(r.region,['id','safeRule']);
+    const {id,safeRule}=r.region;
+    const region=index.regions.get(id),selector=index.selectors.get(JSON.stringify(['RULE_SELECTOR',['REGION',id]]));
+    const rule=index.rules.get(JSON.stringify(['RULE','SAFE',safeRule]));
+    check(region?.regionType==='CONSTRAINT'&&region.layerId===1&&region.locked===false&&
+      !region.groupId&&!region.partitionId&&Array.isArray(region.prohibitType)&&region.prohibitType.length===0&&
+      rule?.ruleState==='NORMAL'&&selector?.ruleKeyValue?.SAFE===safeRule&&empty(selector.copperValue)&&empty(selector.innerPlaneValue)&&
+      Object.keys(selector.ruleKeyValue).every(k=>['SAFE','DIFFER_ENTAIL'].includes(k)),'不能解除禁止区或未知选择器');
+    spacing(rule);
+  }
+  return index;
+}
+function candidates(proof,r,index){
+  const {state:{b,host,rows},netlist,rats,errors}=proof;
+  const selected=[r.from,r.to].map(ref=>{
+    const c=host.filter(x=>x.ref===ref);
+    check(c.length===1&&!c[0].locked,'位号不存在、重复或已锁定 '+ref);
+    return c[0];
+  });
+  const result=[];
+  for(const rat of rats){
+    const net=rat.net;
+    const records=rows.filter(p=>p.net===net);
+    const ends=selected.map(c=>records.find(p=>p.ref===c.ref));
+    if(!ends.every(Boolean)||r.nets&&!r.nets.includes(net))continue;
+    const [src,dst]=ends;
+    const sel=index.selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',net]]));
+    check(net&&b.nets.has(net)&&!b.specialNets.has(net)&&!b.nets.get(net).netType&&
+      !b.nets.get(net).differentialName&&!b.nets.get(net).equalLengthGroupName&&
+      !Object.values(netlist.differentialPair).some(d=>[d.positiveNet,d.negativeNet].includes(net))&&
+      !Object.values(netlist.equalLengthNetGroup).some(g=>JSON.stringify(g).includes(JSON.stringify(net)))&&
+      netlist.designRule.netRule[net]?.ruleMap?.TrackPhysics===''&&empty(sel?.ruleKeyValue)&&
+      empty(sel.copperValue)&&empty(sel.innerPlaneValue),'不接受差分、等长、网络类或特殊规则网络 '+net);
+    const graph=topology(b,net);
+    check(records.length===2&&graph.pads.length===2&&!graph.tracks.length&&rats.filter(t=>t.net===net).length===1&&
+      rat.locked===false&&rat.startId!==rat.endId&&Math.abs(dist(src.xy,dst.xy)-rat.length)<1e-6,
+      '需要未布线的点对点网络 '+net);
+    const errs=errors.filter(e=>e.net===net&&e.errorType==='Connection Error');
+    check(errs.length===2&&src.layer===1&&!src.hole&&dst.layer===12&&dst.plated&&dst.hole==='ROUND',
+      '需要顶层焊盘至金属化通孔的断路证据 '+net);
+    const pads=ends.map((p,i)=>{
+      const point=rat.startId===p.hostId?rat.start:rat.endId===p.hostId?rat.end:null;
+      const f=graph.pads.find(f=>f.id===p.id);
+      const type=i?'TH Pad':'SMD Pad';
+      check(point&&dist(p.xy,[point.x,point.y])<1e-6&&f?.mapped&&f.r>=r.widthMil/2+1&&
+        (i===0||dist(f.a,f.b)<1e-6)&&errs.some(e=>{
+          const o=e.explanation.errData;
+          return e.objs?.length===1&&e.objs[0]===p.hostId&&e.errorObjType===type&&
+            e.explanation.param?.type==='ConnectError'&&o.obj1===p.hostId&&o.obj1Type===type&&o.net===net&&o.layerIds?.includes(p.layer);
+        }),'原生飞线、DRC、焊盘或位置不符 '+net);
+      return f;
+    });
+    result.push({net,source:pads[0],pad:pads[1]});
+  }
+  check(result.length>0&&result.length<=16&&(!r.nets||result.length===r.nets.length),'没有匹配的待布总线或目标数超限');
+  return result.sort((a,b)=>a.net<b.net?-1:a.net>b.net?1:0);
+}
+function plan(src,data,r){
+  check(sha(src)===r?.sha256,'板图指纹不匹配');
+  const proof=readEvidence(src,data,true),{b}=proof.state;
+  const index=validate(proof,r),inputs=candidates(proof,r,index);
+  if(r.avoid!==undefined){
+    check(Array.isArray(r.avoid)&&r.avoid.length<=32,'避让区过多');
+    for(const [i,box] of r.avoid.entries()){
+      check(Array.isArray(box)&&box.length===4&&box.every(Number.isFinite)&&box[0]<box[2]&&box[1]<box[3],'避让框无效');
+      const [left,low,right,high]=box,vertices=[[left,low],[left,high],[right,high],[right,low]];
+      b.features.push({id:'user-'+i,left,low,right,high,vertices,layer:null,kind:'KEEP_OUT',track:true,via:true,r:0});
+    }
+  }
+  const fan=escapes(inputs.map(l=>l.source),b,r);
+  check(fan.sets.length,'找不到互不冲突的引脚扇出');
+  const attempts=[];
+  for(const set of fan.sets.slice(0,3)){
+    const links=inputs.map(l=>({...set.escapes.find(q=>q.net===l.net),...l}));
+    const grid=channelGrid(b,links,r);
+    // Try routing from each bank of the bundle. A lateral cost biases
+    // successive tracks to the same edge and reserves room for later nets.
+    for(const [axis,sign] of [[1,1],[1,-1],[0,1],[0,-1]]){
+      const order=[...links].sort((a,b)=>sign*(a.pad.center[axis]-b.pad.center[axis]));
+      const routes=[],attempt={order:order.map(l=>l.net),expanded:0};
+      attempts.push(attempt);
+      for(const link of order){
+        const ans=grid.solve(link,routes,{side:sign*.0008,bias:.54,bend:0});
+        attempt.expanded+=ans.expanded;
+        if(!ans.path){attempt.stopped=link.net;break;}
+        routes.push({...ans,link});
+      }
+      if(routes.length!==links.length)continue;
+      simplify(routes,grid);matchLengths(routes,grid,r);
+      if(routes.some(t=>Math.abs(total(t)-r.targetMil)>r.toleranceMil)){
+        attempt.stopped='LENGTH';continue;
+      }
+      let gaps;
+      try{gaps=checkCopper(b,r,routes);}catch(e){attempt.stopped=e.message;continue;}
+      const {candidate,jobs}=writeRoutes(b,r,routes),after=parseBoard(candidate);
+      const added=jobs.flatMap(j=>[...j.top,j.via,...j.inner]);
+      const newRows=new Set(added.map(id=>after.items.get(id)?.index));
+      check(newRows.size===added.length&&!newRows.has(undefined)&&after.rows.filter((_,i)=>!newRows.has(i)).join('\n')===src&&
+        equal(b.ignored,after.ignored)&&after.deleted===b.deleted&&added.every(id=>!proof.state.idx.used.has(id)),
+        '候选回读后出现范围外改动');
+      for(const j of jobs){
+        const graph=topology(after,j.net);
+        check(graph.parts===1&&graph.ends.length===0&&graph.pads.length===2&&graph.tracks.length===j.inner.length+j.top.length+1,
+          '候选网络未完整连通 '+j.net);
+      }
+      return {proof,candidate,report:{status:'HOLD',source:b.digest,candidateSha256:after.digest,jobs,
+        lines:added.length-jobs.length,vias:jobs.length,initialSpreadMil:spread(jobs.map(j=>j.initialMil)),
+        spreadMil:spread(jobs.map(j=>j.lengthMil)),gaps,fanoutChoices:fan.counts,attempts,
+        warning:'必须在独立副本重铺并重新采集验证。平面长度不等于传播延时，未核对阻抗、参考平面、时序或原理图。'}};
+    }
+  }
+  throw Error('未完成整组布线，未输出候选 '+JSON.stringify(attempts.map(a=>a.stopped)));
+}
+export function routeBus(src,data,r){
+  const {candidate,report}=plan(src,data,r);
+  return {candidate,report};
+}
+
+// The same native snapshots must agree across four independent projects.
+export function nativeBus(b,target,data,nets){
+  const v=data?.value;
+  check(data?.ok===true&&['tabId','uuid','parentProjectUuid','documentType'].every(k=>target[k]&&v?.target?.[k]===target[k]),
+    '过孔报告工程或图页不匹配');
+  const remain=new Map(b.shapes.filter(s=>s.via).map(s=>[s.id,s]));
+  check(Array.isArray(v.vias)&&v.vias.length===remain.size,'原生过孔数量不匹配');
+  for(const row of v.vias){
+    check(Array.isArray(row)&&row.length===8,'过孔记录不完整');
+    const [id,net,x,y,d,h,locked,type]=row,s=remain.get(id);
+    check(s&&s.net===net&&s.value.viaType==='NORMAL'&&type===0&&locked===s.value.locked&&
+      [x,y,d,h].every(Number.isFinite)&&dist(s.a,[x,y])<1e-6&&s.r*2===d&&s.value.holeDiameter===h,'过孔记录不符 '+id);
+    remain.delete(id);
+  }
+  check(Array.isArray(v.lengths)&&v.lengths.length===nets.length&&nets.every(n=>
+    v.lengths.some(j=>j.net===n&&positive(j.length))),'原生长度记录不全');
+  return new Map(v.lengths.map(j=>[j.net,j.length]));
+}
+export function recheckBus(src,data,r,candidate,trial,saved,repour,isolated,last){
+  const {proof:a,candidate:computed,report}=plan(src,data,r);
+  check(computed===candidate,'布线候选和重算结果不符');
+  const pours=isolatePours(candidate,saved,repour,true);
+  check(pours.candidate===isolated,'重铺候选与缓存提取结果不符');
+  const {target,before,after}=repour.value;
+  const x=readEvidence(candidate,trial,true),y=readEvidence(isolated,last,true);
+  check(target.uuid===a.state.b.uuid&&target.documentType===3&&target.parentProjectUuid&&
+    new Set([a.projectId,x.projectId,target.parentProjectUuid,y.projectId]).size===4,'需要四个不同的离线工程');
+  const sort=host=>[...host].sort((u,v)=>u.id.localeCompare(v.id));
+  const nets=report.jobs.map(j=>j.net);
+  const measured=[];
+  for(const [proof,d] of [[x,trial],[y,last]]){
+    check(equal(a.netlist,proof.netlist)&&equal(sort(a.state.host),sort(proof.state.host))&&
+      equal(a.counts,proof.counts),'网表、焊盘、格式或规则变化');
+    const lengths=nativeBus(proof.state.b,proof.state.target,d.bus,nets);
+    check(report.jobs.every(j=>Math.abs(lengths.get(j.net)-j.lengthMil)<1.1e-6&&
+      Math.abs(lengths.get(j.net)-r.targetMil)<=r.toleranceMil),'原生长度和几何长度或目标不符');
+    measured.push(lengths);
+  }
+  check(equal(...measured),'重铺前后原生长度变化');
+  const snapshot=before=>inspected({ok:true,value:{target,action:'inspect',before}},target);
+  const pre=snapshot(before),post=snapshot(after);
+  const expected=canonical(a.errors.filter(e=>e.errorType!=='Connection Error'||!nets.includes(e.net)));
+  const rats=canonical(a.rats.filter(q=>!nets.includes(q.net)));
+  const copper=new Map(report.jobs.flatMap(j=>[[j.via,'Via'],...[...j.top,...j.inner].map(id=>[id,'Track'])]));
+  const fills=new Set();
+  for(const row of a.state.b.rows)if(row.startsWith('{"type":"POURED",')){
+    const obj=JSON.parse(row.slice(row.indexOf('||')+2).trim().replace(/\|$/,''));
+    for(const p of obj.pourFill??[])if(p.id)fills.add(p.id);
+  }
+  const stale=e=>{
+    const o=e.explanation.errData;
+    return e.errorType==='Clearance Error'&&o?.obj1Type==='Copper Region(Filled)'&&fills.has(o.obj1)&&
+      copper.has(o.obj2)&&copper.get(o.obj2)===o.obj2Type&&equal(e.objs,[o.obj1,o.obj2]);
+  };
+  check(equal(canonical(x.errors),canonical(pre.rows))&&equal(expected,canonical(x.errors.filter(e=>!stale(e)))),
+    '布线后出现非旧铺铜冲突或重铺输入变化');
+  check([pre.rats,post.rats,x.rats,y.rats].every(v=>equal(canonical(v),rats))&&
+    [post.rows,y.errors].every(v=>equal(canonical(v),expected)),'仍有断路、新增间距冲突或其他 DRC 变化');
+  const actual=Object.fromEntries(measured[1]);
+  return {...report,isolatedSha256:sha(isolated),outlines:pours.report.outlines,changed:pours.report.changed,
+    ratlines:[a.rats.length,x.rats.length,post.rats.length,y.rats.length],
+    drc:[a.errors.length,x.errors.length,post.rows.length,y.errors.length],stale:x.errors.filter(stale).length,
+    nativeLines:last.lines.value.ids.length,nativeVias:last.bus.value.vias.length,pads:y.state.rows.length,
+    format:y.counts,actual,nativeSpreadMil:spread(Object.values(actual)),
+    warning:'已核对独立副本与重铺后回读。保留原有 DRC，平面长度不能证明时序、阻抗、回流、原理图或实板功能。'};
+}
+
+// Export only a local visual context. The review document cannot touch the PCB.
+export function busPage(candidate,r,report){
+  const b=parseBoard(candidate);
+  check(report.candidateSha256===b.digest,'预览与布线候选不符');
+  const ids=new Set(report.jobs.flatMap(j=>[...j.top,j.via,...j.inner]));
+  const item=id=>b.items.get(id);
+  const jobs=report.jobs.map(j=>({...j,top:j.top.map(id=>item(id).a),
+    inner:[...j.inner.map(id=>item(id).a),item(j.inner.at(-1)).b]}));
+  const points=jobs.flatMap(j=>[...j.top,j.at,...j.inner]);
+  const lo=i=>Math.min(...points.map(p=>p[i]))-150,hi=i=>Math.max(...points.map(p=>p[i]))+150;
+  const [x,y,X,Y]=[lo(0),lo(1),hi(0),hi(1)];
+  const context=[...b.shapes,...b.features.filter(f=>f.kind==='PAD'&&f.a&&f.b)]
+    .filter(s=>!ids.has(s.id)&&[1,r.layer,null,12].includes(s.layer)&&s.right>x&&s.left<X&&s.high>y&&s.low<Y)
+    .map(s=>[s.layer,s.a,s.b,s.r]);
+  const data=JSON.stringify({r,report:{...report,jobs},context}).replaceAll('<','\\u003c');
+  return readFileSync(new URL('./bus.html',import.meta.url),'utf8').replace('/*DATA*/',()=>data);
+}

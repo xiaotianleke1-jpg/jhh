@@ -1,0 +1,108 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jhh · 总线复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#122638;font:14px/1.55 "Segoe UI","Microsoft Yahei",sans-serif}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{padding:17px 3%;background:#102939;color:white}header b{letter-spacing:1px;font-size:18px}em{font:600 13px monospace;color:#ffc570}
+main{width:94%;margin:18px auto;display:grid;grid-template-columns:minmax(0,1fr) 355px;gap:18px}
+section,aside{border:1px solid #d7dfe5;border-radius:12px;background:white;overflow:hidden;min-width:0}
+nav,footer{padding:11px 14px}button{cursor:pointer;font:inherit;padding:6px 12px;border:1px solid #c9d5dc;background:white;color:#1d4258;border-radius:7px}
+button:hover{background:#eff8fb}button[aria-pressed=true],#save{background:#0d6969;color:white;border-color:#0d6969}
+button:disabled{opacity:.45;cursor:default}canvas{display:block;width:100%;height:clamp(365px,58vh,880px);background:#0d2130;touch-action:none;cursor:grab}
+aside{padding:16px}h2{font-size:18px;margin:0 0 4px}small,p{color:#526878}p{margin:7px 0}
+#list button,.columns{display:grid;grid-template-columns:1.45fr 1fr 1fr;align-items:center;text-align:right;gap:5px;width:100%;font:13px/1.6 Consolas,monospace;padding:7px;border:1px solid transparent}
+.columns{color:#677d8b;font:12px inherit}#list button span:first-child,.columns span:first-child{text-align:left}
+i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px;border:1px solid #0002}
+#list button[aria-pressed=true]{background:#e7f5f4;border-color:#70b3ae;color:#084849}
+#detail{background:#f1f5f7;border-radius:7px;padding:10px;margin:10px 0;font-size:13px;word-break:break-all}
+#caption{color:#9bd2dc;background:#102939;padding:8px 15px;font-size:13px}
+#status{width:94%;margin:auto;color:#594723;background:#fff6de;border:1px solid #f5deb0;border-radius:9px;padding:12px 16px}
+@media(max-width:860px){main{grid-template-columns:100%}header b{font-size:16px}canvas{height:45vh}aside{padding:11px}nav,footer{justify-content:start}}
+</style>
+<header><b>jhh　/　总线复核</b><span id="title"></span><em>HOLD　待工程复核</em></header>
+<main><section>
+<nav><div class="row" id="tabs"><button>全路径</button><button>顶层扇出</button><button>信号内层</button><button>接收端</button></div><label><input type="checkbox" id="base" checked>周围铜线</label></nav>
+<canvas aria-label="候选走线，滚轮缩放，拖动平移"></canvas>
+<div id="caption"></div>
+<footer><button id="draw">框选避让区</button><button id="undo">撤销框选</button><small id="count"></small><button id="save">导出新请求</button></footer>
+</section>
+<aside><div class="row"><h2>平面线长</h2><button id="all">显示全部</button></div>
+<p id="spread"></p>
+<div class="columns"><span>网络</span><span>初布 / mil</span><span id="result"></span></div>
+<div id="list"></div><div id="detail"></div><small id="limits"></small></aside></main>
+<div id="status"></div>
+<script>
+const {r,report:d,context}=/*DATA*/;
+const $=s=>document.querySelector(s),txt=(s,v)=>$(s).textContent=v;
+const c=$('canvas'),ctx=c.getContext('2d'),jobs=d.jobs.sort((a,b)=>a.net.localeCompare(b.net));
+const colors=['#63dfd0','#ffc665','#fa8ea9','#99acff','#b8dd6a','#fe9465','#68cdfe','#c695fa'];
+const boxes=[...(r.avoid||[])],fixed=boxes.length,fmt=v=>v.toFixed(3);
+let mode=0,chosen=-1,draw=false,drag=null,k=1,x=0,y=0,W,H;
+txt('#title',r.from+'  →  '+r.to+'　 /　'+d.lines+' 段线　'+d.vias+' 个过孔');
+txt('#spread','组内极差　'+fmt(d.initialSpreadMil)+' → '+fmt(d.nativeSpreadMil??d.spreadMil)+' mil');
+txt('#limits','目标 '+r.targetMil+' ± '+r.toleranceMil+' mil　·　线宽 '+r.widthMil+' mil　·　层 ID '+r.layer);
+txt('#result',d.actual?'原生 / mil':'候选 / mil');
+txt('#status',(d.drc?'飞线 '+d.ratlines.join(' → ')+'　DRC '+d.drc.join(' → ')+'（输入、初布后、重铺后、重开）　':'')+d.warning);
+const buttons=jobs.map((j,i)=>{
+ const b=document.createElement('button');
+ for(const v of [j.net,fmt(j.initialMil),fmt(d.actual?.[j.net]??j.lengthMil)]){
+  const s=document.createElement('span');s.textContent=v;b.append(s);
+ }
+ const dot=document.createElement('i');dot.style.background=colors[i%8];b.firstChild.prepend(dot);
+ b.onclick=()=>{chosen=chosen===i?-1:i;render()};$('#list').append(b);return b;
+});
+const tabs=[...document.querySelectorAll('#tabs button')];
+tabs.forEach((b,i)=>b.onclick=()=>{mode=i;fit()});
+$('#all').onclick=()=>{chosen=-1;mode=0;fit()};
+$('#base').onchange=()=>render();
+function fit(){
+ const ps=jobs.flatMap(j=>mode===1?[...j.top,j.at]:mode===3?[j.inner.at(-1)]:[...j.top,...j.inner,j.at]);
+ const a=i=>Math.min(...ps.map(p=>p[i])),b=i=>Math.max(...ps.map(p=>p[i]));
+ W=c.clientWidth;H=c.clientHeight;c.width=W*devicePixelRatio;c.height=H*devicePixelRatio;
+ const pad=mode===1?55:110;k=Math.min(W/(b(0)-a(0)+pad),H/(b(1)-a(1)+pad));
+ x=(W-k*(a(0)+b(0)))/2;y=(H+k*(a(1)+b(1)))/2;render();
+}
+function render(){
+ const g=ctx,z=devicePixelRatio;g.setTransform(z,0,0,z,0,0);g.clearRect(0,0,W,H);
+ g.setTransform(k*z,0,0,-k*z,x*z,y*z);g.lineCap='round';g.lineJoin='round';
+ function stroke(path,color,w){
+  g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.moveTo(...path[0]);for(let i=1;i<path.length;i++)g.lineTo(...path[i]);g.stroke();
+ }
+ function dot(p,size,color){g.fillStyle=color;g.beginPath();g.arc(...p,size,0,Math.PI*2);g.fill()}
+ if($('#base').checked)for(const [l,a,b,radius] of context){
+  if(l!==null&&l!==12&&l!==(mode===1?1:r.layer))continue;
+  stroke([a,b],l===null||l===12?'#344c5c':'#223949',radius*2);
+ }
+ jobs.forEach((j,i)=>{
+  const color=colors[i%8];g.globalAlpha=chosen===-1||chosen===i?1:.18;
+  if(mode!==1){stroke(j.inner,color,Math.max(r.widthMil,1.45/k));dot(j.inner.at(-1),Math.max(9,3/k),color)}
+  if(mode<2){stroke([...j.top,j.at],color,Math.max(r.widthMil,1.4/k));dot(j.top[0],r.widthMil*1.7,color)}
+  dot(j.at,r.diameterMil/2,color);dot(j.at,r.holeMil/2,'#0d2130');g.globalAlpha=1;
+  buttons[i].setAttribute('aria-pressed',i===chosen);
+ });
+ for(const [l,b,h,t] of [...boxes,...(drag?.box?[drag.box]:[])]){
+  g.fillStyle='#ff636347';g.strokeStyle='#ff8c86';g.lineWidth=1.6/k;g.fillRect(l,b,h-l,t-b);g.strokeRect(l,b,h-l,t-b);
+ }
+ const j=jobs[chosen];
+ txt('#detail',j?j.from+' → '+j.to+'　过孔 ('+j.at.join(', ')+') mil　距目标 '+fmt(j.lengthMil-r.targetMil)+' mil':'点击网络高亮走线，查看起止引脚和过孔位置。');
+ txt('#caption',draw?'拖动绘制跨层避让框。导出请求后需基于原输入重新布线。':'滚轮缩放 · 拖拽平移 · 点击视图复位　|　局部示意，省略铺铜、圆弧与部分焊盘');
+ txt('#count',boxes.length+' 个避让区');$('#undo').disabled=boxes.length<=fixed;$('#save').disabled=boxes.length<=fixed;
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));$('#draw').setAttribute('aria-pressed',draw);c.style.cursor=draw?'crosshair':'grab';
+}
+const point=e=>[(e.offsetX-x)/k,(y-e.offsetY)/k];
+c.onwheel=e=>{e.preventDefault();if(drag)return;const [a,b]=point(e);k=Math.min(80,Math.max(.01,k*Math.exp(-e.deltaY*.001)));x=e.offsetX-a*k;y=e.offsetY+b*k;render()};
+c.onpointerdown=e=>{if(drag)return;c.setPointerCapture(e.pointerId);drag={id:e.pointerId,p:point(e),u:e.offsetX-x,v:e.offsetY-y}};
+c.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;
+ if(draw){const [a,b]=drag.p,[u,v]=point(e);drag.box=[Math.min(a,u),Math.min(b,v),Math.max(a,u),Math.max(b,v)].map(v=>+v.toFixed(3))}
+ else{x=e.offsetX-drag.u;y=e.offsetY-drag.v}render()};
+c.onpointerup=e=>{if(!drag||drag.id!==e.pointerId)return;const t=drag.box;if(t&&t[2]>t[0]&&t[3]>t[1]&&boxes.length<32)boxes.push(t);drag=null;render()};
+c.onpointercancel=()=>{drag=null;render()};
+$('#draw').onclick=()=>{draw=!draw;render()};
+$('#undo').onclick=()=>{if(boxes.length>fixed)boxes.pop();render()};
+$('#save').onclick=()=>{
+ const a=document.createElement('a');a.download='bus-request.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({...r,avoid:boxes},null,2)],{type:'application/json'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+};
+new ResizeObserver(fit).observe(c);fit();
+</script></html>

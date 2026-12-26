@@ -1,0 +1,146 @@
+{
+  "experiment": "X86-PC CPU1 to DIMMA1, controlled removal of 734 lines and 8 vias, planar target for testing only",
+  "control": "e2ee33bab540957d1eab8455eaa0be7c65ebb4e4debf9271db531e84fb87dda7",
+  "request": {
+    "sha256": "3e4aaaefbfb1c251daafc596bbfcebf66edcb0c6cb4ff8ab40b3f9a45e7f5b68",
+    "from": "CPU1",
+    "to": "DIMMA1",
+    "layer": 15,
+    "widthMil": 3.5,
+    "pitchMil": 31.5,
+    "diameterMil": 18,
+    "holeMil": 10,
+    "clearanceMil": 4,
+    "padGapMil": 5,
+    "holeGapMil": 5,
+    "edgeMil": 12,
+    "region": {
+      "id": "e093b155d88405b2",
+      "safeRule": "BGA"
+    },
+    "stepMil": 1,
+    "marginMil": 260,
+    "targetMil": 3000,
+    "toleranceMil": 6,
+    "acceptIgnored": 284,
+    "acceptDeleted": 16427
+  },
+  "status": "HOLD",
+  "source": "3e4aaaefbfb1c251daafc596bbfcebf66edcb0c6cb4ff8ab40b3f9a45e7f5b68",
+  "candidateSha256": "e863f84f290e539bf77056cfea6710590cb3d59571153fc96966632edb495593",
+  "lines": 242,
+  "vias": 8,
+  "initialSpreadMil": 446.440692,
+  "spreadMil": 7.117749,
+  "gaps": {
+    "betweenNetsMil": 4.169953,
+    "toExistingMil": 4.044269
+  },
+  "fanoutChoices": {
+    "M_DATA_A0": 3,
+    "M_DATA_A1": 5,
+    "M_DATA_A2": 3,
+    "M_DATA_A3": 4,
+    "M_DATA_A4": 4,
+    "M_DATA_A5": 5,
+    "M_DATA_A6": 3,
+    "M_DATA_A7": 4
+  },
+  "warning": "已核对独立副本与重铺后回读。保留原有 DRC，平面长度不能证明时序、阻抗、回流、原理图或实板功能。",
+  "isolatedSha256": "8e7fa2635657f468d951f31e242fd9269d8c33ed35f0e828f62250ccf3f8473a",
+  "outlines": 94,
+  "changed": 94,
+  "ratlines": [
+    8,
+    0,
+    0,
+    0
+  ],
+  "drc": [
+    66,
+    113,
+    50,
+    50
+  ],
+  "stale": 63,
+  "nativeLines": 36811,
+  "nativeVias": 4542,
+  "pads": 6521,
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "nativeSpreadMil": 7.117749,
+  "stages": [
+    "unrouted",
+    "routed with old fills",
+    "repoured",
+    "reopened isolated fills"
+  ],
+  "lengths": [
+    {
+      "net": "M_DATA_A0",
+      "initialMil": 2923.683385,
+      "nativeMil": 2999.61441,
+      "jogs": 1
+    },
+    {
+      "net": "M_DATA_A1",
+      "initialMil": 2703.872202,
+      "nativeMil": 2999.695579,
+      "jogs": 3
+    },
+    {
+      "net": "M_DATA_A2",
+      "initialMil": 2823.251928,
+      "nativeMil": 3000.600124,
+      "jogs": 1
+    },
+    {
+      "net": "M_DATA_A3",
+      "initialMil": 2994.251928,
+      "nativeMil": 2994.251928,
+      "jogs": 0
+    },
+    {
+      "net": "M_DATA_A4",
+      "initialMil": 2656.889446,
+      "nativeMil": 3000.119894,
+      "jogs": 3
+    },
+    {
+      "net": "M_DATA_A5",
+      "initialMil": 2569.377253,
+      "nativeMil": 2999.190528,
+      "jogs": 3
+    },
+    {
+      "net": "M_DATA_A6",
+      "initialMil": 2666.409215,
+      "nativeMil": 3001.369677,
+      "jogs": 3
+    },
+    {
+      "net": "M_DATA_A7",
+      "initialMil": 2547.811236,
+      "nativeMil": 2999.409215,
+      "jogs": 3
+    }
+  ],
+  "manual": {
+    "avoid": [
+      [
+        4510,
+        -1312,
+        4522,
+        -1290
+      ]
+    ],
+    "status": "HOLD",
+    "verification": "offline geometry only",
+    "lines": 254,
+    "spreadMil": 6.348196,
+    "candidateSha256": "c4f15fd953bdc426cf2f3871fe0f0ab9bdc7f7191172d2fb87ec39be2114e167"
+  }
+}

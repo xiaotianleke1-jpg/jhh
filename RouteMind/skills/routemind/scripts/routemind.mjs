@@ -22,6 +22,7 @@ import {footprintAudit,footprintPage} from './footprint-review.mjs';
 import {nativeLengths,probeRequest,reconcileLines,recheckLines} from './native-copper.mjs';
 import {padAudit,bindFootprints,recheckBindings,bindingPage} from './pad-proof.mjs';
 import {terminalScan,repairTerminals,recheckTerminals,terminalPage,recheckTerminalPours} from './terminals.mjs';
+import {routeBus,recheckBus,busPage} from './bus.mjs';
 import {captureTerminals} from './terminal-capture.mjs';
 const read=path=>readFileSync(path,'utf8');
 const json=path=>JSON.parse(read(path).replace(/^\uFEFF/,''));
@@ -29,7 +30,25 @@ const print=obj=>console.log(JSON.stringify(obj,null,2));
 const [cmd,...a]=process.argv.slice(2);
 const capture=(prefix,full=true)=>Object.fromEntries(['net','pads','drc','fmt',...(full?['lines','lengths']:[])].map(k=>[k,json(prefix+'-'+k+'.json')]));
 try {
-  if(cmd==='capture-terminals'&&a.length===3){
+  if(cmd==='capture-bus'&&a.length===4){
+    print(captureTerminals(a[0],a[1],a[2],undefined,json(a[3]).jobs.map(j=>j.net)));process.exitCode=2;
+  }else if(cmd==='route-bus'&&[3,4,5].includes(a.length)){
+    const [file,prefix,request,dest,page]=a,out=dest==='-'?null:dest;
+    if(out&&!out.endsWith('.candidate.epcb2'))throw Error('需要新的 .candidate.epcb2 文件');
+    if(page&&!page.endsWith('.html'))throw Error('需要新 HTML 文件');
+    const req=json(request),{candidate,report}=routeBus(read(file),capture(prefix),req);
+    if(page)writeFileSync(page,busPage(candidate,req,report),{flag:'wx'});
+    if(out)writeFileSync(out,candidate,{flag:'wx'});
+    print({...report,written:!!out});process.exitCode=2;
+  }else if(cmd==='recheck-bus'&&[9,10].includes(a.length)){
+    const [file,first,request,trial,second,saved,repour,isolated,last,page]=a;
+    if(page&&!page.endsWith('.html'))throw Error('需要新 HTML 文件');
+    const full=p=>({...capture(p),bus:json(p+'-bus.json')});
+    const req=json(request),candidate=read(trial);
+    const report=recheckBus(read(file),capture(first),req,candidate,full(second),read(saved),json(repour),read(isolated),full(last));
+    if(page)writeFileSync(page,busPage(candidate,req,report),{flag:'wx'});
+    print(report);process.exitCode=2;
+  }else if(cmd==='capture-terminals'&&a.length===3){
     print(captureTerminals(...a));process.exitCode=2;
   }else if(cmd==='terminal-scan'&&a.length===2){
     print(terminalScan(read(a[0]),capture(a[1],false)));process.exitCode=2;
@@ -266,6 +285,9 @@ try {
     console.log('routemind.mjs migrate-legacy board.epcb2 format.json pcb-net.json sha256 [out.candidate.epcb2]');
     console.log('routemind.mjs footprints board.epcb2 pcb-net.json inspect.json [out.html]');
     console.log('routemind.mjs pair-lengths board.epcb2 lengths.json');
+    console.log('routemind.mjs route-bus board.epcb2 prefix request.json [out.candidate.epcb2|-] [review.html]');
+    console.log('routemind.mjs capture-bus session-id board.epcb2 prefix route-report.json');
+    console.log('routemind.mjs recheck-bus board.epcb2 prefix request.json candidate.epcb2 trial-prefix saved.epcb2 repour.json isolated.epcb2 final-prefix [review.html]');
     console.log('routemind.mjs capture-terminals session-id board.epcb2 prefix');
     console.log('routemind.mjs terminal-scan board.epcb2 prefix');
     console.log('routemind.mjs repair-terminals board.epcb2 prefix request.json [out.candidate.epcb2|-] [review.html]');

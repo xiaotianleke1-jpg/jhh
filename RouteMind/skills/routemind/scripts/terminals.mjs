@@ -23,7 +23,7 @@ const editable=v=>v.locked===false&&!v.groupId&&!v.groupID&&!v.partitionId;
 const fields=(o,keys)=>check(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k)),'未知字段或格式错误');
 const canonical=rows=>rows.map(r=>JSON.stringify(r,(k,v)=>k==='globalIndex'?undefined:v)).sort();
 
-function readEvidence(src,data,full){
+export function readEvidence(src,data,full){
   const state=physicalState(src,data.net,data.pads);
   const {b,target}=state,{rows:errors,rats}=inspected(data.drc,target);
   const {counts,problems}=formatData(src,b,data.fmt);
@@ -73,14 +73,14 @@ export function terminalScan(src,data,full=false){return readEvidence(src,data,f
 
 // Only a reviewed spacing selector is eligible. Prohibit areas, ambiguous
 // region references and other selectors always remain obstacles.
-function boardRules(b){
+export function boardRules(b){
   const regions=new Map(),selectors=new Map(),rules=new Map();
   let active=false;
   for(const s of b.rows){
     if(!s.trim())continue;
     const j=s.indexOf('||'),h=JSON.parse(s.slice(0,j));
     if(h.type!=='DOCHEAD'&&(!active||!['REGION','RULE','RULE_SELECTOR'].includes(h.type)))continue;
-    const raw=s.slice(j+2).trim().slice(0,-1);
+    const raw=s.slice(j+2).trim().replace(/\|$/,'');
     if(!raw)continue;
     const v=JSON.parse(raw);
     if(h.type==='DOCHEAD'){active=v.docType==='PCB';continue;}
