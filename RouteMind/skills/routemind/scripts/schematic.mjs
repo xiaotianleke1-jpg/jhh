@@ -78,7 +78,13 @@ export function verifyChannels(src,data,sch,candidate,last){
  const expected=structuredClone(withoutProject(data.pair.value.pcb));
  for(const c of before.channels)expected.components[c.uid].props['Channel ID']=c.to;
  check(equal(expected,withoutProject(last.pair.value.pcb)),'存在通道标识之外的网表变化');
- function read(s,d){
+ const x=captureGeometry(src,data,before.summary),y=captureGeometry(candidate,last,after.summary);
+ for(const k of Object.keys(x))check(equal(x[k],y[k]),'通道修正后复核出现差异 '+k);
+ return {after,verified:{status:'HOLD',source:sha(src),candidateSha256:sha(candidate),before:before.summary,after:after.summary,
+  drc:[1,0],ratlines:[0,0],lines:x.lines.length,diskOnly:x.diskOnly,format:x.format,matchedFiles:Object.keys(x.files).length,
+  warning:'仅修正通道标识。已核对原理图与 PCB 网表、焊盘、走线及制版文件，仍需确认格式提示和电气设计。'}};
+}
+export function captureGeometry(s,d,summary){
   const t=d.net.value.target;
   const get=key=>{
    check(d[key]?.ok===true&&sameTab(t,d[key].value?.target),'缺少同一图页的原生数据 '+key);
@@ -95,14 +101,8 @@ export function verifyChannels(src,data,sch,candidate,last){
    }),'原生走线记录不符');
   const ids=new Set(lines.ids),missing=b.shapes.filter(t=>!t.via&&!ids.has(t.id));
   check(missing.every(t=>Math.hypot(t.a[0]-t.b[0],t.a[1]-t.b[1])<.1),'存在未回读的非短线');
-  check(parts.length===before.summary.components&&new Set(parts.map(t=>t.uid)).size===parts.length&&
-   parts.reduce((n,c)=>n+c.pads.length,0)===before.summary.pads,'原生焊盘记录不完整');
+  check(parts.length===summary.components&&new Set(parts.map(t=>t.uid)).size===parts.length&&
+   parts.reduce((n,c)=>n+c.pads.length,0)===summary.pads,'原生焊盘记录不完整');
   return {components:parts.toSorted((a,b)=>numberSort(a.id,b.id)),lines:lines.shapes.toSorted((a,b)=>numberSort(a[0],b[0])),
    diskOnly:missing.map(t=>t.id),format:fmt.counts,problems:fmt.problems.map(({offset,...v})=>v),files:fileDigests(camFiles(d.cam,t),true)};
- }
- const x=read(src,data),y=read(candidate,last);
- for(const k of Object.keys(x))check(equal(x[k],y[k]),'通道修正后复核出现差异 '+k);
- return {after,verified:{status:'HOLD',source:sha(src),candidateSha256:sha(candidate),before:before.summary,after:after.summary,
-  drc:[1,0],ratlines:[0,0],lines:x.lines.length,diskOnly:x.diskOnly,format:x.format,matchedFiles:Object.keys(x.files).length,
-  warning:'仅修正通道标识。已核对原理图与 PCB 网表、焊盘、走线及制版文件，仍需确认格式提示和电气设计。'}};
 }

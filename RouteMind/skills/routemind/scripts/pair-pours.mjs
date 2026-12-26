@@ -31,12 +31,13 @@ function index(text){
 // Isolate fill cache data. The only allowed host-only differences are
 // document bookkeeping, display preferences, and empty obsolete selectors.
 // None are ever copied to the output. Always require another native check.
-export function isolatePours(original,saved,raw,preserveUnused=false){
+export function isolatePours(original,saved,raw,preserveUnused=false,restoreCopyTitle=false){
   const a=index(original),b=index(saved),v=raw?.value;
   check(a.pcb===b.pcb&&raw?.ok===true&&v?.action==='repour-copy'&&v.target?.documentType===3&&
     'PCB/'+v.target.uuid===a.pcb&&v.pours?.outlines===a.outlines.size&&v.pours.rebuilt===a.outlines.size&&
     v.before?.active==='active'&&v.after?.active==='active'&&v.after?.ratlines?.length===0,'重铺证据不完整或仍有飞线');
   const preservedSelectors=[],seen=new Set();
+  let restoredTitle=false;
   const restored=new Set();
   if(preserveUnused===true){
     // The host may prune complete embedded library documents when saving.
@@ -79,6 +80,14 @@ export function isolatePours(original,saved,raw,preserveUnused=false){
       }
     }
     if(old.v===now.v)continue;
+    if(restoreCopyTitle===true&&doc===a.pcb&&h.type==='META'&&h.id==='META'&&old.v&&now.v){
+      // The isolated desktop file is always PCB.epcb2. Some versions adopt
+      // its basename on save. Never transfer that name into the output.
+      const meta=JSON.parse(old.v),after=JSON.parse(now.v);
+      check(typeof meta.title==='string'&&meta.title&&after.title==='PCB'&&
+        same({...meta,title:'PCB'},after),'重铺副本有文件名以外的元数据变更');
+      restoredTitle=meta.title!==after.title;continue;
+    }
     if(doc===a.pcb&&h.type==='DOCHEAD'){
       const meta=['client','version','updateTime'];
       check(same(without(JSON.parse(old.v),meta),without(JSON.parse(now.v),meta)),'文档属性变化');continue;
@@ -94,6 +103,6 @@ export function isolatePours(original,saved,raw,preserveUnused=false){
   check(seen.size===a.outlines.size,'未覆盖全部有效铺铜轮廓');
   const candidate=a.rows.join('\n');
   return {candidate,report:{status:'HOLD',source:sha(original),saved:sha(saved),candidateSha256:sha(candidate),
-    ...(restored.size?{preservedLibraryDocs:[...restored]}:{}),
+    ...(restoredTitle?{restoredTitle}:{}),...(restored.size?{preservedLibraryDocs:[...restored]}:{}),
     outlines:seen.size,changed,skippedDisplay,preservedSelectors,warning:'只提取了重铺后的 POURED 数据。须在新副本中复查飞线、原生 DRC 和格式。'}};
 }

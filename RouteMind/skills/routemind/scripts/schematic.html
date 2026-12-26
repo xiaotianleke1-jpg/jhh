@@ -14,11 +14,20 @@ td:first-child button{border:0;padding:0;background:none;color:#006861;font-weig
 footer{margin-top:12px}dl{margin:6px 0 15px}dt{color:#5c7282;font-size:12px}dd{margin:1px 0 9px}details{margin-top:10px}summary{cursor:pointer}
 #map{background:#102939;border-radius:8px;width:100%;height:190px;display:block;margin:10px 0}
 @media(max-width:830px){article{grid-template-columns:100%}#export{margin-left:0}main{width:95%}#grid{height:38vh}h1{font-size:21px}}
+#restore{background:#fff9e8;border:1px solid #ecd29a;padding:14px 16px;border-radius:10px;margin-top:12px}
+#decisions label{display:flex;gap:9px;align-items:center;cursor:pointer;padding:5px 0;flex-wrap:wrap}
+#decisions input{min-width:0;flex:none;accent-color:#086961;width:17px;height:17px}
+#decisions button{min-width:88px;font-weight:600}#savePads{background:#086961;color:white}#savePads:disabled{opacity:.5;cursor:default}
+#restore .row{justify-content:space-between;margin-top:8px}
 </style>
 <header><b>jhh　/　原理图与 PCB</b><span>HOLD　待工程复核</span></header>
 <main>
 <h1 id="title"></h1><p id="summary"></p><p id="channel"></p>
 <details id="issues" hidden><summary>展开逐项差异</summary></details>
+<section id="restore" hidden><h2>按原理图恢复焊盘网络</h2>
+<p>箭头从 PCB 当前网络指向原理图网络。请逐项确认设计意图，点位号可定位焊盘。只改网络归属，保留走线与器件。</p>
+<div id="decisions"></div>
+<div class="row"><small id="reviewState" role="status"></small><button disabled id="savePads">导出焊盘修正请求</button></div></section>
 <nav id="tools"><input type="search" id="search" placeholder="查位号、引脚、网络、图页" aria-label="查找引脚"><select id="filter" aria-label="筛选引脚"><option value="all">所有引脚</option><option value="error">连接差异</option><option value="channel">通道待对齐</option><option value="shared">一脚多焊盘</option><option value="nc">空网络</option></select><b id="count"></b><button hidden id="export">导出通道修正请求</button></nav>
 <article><section id="grid"><table><thead><tr><th>引脚</th><th>原理图页</th><th>原理图网络</th><th>PCB 网络</th><th>焊盘</th><th>核对结果</th></tr></thead><tbody id="rows"></tbody></table><p hidden id="empty">　未找到匹配引脚</p></section>
 <aside><h2 id="label">定位引脚</h2><small>全板器件焊盘分布 · 高亮当前引脚</small><canvas id="map" width="620" height="380"></canvas><dl id="detail"></dl><small>坐标单位为 mil。按图页和位号查找，图中不显示走线。多部件器件列出全部关联页。</small></aside></article>
@@ -32,7 +41,33 @@ $('summary').textContent=s.pins+' 个逻辑引脚　/　'+s.pads+' 个器件焊�
 $('channel').textContent=s.channels?'另有 '+s.channels+' 个通道标识不一致。'+(data.request?'可导出请求，拖到 jhh.cmd 并选择原工程试修。':'暂不满足通道修正条件。'):'未发现通道标识差异。';
 $('channel').className=s.channels?'warn':'good';
 for(const i of data.issues){$('issues').hidden=false;el($('issues'),'p',[i.kind,i.label||i.ref||i.uid,i.key,i.page,i.schematic,i.pcb].filter(x=>x!==undefined).join('　'))}
-if(data.request){
+if(data.request?.action==='restore-pads'){
+ $('restore').hidden=false;
+ $('channel').textContent=s.channels?'另有 '+s.channels+' 个通道标识差异，将单独保留。':'';
+ const checks=[];
+ function update(){
+  const reviewed=checks.filter(box=>box.checked).length;
+  $('savePads').disabled=reviewed!==checks.length;
+  $('reviewState').textContent='已确认 '+reviewed+' / '+checks.length+'　整组导出后拖到 jhh.cmd，选择原始工程并允许试修。';
+ }
+ for(const pin of data.request.pins){
+  const row=el($('decisions'),'div','');row.className='row';
+  const jump=el(row,'button',pin.label);
+  jump.onclick=()=>{$('filter').value='error';$('search').value=pin.label;draw();
+   const hit=[...$('rows').children].find(t=>t.firstChild.textContent===pin.label);hit?.click();$('label').scrollIntoView({block:'nearest'})};
+  const label=el(row,'label',''),box=el(label,'input','');box.type='checkbox';box.onchange=update;checks.push(box);
+  el(label,'b',pin.from+' → '+pin.to);box.setAttribute('aria-label','确认 '+pin.label+' 的网络修正');
+  const tracks=pin.contacts.filter(c=>c.kind==='track').length;
+  el(row,'small',pin.page+'　'+tracks+' 段走线 · '+(pin.contacts.length-tracks)+' 个铜区 · 飞线与飞针文件已核对');
+ }
+ update();
+ $('savePads').onclick=()=>{
+  if(!checks.every(box=>box.checked))return;
+  const a=document.createElement('a');a.download='restore-pads.json';
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data.request,null,2)],{type:'application/json'}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ };
+}else if(data.request){
  $('export').hidden=false;
  $('export').onclick=()=>{const a=document.createElement('a');a.download='channels.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(data.request,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 }
@@ -55,6 +90,8 @@ function select(row,r){
  detail('关联图页',r.pages.join('、')||'未定位');detail('原理图 → PCB',net(r.schematic)+' → '+net(r.pcb));
  for(const p of r.points){paint(p,true);detail('焊盘位置 · 层 ID '+p.layer,p.xy.map(n=>n.toFixed(3)).join(', ')+'　'+net(p.net))}
  const change=data.channels.find(c=>c.ref===r.ref);
+ const repair=data.request?.pins?.find(p=>p.label===r.label);
+ if(repair)detail('支持原理图接法的 PCB 图元',repair.contacts.map(c=>(c.kind==='fill'?'铜区 '+c.outline:'走线 '+c.id)).join('、'));
  if(change)detail('通道标识 · PCB → 原理图',net(change.from)+' → '+net(change.to));
 }
 function draw(){

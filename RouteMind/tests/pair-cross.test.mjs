@@ -86,6 +86,13 @@ test('isolate only regenerated caches, refuse rule, line, selector or outline dr
   const probe={ok:true,value:{target:{uuid:parseBoard(source).uuid,documentType:3},action:'repour-copy',
     pours:{outlines:1,rebuilt:1},before:{active:'active'},after:{active:'active',ratlines:[]}}};
   const {candidate,report}=isolatePours(input,save,probe);
+  const titled=save.replace('Pair coupon','PCB');
+  assert.throws(()=>isolatePours(input,titled,probe,true));
+  const renamed=isolatePours(input,titled,probe,true,true);
+  assert.equal(renamed.candidate,candidate);
+  assert.equal(renamed.report.restoredTitle,true);
+  assert.throws(()=>isolatePours(input,titled.replace('"parent":""','"parent":"other"'),probe,true,true));
+  assert.throws(()=>isolatePours(input,save.replace('Pair coupon','Unknown'),probe,true,true));
   assert.equal(candidate,base+updated+sel);assert.equal(report.changed,1);assert.equal(report.skippedDisplay,1);
   for(const trial of [save.replace('"gap":10','"gap":1'),save.replace('"startX":150','"startX":30'),
     save.replace(updated,''),save.replace('"netName":"GND"','"netName":"DATA_N"')])

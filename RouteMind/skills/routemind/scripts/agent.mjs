@@ -15,6 +15,7 @@ import {pairScan} from './pairs.mjs';
 import {sha} from './copper.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
+import {padPlan,verifyPads,verifyPadPours} from './pad-restore.mjs';
 
 const check=(v,m)=>{if(!v)throw Error(m)};
 const message=e=>String(e.message).slice(0,320);
@@ -52,13 +53,19 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
- let original,channels;
+ let original,channels,padPreview;
  if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
   if(original){
    report.schematic=original.summary;
-   if(original.issues.length)report.notes.push({title:'已阻止试修',reason:'请核对原理图、器件属性与焊盘映射的差异。'});
+   if(original.issues.length){
+    padPreview=attempt('焊盘网络修正条件',()=>padPlan(src,data,schematic));
+    if(padPreview){
+     report.actions.push({type:'restore-pads',items:padPreview.request.pins.map(t=>t.label)});
+     if(!request)report.notes.push({title:'需要逐脚核对',reason:'在原理图与焊盘对照页确认每个目标网络，导出请求后再试修。'});
+    }else report.notes.push({title:'已阻止试修',reason:'请核对原理图、器件属性与焊盘映射的差异。'});
+   }
    else if(original.channels.length){
     channels=attempt('通道修正条件',()=>channelPlan(src,data,schematic));
     if(channels){
@@ -66,7 +73,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
      report.actions.push({type:'channels',items:original.channels.map(c=>c.ref)});
     }
    }
-   page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request));
+   page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request??padPreview?.request));
   }else report.schematicUnavailable=true;
  }
  const compareTrial=(board,captured)=>{
@@ -122,7 +129,43 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(channels&&(!request||equal(request,channels.request))){
+  if(request?.action==='restore-pads'){
+   try{
+    check(padPreview&&equal(request,padPreview.request),'焊盘请求未通过图页、原板或接触证据核对');
+    unchanged();
+    const {candidate}=padPlan(src,data,schematic,request);
+    save('selected.json',request);
+    const readBack=(tag,board)=>{
+     const next=inspect(join(dir,tag),meta,board,undefined,undefined,true,schematic).data;
+     for(const [k,v] of Object.entries(next))save(tag+'/host-'+k+'.json',JSON.stringify(v));
+     unchanged();return next;
+    };
+    log('按已核对的请求修正焊盘网络，在新副本检查双网表、DRC 和飞针变化');
+    const last=readBack('trial',candidate);
+    const {after,verified:v}=verifyPads(src,data,schematic,request,candidate,last);
+    const result={type:'restore-pads',items:v.corrected,hash:v.candidateSha256,drc:v.drc.at(-1),ratlines:0,
+     files:v.unchangedFiles,probePins:v.probePins,lines:v.lines,diskOnly:v.diskOnly.length,schematic:v.after,warning:v.warning};
+    if(repour&&after.channels.length){
+     report.notes.push({title:'未重铺',reason:'原有通道标识差异仍在，请先以修正后的 trial 工程单独核对通道。'});
+    }else if(repour){
+     log('独立副本重建铺铜，再次打开并检查每个引脚与制版文件');
+     const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+     save('rebuild/repour.json',raw);unchanged();
+     const isolated=isolatePours(candidate,saved,raw,true,true).candidate;
+     const reopened=readBack('poured',isolated);
+     const proof=verifyPadPours(src,data,schematic,request,candidate,last,saved,raw,isolated,reopened);
+     save('poured/verified.json',proof);
+     result.poured=proof;
+    }
+    unchanged();
+    save('recheck.json',v);
+    page('schematic-checked.html','复检后的引脚对照',schematicPage(after));
+    report.trial=result;
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'焊盘网络修正未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(channels&&(!request||equal(request,channels.request))){
    try{
     unchanged();
     const {candidate}=channels;

@@ -70,6 +70,15 @@ if(r.schematic||r.schematicUnavailable){
   $('result').textContent=t?.type==='channels'?t.warning:r.schematicUnavailable||s.issues?'请先核对图页和器件引脚，试修已暂停。':r.actions.some(a=>a.type==='channels')?'可在独立副本试修通道标识，保留器件、布局和走线。':'通道差异尚未解决，请核对网表与检查条件。';
  }
  if(t?.type==='channels')el($('plan'),'p','已比对 '+t.files+' 份制版输出和 '+t.lines+' 条原生走线。另有 '+t.diskOnly+' 条短线仅在文件中核对。');
+ if(!r.failed&&r.actions.some(a=>a.type==='restore-pads')){
+  const done=t?.type==='restore-pads';
+  $('title').textContent=done?'焊盘网络修正已复检':'发现可核对的焊盘网络差异';
+  $('result').textContent=done?t.items.join('、')+'　'+t.warning:'请打开原理图与焊盘对照，逐脚核对网络和铜线接触证据后导出修正请求。';
+  if(done){
+   el($('plan'),'p','引脚网络差异 '+s.pinErrors+' → '+t.schematic.pinErrors+'　'+t.files+' 份制版输出一致，另核对 '+t.probePins+' 条飞针记录。');
+   el($('plan'),'small','原生走线 '+t.lines+' 段，另有 '+t.diskOnly+' 条短线仅在磁盘核对。仍有 '+t.schematic.channels+' 个通道标识差异。');
+  }
+ }
 }
 if(r.format?.error)el($('plan'),'p','原板仍有 '+r.format.error+' 项格式错误，详见 source/host-fmt.json。');
 if(bus){

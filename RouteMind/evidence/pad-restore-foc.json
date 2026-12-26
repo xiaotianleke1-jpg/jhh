@@ -1,0 +1,33 @@
+{
+  "status": "HOLD",
+  "source": "704d9a3f6b122c3d57b06980a61ea4e42ed0bf46e82d21e69492740a841c185b",
+  "candidate": "766bf29d00bf17184a472ab1dacaf52877cc266305b7aa33ac933756298d385f",
+  "boardMatchesControl": true,
+  "schematicPages": 21,
+  "pinsChecked": 711,
+  "padsChecked": 718,
+  "restored": 3,
+  "trackContacts": 7,
+  "fillContacts": 1,
+  "lines": 1402,
+  "diskOnly": 1,
+  "unchangedFiles": 16,
+  "probeRows": 741,
+  "format": {
+    "error": 16,
+    "warning": 0,
+    "info": 1
+  },
+  "drc": [
+    15,
+    0,
+    0
+  ],
+  "ratlines": [
+    3,
+    0,
+    0
+  ],
+  "repoured": 49,
+  "matchedAfterRepour": 17
+}
