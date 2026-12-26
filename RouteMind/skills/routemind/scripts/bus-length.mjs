@@ -130,18 +130,74 @@ function spread(t,routes,grid,r){
   if(best)t.path.splice(best.i,0,...best.path);
 }
 export const total=t=>length(t.path)+length(t.link.path);
-function tune(t,routes,grid,r){
+// A tightly packed bundle can trap the middle conductors between its outer
+// tracks. Move only newly generated straight spans, leaving a tapered bay.
+function openBays(routes,grid,r,ratio){
+ const pitch=r.widthMil+r.clearanceMil;
+ const spans=[];
+ for(const t of routes)for(let i=1;i<t.path.length;i++){
+  const a=t.path[i-1],b=t.path[i],axis=a[0]===b[0]?1:a[1]===b[1]?0:null;
+  if(axis===null||dist(a,b)<260)continue;
+  spans.push({t,a,b,i,axis,low:Math.min(a[axis],b[axis]),high:Math.max(a[axis],b[axis]),pos:a[1-axis]});
+ }
+ const candidates=[];
+ for(const s of spans)for(const dir of [1,-1]){
+  const adjacent=spans.filter(v=>v.axis===s.axis&&v.t!==s.t&&Math.min(v.high,s.high)-Math.max(v.low,s.low)>220);
+  const offset=v=>dir*(v.pos-s.pos);
+  if(!adjacent.some(v=>offset(v)<0&&offset(v)>=-pitch*2.5)||adjacent.some(v=>offset(v)>0&&offset(v)<pitch*2.5))continue;
+  const next=adjacent.filter(v=>offset(v)<0&&offset(v)>=-pitch*2.5).sort((a,b)=>offset(b)-offset(a))[0];
+  candidates.push({s,next,dir});
+ }
+ const moved=new Set();
+ function shift(s,dir,cap){
+  const {t,a,axis}=s;
+  if(moved.has(s)||r.targetMil-total(t)<40)return 0;
+  const wall=grid.prepare(null,routes.filter(v=>v!==t));
+  const seg=intervals(t,grid,wall,r).find(v=>t.path[v.i-1]===a&&t.path[v.i]===s.b);
+  if(!seg)return 0;
+  const {i,point,clear,u,n,empty,advance:m}=seg;
+  const sign=dir*Math.sign(point(0,1)[1-axis]-s.pos);
+  const max=Math.floor(Math.min(cap,(r.targetMil-total(t)-1)/.83)/u);
+  let best;
+  for(let h=max;h*u>=16;h-=Math.max(1,Math.round(2/u))){
+   const y=h*sign;
+   let start=m+h;
+   for(let x=start;x<=n-m-h+1;x++){
+    if(x<=n-m-h&&empty(x,y))continue;
+    if((x-start)*u>=100){
+     let left=start,right=x-1;
+     while(left<right&&!clear([[left-h,0],[left,y]]))left++;
+     while(left<right&&!clear([[right,y],[right+h,0]]))right--;
+     const score=(right-left)*h;
+     if((right-left)*u>=100&&score>(best?.score??0)){
+      const path=[[left-h,0],[left,y],[right,y],[right+h,0]].map(p=>point(...p));
+      if(freeOnTrace(path,t.path,i,r))best={score,path,height:h*u};
+     }
+    }
+    start=x+1;
+   }
+  }
+  if(!best)return 0;
+  t.path.splice(i,0,...best.path);moved.add(s);
+  return best.height;
+ }
+ for(const {s,next,dir} of candidates){
+  const height=shift(s,dir,84);
+  if(height>=45)shift(next,dir,Math.floor(height*ratio));
+ }
+}
+function tune(t,routes,grid,r,dense=false){
   const wall=grid.prepare(null,routes.filter(v=>v!==t));
   const edits=[];
   const spans=intervals(t,grid,wall,r);
   for(const s of spans){
     const {point,n,u,advance:m,clear,i,empty}=s;
-    const chamfer=Math.ceil(6/u),flat=Math.ceil(9/u);
+    const chamfer=Math.ceil((dense?4:6)/u),flat=Math.ceil((dense?Math.max(8,r.widthMil+r.clearanceMil):9)/u);
     const width=4*chamfer+flat;
     const spacing=Math.ceil((r.clearanceMil+r.widthMil+4)/u);
     if(n<2*m+width)continue;
     for(const sign of [-1,1]){
-      for(let x=m;x+width<=n-m;x+=Math.max(1,Math.floor(4/u))){
+      for(let x=m;x+width<=n-m;x+=Math.max(1,Math.floor((dense?2:4)/u))){
         const teeth=(h)=>[[x,0],[x+chamfer,sign*chamfer],[x+chamfer,sign*(h-chamfer)],
           [x+2*chamfer,sign*h],[x+2*chamfer+flat,sign*h],[x+3*chamfer+flat,sign*(h-chamfer)],
           [x+3*chamfer+flat,sign*chamfer],[x+width,0]];
@@ -176,9 +232,14 @@ function tune(t,routes,grid,r){
   for(const edit of chosen.sort((a,b)=>b.i-a.i||b.x-a.x))t.path.splice(edit.i,0,...edit.path);
   t.jogs=chosen.length;
 }
-export function matchLengths(routes,grid,r){
+export function matchLengths(routes,grid,r,compact=0){
   for(const t of [...routes].reverse())polish(t,grid,routes,r);
-  extendRoutes(routes,grid,r);
+  if(compact){
+    const ascending=[...routes].sort((a,b)=>total(a)-total(b));
+    for(const t of ascending)t.untuned=total(t);
+    openBays(routes,grid,r,compact);
+    for(const t of ascending)tune(t,routes,grid,r,true);
+  }else extendRoutes(routes,grid,r);
 }
 export function extendRoutes(routes,grid,r){
   for(const t of routes)for(const p of t.path){

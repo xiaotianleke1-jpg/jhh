@@ -1,10 +1,44 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {identifyBus,inferTarget,busSelection} from '../skills/routemind/scripts/bus-agent.mjs';
+import {identifyBus,identifyBuses,inferTarget,busSelection} from '../skills/routemind/scripts/bus-agent.mjs';
 import {nativeBus} from '../skills/routemind/scripts/bus.mjs';
 
 const map={lanes:[{channel:'A',index:0,data:['D0','D1']},{channel:'A',index:1,data:['D2','D3']}]};
 const rat=net=>({net});
+test('multiple banks are ordered by lane map, independent of native report order',()=>{
+ assert.equal(identifyBuses(map,[rat('USB')]),null);
+ const selected=identifyBuses(map,['D2','D1','D0'].map(rat));
+ assert.deepEqual(selected,{banks:[{group:'A/0',nets:['D0','D1']},{group:'A/1',nets:['D2']}],nets:['D0','D1','D2']});
+ for(const n of ['USB','D0'])assert.throws(()=>identifyBuses(map,['D0','D3',n].map(rat)));
+ assert.throws(()=>identifyBuses({lanes:[map.lanes[0],map.lanes[0]]},[rat('D0'),rat('USB')]));
+ const lanes=Array.from({length:5},(_,index)=>({channel:'C',index,data:['N'+index]}));
+ const rats=lanes.map(l=>rat(l.data[0]));
+ assert.equal(identifyBuses({lanes},rats.slice(1)).banks.length,4);
+ assert.throws(()=>identifyBuses({lanes},rats));
+});
+test('multi-bank editor keeps one immutable identity per selected group',()=>{
+ const groups=['D0','D2'].map((n,i)=>({sha256:'abc',layer:15,nets:[n],targetMil:300+i*10,toleranceMil:6}));
+ const q={sha256:'abc',banks:groups,nets:['D0','D2']};
+ const edited=structuredClone(q);
+ edited.banks[0].targetMil=318;
+ edited.banks[1].avoid=[[1,2,3,4]];
+ edited.banks[1].toleranceMil=3;
+ assert.equal(busSelection(q,edited),edited);
+ for(const change of [v=>v.banks.reverse(),v=>v.banks.pop(),v=>v.banks[1]=null,v=>v.banks[1].layer=1,
+  v=>v.banks[0].toleranceMil=0,v=>v.banks[1].nets=['D0'],v=>v.nets.reverse(),v=>v.sha256='new',v=>v.command='skip']){
+  const bad=structuredClone(edited);change(bad);assert.throws(()=>busSelection(q,bad));
+ }
+});
+test('both pending banks stay out of the peer median even if the other bank has partial copper',()=>{
+ const a=groups(),pending=new Set(['A/0','A/1']);
+ a[0].offsetMil=2000;a[1].offsetMil=-5000;
+ for(const name of pending){
+  const ref=inferTarget(a.filter(g=>g.id===name||!pending.has(g.id)),name);
+  assert.equal(ref.targetMil,250);
+  assert.equal(ref.peers.length,4);
+  assert.ok(ref.peers.every(p=>!pending.has(p.id)));
+ }
+});
 test('automatic routing selects one coherent bank and rejects unrelated or duplicated airwires',()=>{
  assert.equal(identifyBus(map,[rat('USB')]),null);
  assert.deepEqual(identifyBus(map,[rat('D1'),rat('D0')]),{group:'A/0',nets:['D0','D1']});

@@ -54,15 +54,19 @@ const bus=r.bus;
 const tips=r.actions.find(a=>a.type==='terminals'),rounds=r.actions.find(a=>a.type==='rounds');
 $('title').textContent=r.failed?'复检未通过 · 请勿使用试验副本':bus?t?'总线布线已复检 · '+t.added+' 段线、'+t.vias+' 个通孔':'总线试算 · '+bus.lines+' 段线、'+bus.vias+' 个通孔':t?'独立副本已复检 · '+(t.type==='terminals'?'补入 '+t.added+' 段走线':'核对 '+t.files+' 份制版文件'):
  tips?'可预览 '+tips.items.length+' 条网络的补线方案':r.ratlines?'优先核对飞线两端':rounds?'可复核圆孔字段':'请复核原生检查结果';
-$('result').textContent=r.failed?'保留原板，按下方提示核对异常。':bus?bus.from+' → '+bus.to+'　'+bus.group+' 组　信号层 ID '+bus.layer+'　目标 '+bus.selectedMil.toFixed(3)+' ± '+bus.toleranceMil+' mil。'+(t?'已复检其余 '+t.preserved+' 条内存网络，原生长度保持不变。':'当前为离线几何预览，请确认目标和避让范围。'):t?t.items.join('、')+'。'+t.warning:
+$('result').textContent=r.failed?'保留原板，按下方提示核对异常。':bus?.banks?bus.banks.length+' 组联合试布，按组分别核对长度。'+(t?'其余 '+t.preserved+' 条内存网络的原生长度保持不变。':'请逐组确认目标和避让范围。'):bus?bus.from+' → '+bus.to+'　'+bus.group+' 组　信号层 ID '+bus.layer+'　目标 '+bus.selectedMil.toFixed(3)+' ± '+bus.toleranceMil+' mil。'+(t?'已复检其余 '+t.preserved+' 条内存网络，原生长度保持不变。':'当前为离线几何预览，请确认目标和避让范围。'):t?t.items.join('、')+'。'+t.warning:
  tips?'打开补线预览，按整对选择并导出请求。':r.ratlines?'先核对未连接的网络、端点和原理图。':'在下方按网络、位号或规则查看原板记录。';
 $('why').textContent=[r.cam?'已核对 '+r.cam.holes+' 处钻孔，'+r.cam.cases+' 组局部间距待复核。':'',
  r.memory?.outliers.length?'内存组 '+r.memory.outliers.join('、')+' 与同通道偏差较大，请对照时序要求。':'',
  t?.poured?'请复核 poured 副本，trial 是重铺前的中间文件。':t?'试验目录 trial，详见 recheck.json。':''].join(' ');
 if(bus){
- el($('plan'),'p','由 '+bus.peers.length+' 个对照组推算　选通均长 '+bus.strobeMil.toFixed(3)+' + 组间偏移中位数 '+bus.offsetMil.toFixed(3)+' = '+bus.targetMil.toFixed(3)+' mil。');
+ for(const [i,g] of (bus.banks??[bus]).entries()){
+  const spread=t?.banks?.[i]?.spreadMil??(t?t.spreadMil:g.spreadMil);
+  el($('plan'),'p',g.group+' 组　'+g.from+' → '+g.to+'　目标 '+g.selectedMil.toFixed(3)+' ± '+g.toleranceMil+' mil　'+(t?'原生':'预计')+'极差 '+spread.toFixed(3)+' mil');
+  el($('plan'),'small','选通均长 '+g.strobeMil.toFixed(3)+' + '+g.peers.length+' 个对照组的偏移中位数 '+g.offsetMil.toFixed(3)+' = '+g.targetMil.toFixed(3)+' mil。');
+ }
  el($('plan'),'small','分组来自网络名称。目标用于平面长度试算，请结合控制器、封装、叠层和时序预算复核。');
- if(t)el($('plan'),'p','原生线长极差 '+t.spreadMil.toFixed(3)+' mil　DRC '+t.stages.join(' → ')+'　重铺清除 '+t.stale+' 项旧铜区冲突。');
+ if(t)el($('plan'),'p',(bus.banks?'最大组内极差 ':'原生线长极差 ')+t.spreadMil.toFixed(3)+' mil　DRC '+t.stages.join(' → ')+'　重铺清除 '+t.stale+' 项旧铜区冲突。');
 }
 if(t?.plots){
  const p=t.plots;

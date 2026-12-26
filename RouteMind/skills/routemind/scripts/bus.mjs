@@ -202,29 +202,62 @@ export function addAvoid(b,r){
 }
 function plan(src,data,r){
   check(sha(src)===r?.sha256,'板图指纹不匹配');
-  const proof=readEvidence(src,data,true),{b}=proof.state;
-  const index=validate(proof,r),inputs=candidates(proof,r,index);
+  const proof=readEvidence(src,data,true);
+  return routeStep(src,proof,r);
+}
+function fanout(sources,b,r){
+  const first=escapes(sources,b,r);
+  if(first.sets.length)return {fan:first,siteDelta:0};
+  // Shift trial sites by at most 0.15 mil per coordinate. Keep all clearances.
+  for(const delta of [-.1,.1,-.05,.05]){
+    const fan=escapes(sources,b,{...r,pitchMil:+(r.pitchMil+delta).toFixed(5)});
+    if(fan.sets.length)return {fan,siteDelta:delta};
+  }
+  throw Error('找不到互不冲突的引脚扇出');
+}
+function routeStep(src,proof,r,reserved=new Map()){
+  // Rules and native evidence always refer to the original board. Only the
+  // obstacle geometry evolves between banks. Re-bind pads to the current copy.
+  const index=validate(proof,r);
+  const current=sha(src)===proof.state.b.digest?proof.state.b:parseBoard(src);
+  const b={...current,features:[...current.features],shapes:[...current.shapes]};
+  const inputs=candidates({...proof,state:{...proof.state,b}},r,index);
   addAvoid(b,r);
-  const fan=escapes(inputs.map(l=>l.source),b,r);
-  check(fan.sets.length,'找不到互不冲突的引脚扇出');
+  // The strobe pair of each pending group receives a temporary search margin
+  // for its data tracks. No design rule or strobe geometry is written.
+  const search=reserved.size?{...b,shapes:b.shapes.map(s=>s.layer===r.layer&&reserved.has(s.net)?
+    {...s,r:s.r+reserved.get(s.net)}:s)}:b;
+  const sources=inputs.map(l=>l.source);
+  const {fan,siteDelta}=fanout(sources,b,r);
   const attempts=[];
   for(const set of fan.sets.slice(0,3)){
     const links=inputs.map(l=>({...set.escapes.find(q=>q.net===l.net),...l}));
-    const grid=channelGrid(b,links,r);
+    const grid=channelGrid(search,links,r);
     // Try routing from each bank of the bundle. A lateral cost biases
     // successive tracks to the same edge and reserves room for later nets.
-    for(const [axis,sign] of [[1,1],[1,-1],[0,1],[0,-1]]){
+    const normal=[[1,1],[1,-1],[0,1],[0,-1]];
+    const dense=[[1,1,.002],[1,-1,-.002],[0,1,.002],[0,-1,-.002]];
+    for(const [axis,sign,strong] of (siteDelta?[...dense,...normal]:[...normal,...dense])){
       const order=[...links].sort((a,b)=>sign*(a.pad.center[axis]-b.pad.center[axis]));
       const routes=[],attempt={order:order.map(l=>l.net),expanded:0};
       attempts.push(attempt);
       for(const link of order){
-        const ans=grid.solve(link,routes,{side:sign*.0008,bias:.54,bend:0});
+        const ans=grid.solve(link,routes,{side:strong??sign*.0008,bias:.54,bend:0,reverse:!!strong});
         attempt.expanded+=ans.expanded;
         if(!ans.path){attempt.stopped=link.net;break;}
         routes.push({...ans,link});
       }
       if(routes.length!==links.length)continue;
-      simplify(routes,grid);matchLengths(routes,grid,r);
+      simplify(routes,grid);
+      const plain=routes.map(t=>[...t.path]);
+      for(const ratio of (strong?[.32,.45,0]:[0,.32])){
+        for(const [i,t] of routes.entries())t.path=[...plain[i]];
+        matchLengths(routes,grid,r,ratio);
+        if(routes.every(t=>Math.abs(total(t)-r.targetMil)<=r.toleranceMil)){
+          if(ratio)attempt.bayRatio=ratio;
+          break;
+        }
+      }
       if(routes.some(t=>Math.abs(total(t)-r.targetMil)>r.toleranceMil)){
         attempt.stopped='LENGTH';continue;
       }
@@ -243,11 +276,58 @@ function plan(src,data,r){
       }
       return {proof,candidate,report:{status:'HOLD',source:b.digest,candidateSha256:after.digest,jobs,
         lines:added.length-jobs.length,vias:jobs.length,initialSpreadMil:spread(jobs.map(j=>j.initialMil)),
-        spreadMil:spread(jobs.map(j=>j.lengthMil)),gaps,fanoutChoices:fan.counts,attempts,
+        spreadMil:spread(jobs.map(j=>j.lengthMil)),gaps,...(siteDelta?{siteDelta}:{}),fanoutChoices:fan.counts,attempts,
         warning:'必须在独立副本重铺并重新采集验证。平面长度不等于传播延时，未核对阻抗、参考平面、时序或原理图。'}};
     }
   }
   throw Error('未完成整组布线，未输出候选 '+JSON.stringify(attempts.map(a=>a.stopped)));
+}
+export function routeBanks(src,data,groups,lanes=[]){
+  const proof=readEvidence(src,data,true),all=groups.flatMap(g=>g.nets);
+  check(groups.length>=2&&groups.length<=4&&new Set(all).size===all.length&&
+    groups.every(g=>Array.isArray(g.nets)&&g.nets.length>0&&g.nets.length<=8),'需提供二至四组互不重复的数据网络');
+  const priority=groups.map(g=>{
+    const b={...proof.state.b,features:[...proof.state.b.features]};
+    const pads=candidates(proof,g,validate(proof,g)).map(t=>t.source);
+    addAvoid(b,g);
+    return fanout(pads,b,g).fan.sets.length;
+  });
+  const order=groups.map((_,i)=>i).sort((a,b)=>priority[a]-priority[b]);
+  const orders=[order,order.toReversed()];
+  if(order.length>2)for(let i=1;i<order.length;i++)orders.push([...order.slice(i),...order.slice(0,i)]);
+  const rejected=[];
+  for(const sequence of orders){
+    let candidate=src;
+    const banks=[];
+    for(const i of sequence){
+      try{
+        const reserved=new Map();
+        for(const j of sequence.slice(sequence.indexOf(i)+1)){
+          const g=groups[j],lane=lanes.find(l=>g.nets.every(n=>l.data.includes(n)));
+          const half=Math.ceil(g.nets.length/2);
+          const margin=half*(Math.ceil(g.widthMil+g.clearanceMil)+Math.ceil(g.padGapMil+g.stepMil));
+          for(const n of lane?.strobe??[])reserved.set(n,margin);
+        }
+        const next=routeStep(candidate,proof,groups[i],reserved);
+        banks[i]=next.report;
+        candidate=next.candidate;
+      }catch(e){
+        rejected.push({sequence,at:i,reason:e.message.slice(0,240)});
+        break;
+      }
+    }
+    if(banks.filter(Boolean).length!==groups.length)continue;
+    const after=parseBoard(candidate),jobs=banks.flatMap(g=>g.jobs);
+    const ids=jobs.flatMap(j=>[...j.top,j.via,...j.inner]);
+    const indexes=new Set(ids.map(k=>after.items.get(k)?.index));
+    check(indexes.size===ids.length&&!indexes.has(undefined)&&jobs.length===all.length&&
+      after.rows.filter((_,i)=>!indexes.has(i)).join('\n')===src,'联合布线回读发现范围外修改');
+    const report={source:proof.state.b.digest,candidateSha256:after.digest,status:'HOLD',jobs,
+      lines:ids.length-jobs.length,vias:jobs.length,sequence,rejected,banks:banks.map(t=>({...t,candidateSha256:after.digest})),
+      warning:'多组走线待重铺和工程复核，统计目标不能验证时序。'};
+    return {proof,candidate,report};
+  }
+  throw Error('多组布线未全部完成，未写出部分结果 '+JSON.stringify(rejected));
 }
 export function routeBus(src,data,r){
   const {candidate,report}=plan(src,data,r);
@@ -286,6 +366,8 @@ export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolat
     new Set([a.projectId,x.projectId,target.parentProjectUuid,y.projectId]).size===4,'需要四个不同的离线工程');
   const sort=host=>[...host].sort((u,v)=>u.id.localeCompare(v.id));
   const nets=report.jobs.map(j=>j.net);
+  const limits=r.banks?new Map(r.banks.flatMap(q=>q.nets.map(n=>[n,q]))):null;
+  if(limits)check(limits.size===nets.length&&nets.every(n=>limits.has(n)),'分组目标未覆盖候选');
   const measured=[];
   for(const [proof,d] of [[x,trial],[y,last]]){
     check(equal(a.netlist,proof.netlist)&&equal(sort(a.state.host),sort(proof.state.host))&&
@@ -293,7 +375,7 @@ export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolat
     const lengths=nativeBus(proof.state.b,proof.state.target,d.bus,reference?[...reference.keys()]:nets);
     if(reference)for(const [net,n] of reference)if(!nets.includes(net))check(lengths.get(net)===n,'未授权的网络长度变化 '+net);
     check(report.jobs.every(j=>Math.abs(lengths.get(j.net)-j.lengthMil)<1.1e-6&&
-      Math.abs(lengths.get(j.net)-r.targetMil)<=r.toleranceMil),'原生长度和几何长度或目标不符');
+      Math.abs(lengths.get(j.net)-(limits?.get(j.net)??r).targetMil)<=(limits?.get(j.net)??r).toleranceMil),'原生长度和几何长度或目标不符');
     measured.push(lengths);
   }
   check(equal(...measured),'重铺前后原生长度变化');
@@ -329,6 +411,11 @@ export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolat
 export function busPage(candidate,r,report){
   const b=parseBoard(candidate);
   check(report.candidateSha256===b.digest,'预览与布线候选不符');
+  const payload=r.banks?{request:r,views:r.banks.map((q,i)=>bankView(b,q,{...report.banks[i],basis:report.basis.banks[i]}))}:bankView(b,r,report);
+  const data=JSON.stringify(payload).replaceAll('<','\\u003c');
+  return readFileSync(new URL('./bus.html',import.meta.url),'utf8').replace('/*DATA*/',()=>data);
+}
+function bankView(b,r,report){
   const ids=new Set(report.jobs.flatMap(j=>[...j.top,j.via,...j.inner]));
   const item=id=>b.items.get(id);
   const jobs=report.jobs.map(j=>({...j,top:j.top.map(id=>item(id).a),
@@ -339,6 +426,5 @@ export function busPage(candidate,r,report){
   const context=[...b.shapes,...b.features.filter(f=>f.kind==='PAD'&&f.a&&f.b)]
     .filter(s=>!ids.has(s.id)&&[1,r.layer,null,12].includes(s.layer)&&s.right>x&&s.left<X&&s.high>y&&s.low<Y)
     .map(s=>[s.layer,s.a,s.b,s.r]);
-  const data=JSON.stringify({r,report:{...report,jobs},context}).replaceAll('<','\\u003c');
-  return readFileSync(new URL('./bus.html',import.meta.url),'utf8').replace('/*DATA*/',()=>data);
+  return {r,report:{...report,jobs},context};
 }

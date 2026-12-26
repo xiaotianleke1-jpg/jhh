@@ -1,0 +1,67 @@
+{
+  "status": "HOLD",
+  "source": "cc4d27a370862b5d74e7ed3ffb451bd8b9d0d6c0fbf2731c629ad7de89c0b2d4",
+  "candidate": "c467afe428e4149881b01652ea4fb8e3fe21eb4f9a5a6380ca5b622dfd6ba303",
+  "groups": [
+    {
+      "group": "A/0",
+      "samples": 48,
+      "strobeMil": 2965.047926,
+      "targetMil": 3265.559644,
+      "toleranceMil": 6,
+      "initialSpreadMil": 499.747258,
+      "nativeSpreadMil": 5.389394,
+      "lines": 434,
+      "vias": 8,
+      "gaps": {
+        "betweenNetsMil": 4.169953,
+        "toExistingMil": 4.099242
+      }
+    },
+    {
+      "group": "A/1",
+      "samples": 48,
+      "strobeMil": 2615.116934,
+      "targetMil": 2915.628652,
+      "toleranceMil": 6,
+      "initialSpreadMil": 470.572727,
+      "nativeSpreadMil": 1.460967,
+      "lines": 456,
+      "vias": 8,
+      "gaps": {
+        "betweenNetsMil": 4.099242,
+        "toExistingMil": 4
+      }
+    }
+  ],
+  "sequence": [
+    1,
+    0
+  ],
+  "lines": 890,
+  "vias": 16,
+  "preserved": 144,
+  "ratlines": [
+    16,
+    0,
+    0,
+    0
+  ],
+  "drc": [
+    82,
+    162,
+    50,
+    50
+  ],
+  "stale": 112,
+  "outlines": 94,
+  "changed": 94,
+  "nativeLines": 37026,
+  "nativeVias": 4542,
+  "pads": 6521,
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  }
+}

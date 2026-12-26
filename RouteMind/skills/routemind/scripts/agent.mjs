@@ -9,7 +9,7 @@ import {plotEvidence,verifyPlots} from './terminal-plots.mjs';
 import {camAudit,camPage,normalizeRounds,recheckRounds} from './cam.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
-import {identifyBus,planBundle,verifyBundle} from './bus-agent.mjs';
+import {identifyBuses,planBundle,verifyBundle} from './bus-agent.mjs';
 import {busPage} from './bus.mjs';
 import {pairScan} from './pairs.mjs';
 import {sha} from './copper.mjs';
@@ -71,15 +71,16 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
   attempt('制版复核页',()=>page('cam.html','查看钻孔与铜桥',camPage(src,data,cam)));
  }
  const askedBus=!!request&&Array.isArray(request.nets);
- const pending=map&&attempt('待布数据线识别',()=>identifyBus(map,data.drc.value.before.ratlines));
+ const pending=map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
  const bundle=pending&&data.bus&&(!request||askedBus)&&attempt('内存总线规划',()=>{
   log('从选通与已布网络推导几何目标，试算过孔和内层走线');
   return planBundle(src,data,request);
  });
  if(bundle){
   const {basis,request:q,report:p,candidate}=bundle;
-  report.bus={...basis,from:q.from,to:q.to,layer:q.layer,widthMil:q.widthMil,diameterMil:q.diameterMil,holeMil:q.holeMil,
-   selectedMil:q.targetMil,toleranceMil:q.toleranceMil,lines:p.lines,vias:p.vias,spreadMil:p.spreadMil};
+  const summary=(basis,q,p)=>({...basis,from:q.from,to:q.to,layer:q.layer,widthMil:q.widthMil,diameterMil:q.diameterMil,holeMil:q.holeMil,
+   selectedMil:q.targetMil,toleranceMil:q.toleranceMil,lines:p.lines,vias:p.vias,spreadMil:p.spreadMil,...(p.siteDelta?{siteDelta:p.siteDelta}:{})});
+  report.bus=q.banks?{banks:q.banks.map((g,i)=>summary(basis.banks[i],g,p.banks[i])),lines:p.lines,vias:p.vias}:summary(basis,q,p);
   save('lane-map.json',map);
   save('bus.json',q);
   report.actions.push({type:'bus',items:q.nets});
@@ -136,7 +137,8 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     report.memory={nets:audit.nets,groups:audit.groups.length,outliers:audit.groups.filter(g=>g.finding==='OUTLIER').map(g=>g.id)};
     report.trial={type:'bus',hash:v.candidateSha256,drc:v.drc.at(-1),ratlines:v.ratlines.at(-1),
      items:req.nets,added:v.lines,vias:v.vias,warning:v.warning,preserved:v.preserved,spreadMil:v.nativeSpreadMil,
-     stages:v.drc,stale:v.stale,offsetMil:v.measuredOffsetMil,
+     stages:v.drc,stale:v.stale,offsetMil:v.measuredOffsetMil,sequence:v.sequence,
+     banks:v.banks?.map(g=>({group:g.basis.group,spreadMil:g.nativeSpreadMil,offsetMil:g.measuredOffsetMil})),
      poured:{hash:v.isolatedSha256,outlines:v.outlines,changed:v.changed,drc:v.drc.at(-1),ratlines:v.ratlines.at(-1)}};
    }else{
     const pins=Array.isArray(req.pins);

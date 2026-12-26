@@ -2,7 +2,7 @@
 import {isDeepStrictEqual as equal} from 'node:util';
 import {boardRules,readEvidence} from './terminals.mjs';
 import {compareLanes,laneInputs,laneMap,laneNets,laneAudit} from './lanes.mjs';
-import {routeBus,recheckBus} from './bus.mjs';
+import {routeBus,recheckBus,routeBanks,verifyBusStages} from './bus.mjs';
 const check=(v,msg)=>{if(!v)throw Error(msg)};
 const round=n=>+n.toFixed(6);
 const id=g=>g.channel+'/'+g.index;
@@ -18,6 +18,15 @@ export function identifyBus(map,rats){
  check(matches.length===1&&open.size===rats.length&&[...open].every(n=>matches[0].data.includes(n)),
   '仅自动规划同一字节组内的独立数据线，其他飞线需先复核');
  return {group:id(matches[0]),nets:matches[0].data.filter(n=>open.has(n))};
+}
+export function identifyBuses(map,rats){
+ const open=new Set(rats.map(t=>t.net));
+ const banks=map.lanes.map(g=>({group:id(g),nets:g.data.filter(n=>open.has(n))})).filter(t=>t.nets.length);
+ if(!banks.length)return null;
+ const nets=banks.flatMap(g=>g.nets);
+ check(banks.length<=4&&nets.length===rats.length&&open.size===rats.length&&new Set(nets).size===nets.length,
+  '自动规划只接受一至四个字节组的独立数据线，其他飞线需先复核');
+ return {banks,nets};
 }
 export function inferTarget(groups,group){
  const g=compareLanes(groups).find(t=>t.id===group);
@@ -67,31 +76,45 @@ function inferRules(b,index,pads){
 }
 export function busInputs(src,data){
  const map=laneMap(src),proof=readEvidence(src,data,true),{b,rows}=proof.state;
- const selected=identifyBus(map,proof.rats);
+ const selected=identifyBuses(map,proof.rats);
  check(selected,'缺少可识别的未布内存数据线');
- const {nets,group}=selected;
- const {lengths,report}=laneInputs(proof,data,map,new Set(nets));
- const {targetMil,peers,g}=inferTarget(report.groups,group);
+ const {lengths,report}=laneInputs(proof,data,map,new Set(selected.nets));
  const byNet=Object.groupBy(b.shapes,s=>s.net);
- const samples=peers.flatMap(p=>p.members.slice(0,8)).map(t=>{
-  const lines=byNet[t.net].filter(s=>!s.via),via=b.items.get(t.via);
-  const widths=new Map();
-  for(const s of lines)widths.set(s.r*2,(widths.get(s.r*2)??0)+Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1]));
-  const [widthMil,len]=[...widths].sort((a,b)=>b[1]-a[1])[0];
-  check(len>t.lengthMil/2&&via?.via&&via.value.viaType==='NORMAL','无法确认主要线宽或过孔类型 '+t.net);
-  return {widthMil,diameterMil:via.r*2,holeMil:via.value.holeDiameter};
+ const planned=new Set(selected.banks.map(g=>g.group));
+ const specs=selected.banks.map(({group,nets})=>{
+  const {targetMil,peers,g}=inferTarget(report.groups.filter(t=>t.id===group||!planned.has(t.id)),group);
+  const samples=peers.flatMap(p=>p.members.slice(0,8)).map(t=>{
+   const lines=byNet[t.net].filter(s=>!s.via),via=b.items.get(t.via);
+   const widths=new Map();
+   for(const s of lines)widths.set(s.r*2,(widths.get(s.r*2)??0)+Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1]));
+   const [widthMil,len]=[...widths].sort((a,b)=>b[1]-a[1])[0];
+   check(len>t.lengthMil/2&&via?.via&&via.value.viaType==='NORMAL','无法确认主要线宽或过孔类型 '+t.net);
+   return {widthMil,diameterMil:via.r*2,holeMil:via.value.holeDiameter};
+  });
+  const spec=same(samples,'已布对照网络的线宽或过孔规格不一致');
+  const {pitch,pads}=inferPitch(rows,g.from,nets);
+  const request={sha256:b.digest,acceptIgnored:b.ignored.length,acceptDeleted:b.deleted,from:g.from,to:g.to,nets,
+   layer:g.layer,...spec,pitchMil:pitch,...inferRules(b,boardRules(b),pads),stepMil:1,marginMil:10*Math.ceil(8*pitch/10),
+   targetMil,toleranceMil:6};
+  const basis={group,strobeMil:g.strobeMil,offsetMil:g.baselineMil,madMil:g.madMil,assignment:g.assignment,
+   peers:peers.map(p=>({id:p.id,offsetMil:p.offsetMil})),samples:samples.length,targetMil};
+  return {request,basis};
  });
- const spec=same(samples,'已布对照网络的线宽或过孔规格不一致');
- const {pitch,pads}=inferPitch(rows,g.from,nets);
- const request={sha256:b.digest,acceptIgnored:b.ignored.length,acceptDeleted:b.deleted,from:g.from,to:g.to,nets,
-  layer:g.layer,...spec,pitchMil:pitch,...inferRules(b,boardRules(b),pads),stepMil:1,marginMil:10*Math.ceil(8*pitch/10),
-  targetMil,toleranceMil:6};
- const basis={group,strobeMil:g.strobeMil,offsetMil:g.baselineMil,madMil:g.madMil,assignment:g.assignment,
-  peers:peers.map(p=>({id:p.id,offsetMil:p.offsetMil})),samples:samples.length,targetMil};
- return {map,lengths,request,basis};
+ if(specs.length===1)return {map,lengths,...specs[0]};
+ return {map,lengths,request:{sha256:b.digest,nets:selected.nets,banks:specs.map(p=>p.request)},
+  basis:{banks:specs.map(p=>p.basis)}};
 }
 export function busSelection(expected,provided){
  if(!provided)return expected;
+ if(expected.banks){
+  check(Array.isArray(provided.banks)&&provided.banks.length===expected.banks.length&&
+   equal({...provided,banks:null},{...expected,banks:null}),'联合布线请求不完整');
+  for(const [i,q] of expected.banks.entries()){
+   check(provided.banks[i]&&typeof provided.banks[i]==='object','缺少字节组');
+   busSelection(q,provided.banks[i]);
+  }
+  return provided;
+ }
  const fixed=({avoid,targetMil,toleranceMil,...rest})=>rest;
  check(equal(fixed(expected),fixed(provided)),'请求超出已识别的网络、板图或布线参数');
  check(Number.isFinite(provided.targetMil)&&provided.targetMil>0&&Number.isFinite(provided.toleranceMil)&&
@@ -101,14 +124,29 @@ export function busSelection(expected,provided){
 export function planBundle(src,data,provided){
  const input=busInputs(src,data);
  const request=busSelection(input.request,provided);
- const trial=routeBus(src,data,request);
+ const trial=request.banks?routeBanks(src,data,request.banks,input.map.lanes):routeBus(src,data,request);
  return {...trial,request,map:input.map,basis:input.basis};
 }
 export function verifyBundle(src,data,request,candidate,trial,saved,raw,isolated,last){
  const input=busInputs(src,data);
  busSelection(input.request,request);
- const verified=recheckBus(src,data,request,candidate,trial,saved,raw,isolated,last,input.lengths);
+ const verify=request.banks?verifyBusStages:recheckBus;
+ const tail=[request,candidate,trial,saved,raw,isolated,last,input.lengths];
+ const verified=request.banks?verify(routeBanks(src,data,request.banks,input.map.lanes),...tail):verify(src,data,...tail);
  const audit=laneAudit(isolated,last,input.map);
+ if(request.banks){
+  const planned=new Set(input.basis.banks.map(g=>g.group));
+  const banks=input.basis.banks.map((basis,i)=>{
+   const {g,targetMil}=inferTarget(audit.groups.filter(t=>t.id===basis.group||!planned.has(t.id)),basis.group);
+   check(g.strobeMil===basis.strobeMil&&targetMil===basis.targetMil,'重铺后选通或对照组出现变化');
+   const actual=Object.fromEntries(request.banks[i].nets.map(n=>[n,verified.actual[n]]));
+   const lens=Object.values(actual);
+   return {...verified.banks[i],actual,basis,measuredOffsetMil:g.offsetMil,
+     nativeSpreadMil:round(Math.max(...lens)-Math.min(...lens)),drc:verified.drc,ratlines:verified.ratlines,warning:verified.warning};
+  });
+  return {verified:{...verified,banks,basis:input.basis,preserved:laneNets(input.map).length-request.nets.length,
+   nativeSpreadMil:Math.max(...banks.map(g=>g.nativeSpreadMil))},audit};
+ }
  const target=audit.groups.find(g=>g.id===input.basis.group);
  check(target&&target.strobeMil===input.basis.strobeMil&&target.baselineMil===input.basis.offsetMil,'选通或对照组长度发生变化');
  return {verified:{...verified,basis:input.basis,preserved:laneNets(input.map).length-request.nets.length,
