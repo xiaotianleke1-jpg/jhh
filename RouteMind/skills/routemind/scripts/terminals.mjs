@@ -267,11 +267,61 @@ function generate(src,req,proof){
   return {candidate,report:{status:'HOLD',source:sha(src),candidateSha256:next.digest,jobs,added:insert.length,
     warning:'仅生成试验副本。未重铺或复核原理图。保留特殊焊盘、孔信息和自由端点提示，须独立重开核对。'}};
 }
+// Preview only. Never grant exceptions for constraint regions or ambiguous holes.
+export function suggestTerminals(src,data){
+  const proof=readEvidence(src,data,true),{report,state:{b}}=proof;
+  const index=boardRules(b),blocked=[];
+  const defaults=type=>[...index.rules].filter(([k,v])=>JSON.parse(k)[1]===type&&v.ruleState==='DEFAULT');
+  const diff=defaults('DIFFER_ENTAIL'),safe=defaults('SAFE');
+  const context=diff[0]?.[1]?.ruleContext,spacing=safe[0]?.[1]?.ruleContext;
+  let request={sha256:b.digest,acceptIgnored:b.ignored.length,acceptDeleted:b.deleted,regions:[],jobs:[]},preview;
+  const groups=Object.groupBy(report.loose.filter(t=>t.status==='OPEN'),t=>t.name);
+  let trials=0;
+  for(const [name,ends] of Object.entries(groups)){
+    try{
+      check(!ends.some(t=>t.holeNote),'特殊孔属性需人工复核');
+      check(diff.length===1&&safe.length===1&&spacing.unit==='mil'&&spacing.isForAll==='ALL'&&
+        spacing.safeSpacing?.length===1&&spacing.safeSpacing[0].isOpen===true,'需要唯一的默认差分与全层间距规则');
+      const minimum=spacing.safeSpacing[0].content?.[0]?.[0];
+      const next=ends.map(({net,pad,label,widthMil,layer})=>{
+        const gap=context.spacing.content.find(r=>r.layerId===layer);
+        check(positive(gap?.spacDef)&&positive(gap.spacMin)&&positive(minimum),'缺少默认线距');
+        return {net,pad,label,widthMil,rule:JSON.parse(diff[0][0])[2],clearanceMil:Math.max(gap.spacDef,gap.spacMin,minimum),
+          maxLengthMil:60,maxSkewMil:context.differPairLenTolerMax};
+      });
+      check(++trials<=8,'超出单轮自动试算范围');
+      const proposed={...request,jobs:[...request.jobs,...next]};
+      preview=generate(src,proposed,proof);
+      request=proposed;
+    }catch(e){blocked.push({name,reason:e.message})}
+  }
+  return {report,blocked,...(preview?{request,preview}:{})};
+}
 export function repairTerminals(src,data,req){
   check(sha(src)===req.sha256,'原件指纹不符');
   return generate(src,req,readEvidence(src,data,true));
 }
 
+// The editor generates display names like "(NET): e123" by record order.
+// Account only for the exact insertion shift on an otherwise identical track.
+function alignDisplay(row,a,b,added){
+  const id=row.objs?.[0],err=row.explanation?.errData;
+  if(row.errorType!=='Connection Error'||row.errorObjType!=='Track'||row.objs?.length!==1||
+    row.obj1?.typeName!=='Track'||err?.obj1!==id||err?.obj1Type!=='Track'||err.net!==row.net||
+    err.obj1Suffix!==row.obj1.suffix||typeof err.obj1Suffix!=='string')return row;
+  const before=a.state.b.items.get(id),after=b.state.b.items.get(id);
+  if(before?.type!=='LINE'||after?.type!=='LINE'||before.net!==row.net||after.index-before.index!==added||
+    a.state.b.rows[before.index]!==b.state.b.rows[after.index])return row;
+  const prefix='('+row.net+'): e',suffix=err.obj1Suffix;
+  if(!suffix.startsWith(prefix)||!/^\d+$/.test(suffix.slice(prefix.length)))return row;
+  const n=Number(suffix.slice(prefix.length));
+  if(!Number.isSafeInteger(n)||suffix!==prefix+n||n<=added)return row;
+  const old=prefix+(n-added);
+  if(!a.errors.some(e=>e.net===row.net&&e.objs?.[0]===id&&e.obj1?.suffix===old&&e.explanation.errData?.obj1Suffix===old))return row;
+  const copy=structuredClone(row);
+  copy.obj1.suffix=copy.explanation.errData.obj1Suffix=old;
+  return copy;
+}
 export function recheckTerminals(src,data,req,candidate,final){
   const a=readEvidence(src,data,true),trial=generate(src,req,a);
   check(trial.candidate===candidate,'候选与按同一输入重算的补线不符');
@@ -289,7 +339,8 @@ export function recheckTerminals(src,data,req,candidate,final){
       return d?.net_P===p.positiveNet&&d.net_N===p.negativeNet&&d.name===j.rule&&equal(e.objs,[d.net_P,d.net_N]);
     });
   };
-  check(!b.errors.some(relevant)&&equal(canonical(a.errors.filter(e=>!relevant(e))),canonical(b.errors))&&
+  const aligned=b.errors.map(row=>alignDisplay(row,a,b,trial.report.added));
+  check(!b.errors.some(relevant)&&equal(canonical(a.errors.filter(e=>!relevant(e))),canonical(aligned))&&
     equal(canonical(a.rats.filter(r=>!target.has(r.net))),canonical(b.rats)),'仍有断路、差分长度错误或其他 DRC 和飞线发生变化');
   for(const j of jobs){
     const after=b.report.loose.filter(t=>t.net===j.net);

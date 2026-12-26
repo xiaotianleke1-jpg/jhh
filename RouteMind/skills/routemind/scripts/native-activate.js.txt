@@ -1,0 +1,9 @@
+// Only used in a freshly created single-PCB offline folder.
+const {uuid}=__CLI__.args;
+if(!await eda.dmt_Project.waitForReady(undefined,130000))return {loading:true};
+const list=await eda.dmt_Pcb.getAllPcbsInfo();
+if(list.length!==1||list[0].uuid!==uuid)throw Error('工程图页不符');
+const editor=eda.dmt_EditorControl;
+const tab=await editor.openDocument(uuid);
+if(!tab||!await editor.activateDocument(tab)||!await editor.waitForDocumentReady(tab,100000))throw Error('无法打开板图');
+return await eda.dmt_SelectControl.getCurrentDocumentInfo();

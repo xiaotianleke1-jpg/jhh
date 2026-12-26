@@ -1,0 +1,33 @@
+{
+  "status": "HOLD",
+  "source": "cfe3ab307ea41c98c123a39860980d9b530bd25b74eafe224300782f4c1c2fb4",
+  "candidate": "4d792a02f98e98cf32724ad5caf393b955b8236ba03a6d0bba0fedd71def268a",
+  "nets": 1393,
+  "pairs": 117,
+  "blocked": [
+    "DP80",
+    "DP162"
+  ],
+  "repaired": [
+    "USB_PN1",
+    "USB_PP1"
+  ],
+  "added": 2,
+  "ratlines": [
+    5,
+    3
+  ],
+  "drc": [
+    61,
+    57
+  ],
+  "nativeLines": [
+    37298,
+    37300
+  ],
+  "pads": 6521,
+  "holes": 5659,
+  "laneNets": 160,
+  "groups": 16,
+  "limitation": "受控断线样本。未重铺或验证原理图、电气性能及量产。"
+}
