@@ -1,0 +1,306 @@
+{
+  "status": "HOLD",
+  "source": "66328b971331e3b08bd21a74c57db3fc2c203a4144d106c271b36027ce475a75",
+  "components": 1066,
+  "pads": 6521,
+  "maxAxisErrorMil": 0.05,
+  "inherited": [
+    {
+      "id": "ie153477",
+      "ref": "R297",
+      "fp": "b6cc92f8a6e41769"
+    },
+    {
+      "id": "ie147102",
+      "ref": "AFB1",
+      "fp": "1b7556c86e13883d"
+    },
+    {
+      "id": "ie147124",
+      "ref": "AFB8",
+      "fp": "597fd8eae98826f2"
+    }
+  ],
+  "shadowed": [
+    {
+      "id": "e740",
+      "ref": "C333",
+      "field": "Footprint",
+      "selected": "4aa75400432deca0"
+    },
+    {
+      "id": "e740",
+      "ref": "C333",
+      "field": "Designator",
+      "selected": "C333"
+    },
+    {
+      "id": "e552",
+      "ref": "EC17",
+      "field": "Footprint",
+      "selected": "efaac28d461e3afb"
+    },
+    {
+      "id": "e552",
+      "ref": "EC17",
+      "field": "Designator",
+      "selected": "EC17"
+    }
+  ],
+  "shifted": [
+    {
+      "id": "1940e7af6af27cf5",
+      "ref": "PCIEX1_1",
+      "origin": [
+        226.4,
+        3927.25
+      ],
+      "pads": 38
+    },
+    {
+      "id": "18999a595be4265e",
+      "ref": "PL10",
+      "origin": [
+        76.7717,
+        127.9527
+      ],
+      "pads": 2
+    },
+    {
+      "id": "1dd7340c8a7e48c1",
+      "ref": "PL11",
+      "origin": [
+        76.7717,
+        127.9527
+      ],
+      "pads": 2
+    },
+    {
+      "id": "c53bcbba3fc5cae0",
+      "ref": "PL12",
+      "origin": [
+        76.7717,
+        127.9527
+      ],
+      "pads": 2
+    },
+    {
+      "id": "1afd84459ac3283e",
+      "ref": "PL13",
+      "origin": [
+        76.7717,
+        127.9527
+      ],
+      "pads": 2
+    },
+    {
+      "id": "c0d6307dd75d6382",
+      "ref": "PL14",
+      "origin": [
+        76.7717,
+        127.9527
+      ],
+      "pads": 2
+    },
+    {
+      "id": "a61cf0f7eb1bc69a",
+      "ref": "PL15",
+      "origin": [
+        76.7717,
+        127.9527
+      ],
+      "pads": 2
+    },
+    {
+      "id": "dde468dc30d0dbd6",
+      "ref": "PL16",
+      "origin": [
+        76.7717,
+        127.9527
+      ],
+      "pads": 2
+    },
+    {
+      "id": "78d1ceb96f29f9db",
+      "ref": "PL18",
+      "origin": [
+        76.7717,
+        127.9527
+      ],
+      "pads": 2
+    }
+  ],
+  "notes": {
+    "POLYGON_HOLE_API": 81,
+    "UNEQUAL_ROUND_FIELDS": 2
+  },
+  "warning": "仅核对当前 PCB 副本的焊盘身份、位置、网络和支持的几何属性。孔属性疑点须单独确认，未核对原理图、覆铜或制造要求。",
+  "removed": [
+    "e740-e22",
+    "e740-e23",
+    "e552-e22",
+    "e552-e23"
+  ],
+  "inserted": 3,
+  "sha256": "ddb1411b7b6e90933f1ac3748c4fc4572d0fcc3b93a0df04d5e594a847d28349",
+  "modeled": 6388,
+  "envelopes": 133,
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "ratlines": 0,
+  "nativeViolations": 50,
+  "nativePadsUnchanged": true,
+  "nativeNetlistUnchanged": true,
+  "beforeReview": 297,
+  "afterReview": 284,
+  "remaining": [],
+  "guardFailures": [],
+  "pairCounts": {
+    "ENDPOINT_REVIEW": 29,
+    "FREE_END": 3,
+    "ARC_REVIEW": 2
+  },
+  "ends": [
+    {
+      "pair": "DP84",
+      "net": "USB_PN1",
+      "id": "f8f4be1eab1e836c",
+      "end": "b",
+      "layer": 2,
+      "at": [
+        580.19,
+        -4291.38
+      ],
+      "witness": {
+        "id": "87f62922f35e9905/ie22",
+        "ref": "USB1",
+        "num": "11",
+        "xy": [
+          580.19,
+          -4291.38
+        ],
+        "actual": [
+          580.2,
+          -4291.4
+        ],
+        "kind": "OVAL",
+        "hole": "SLOT"
+      }
+    },
+    {
+      "pair": "DP84",
+      "net": "USB_PP1",
+      "id": "31f8fefc5e2ce7bf",
+      "end": "b",
+      "layer": 2,
+      "at": [
+        580.19,
+        -4370.12
+      ],
+      "witness": {
+        "id": "87f62922f35e9905/ie27",
+        "ref": "USB1",
+        "num": "12",
+        "xy": [
+          580.19,
+          -4370.12
+        ],
+        "actual": [
+          580.2,
+          -4370.1
+        ],
+        "kind": "OVAL",
+        "hole": "SLOT"
+      }
+    },
+    {
+      "pair": "DP80",
+      "net": "USB_PN2",
+      "id": "1926b967eebdef09",
+      "end": "a",
+      "layer": 1,
+      "at": [
+        464.21,
+        -4291.38
+      ],
+      "witness": {
+        "id": "87f62922f35e9905/ie23",
+        "ref": "USB1",
+        "num": "2",
+        "xy": [
+          464.21,
+          -4291.38
+        ],
+        "actual": [
+          464.2,
+          -4291.4
+        ],
+        "kind": "OVAL",
+        "hole": "SLOT"
+      }
+    },
+    {
+      "pair": "DP80",
+      "net": "USB_PP2",
+      "id": "6ec46928b066e232",
+      "end": "a",
+      "layer": 1,
+      "at": [
+        464.21,
+        -4370.12
+      ],
+      "witness": {
+        "id": "87f62922f35e9905/ie24",
+        "ref": "USB1",
+        "num": "3",
+        "xy": [
+          464.21,
+          -4370.12
+        ],
+        "actual": [
+          464.2,
+          -4370.1
+        ],
+        "kind": "OVAL",
+        "hole": "SLOT"
+      }
+    },
+    {
+      "pair": "DP162",
+      "net": "CLK_PCIE1#",
+      "id": "b3fe7fc429a7fbed",
+      "end": "b",
+      "layer": 1,
+      "at": [
+        958.2,
+        -5980.1
+      ],
+      "witness": {
+        "id": "e8cba3b2a2ad27da/ie59",
+        "ref": "U5",
+        "num": "16",
+        "xy": [
+          958.2,
+          -5980.1
+        ],
+        "actual": [
+          958.2,
+          -5980.1
+        ],
+        "kind": "POLYGON"
+      }
+    }
+  ],
+  "multiplicity": {
+    "1": 6,
+    "3": 29,
+    "4": 17,
+    "5": 8
+  },
+  "nonAttributeRecordsUnchanged": true,
+  "pcbOnly": true,
+  "noRepour": true
+}

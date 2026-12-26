@@ -79,7 +79,7 @@ export function parseBoard(text) {
       continue;
     }
     if(section&&payload&&(['COMPONENT','PAD','PAD_NET','FOOTPRINT_NET','REGION','ATTR','POLY','ARC','FILL'].includes(head.type)||
-       (!active&&['VIA','LINE'].includes(head.type)))){
+       (!active&&['VIA','LINE','CANVAS'].includes(head.type)))){
       section.records.push({type:head.type,id:head.id,v:JSON.parse(payload)});
     }
     if (!active) continue;

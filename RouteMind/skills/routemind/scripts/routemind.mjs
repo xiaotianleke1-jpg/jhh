@@ -20,12 +20,29 @@ import {isolatePours} from './pair-pours.mjs';
 import {migrateLegacy,recheckLegacy,recheckTuned} from './legacy.mjs';
 import {footprintAudit,footprintPage} from './footprint-review.mjs';
 import {nativeLengths,probeRequest,reconcileLines,recheckLines} from './native-copper.mjs';
+import {padAudit,bindFootprints,recheckBindings,bindingPage} from './pad-proof.mjs';
 const read=path=>readFileSync(path,'utf8');
 const json=path=>JSON.parse(read(path).replace(/^\uFEFF/,''));
 const print=obj=>console.log(JSON.stringify(obj,null,2));
 const [cmd,...a]=process.argv.slice(2);
 try {
-  if(cmd==='pair-lengths'&&a.length===2){
+  if(cmd==='pad-audit'&&a.length===3){
+    print(padAudit(read(a[0]),json(a[1]),json(a[2])));process.exitCode=2;
+  }else if(cmd==='bind-footprints'&&[4,5].includes(a.length)){
+    const [file,hash,net,pads,out]=a;
+    if(out&&!out.endsWith('.candidate.epcb2'))throw Error('请提供新的 .candidate.epcb2 文件');
+    const {candidate,report}=bindFootprints(read(file),json(net),json(pads),hash);
+    if(out)writeFileSync(out,candidate,{flag:'wx'});
+    print({...report,written:!!out});process.exitCode=2;
+  }else if(cmd==='recheck-bindings'&&[5,6].includes(a.length)){
+    const [file,hash,first,trial,last,out]=a;
+    if(out&&!out.endsWith('.html'))throw Error('请提供新的 HTML 文件');
+    const load=prefix=>Object.fromEntries(['net','pads','drc','fmt'].map(k=>[k,json(prefix+'-'+k+'.json')]));
+    const candidate=read(trial),after=load(last);
+    const report=recheckBindings(read(file),hash,load(first),candidate,after);
+    if(out)writeFileSync(out,bindingPage(candidate,after.net,after.pads,report),{flag:'wx'});
+    print(report);process.exitCode=2;
+  }else if(cmd==='pair-lengths'&&a.length===2){
     print(nativeLengths(parseBoard(read(a[0])),json(a[1])));process.exitCode=2;
   }else if(cmd==='probe-lines'&&a.length===4){
     const [file,ids,hash,out]=a;
@@ -221,6 +238,9 @@ try {
     console.log('routemind.mjs migrate-legacy board.epcb2 format.json pcb-net.json sha256 [out.candidate.epcb2]');
     console.log('routemind.mjs footprints board.epcb2 pcb-net.json inspect.json [out.html]');
     console.log('routemind.mjs pair-lengths board.epcb2 lengths.json');
+    console.log('routemind.mjs pad-audit board.epcb2 net.json pads.json');
+    console.log('routemind.mjs bind-footprints board.epcb2 sha256 net.json pads.json [out.candidate.epcb2]');
+    console.log('routemind.mjs recheck-bindings board.epcb2 sha256 before-prefix out.candidate.epcb2 after-prefix [review.html]');
     console.log('routemind.mjs probe-lines board.epcb2 ids.json sha256 out.request.json');
     console.log('routemind.mjs reconcile-lines board.epcb2 sha256 lines.json lengths.json inspect.json [out.candidate.epcb2]');
     console.log('routemind.mjs recheck-lines board.epcb2 sha256 before-prefix out.candidate.epcb2 after-prefix [review.html]');

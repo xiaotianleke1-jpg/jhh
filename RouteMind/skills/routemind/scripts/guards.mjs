@@ -1,6 +1,7 @@
 // Additional conservative exclusions for the differential router.
 // These are never electrical terminals and never replace native DRC.
 import {arcGeometry,chords} from './arcs.mjs';
+import {libraryOrigin,mount} from './mount.mjs';
 const finite=Number.isFinite;
 function check(ok){if(!ok)throw Error('不能建立避让轮廓');}
 const copper=new Set(['TOP','BOTTOM','SIGNAL','PLANE','INTERNAL']);
@@ -28,10 +29,7 @@ function guard(item,instance){
   const local=p=>{
     check(p.every(finite));
     if(!instance)return p;
-    const {x,y,angle=0}=instance;
-    check([x,y,angle].every(finite));
-    const a=angle*Math.PI/180;
-    return [x+Math.cos(a)*p[0]-Math.sin(a)*p[1],y+Math.sin(a)*p[0]+Math.cos(a)*p[1]];
+    return mount(p,instance,instance.origin);
   };
   if(type==='PAD'){
     const pad=v.defaultPad,h=v.hole,p=[v.centerX,v.centerY],a=local(p);
@@ -97,7 +95,9 @@ export function routingGuards(docs,layers,unsupported){
     if(item.type==='COMPONENT'){
       const {id,v}=item;
       if(v.layerId!==1||v.pinSwap||Object.keys(v.layerIdReplacements??{}).length)continue;
-      for(const p of library.get(refs.get(id))??[])add(p,id+'/'+p.id,v);
+      const records=library.get(refs.get(id))??[];
+      const instance={...v,origin:libraryOrigin(records)};
+      for(const p of records)add(p,id+'/'+p.id,instance);
     }else add(item,item.id);
   }
   return {guards,guardFailures:failed};

@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {sha} from './copper.mjs';
 import {inspectedPCB} from './legacy.mjs';
+import {libraryOrigin} from './mount.mjs';
 
 const check=(v,msg)=>{if(!v)throw Error(msg);};
 const finite=Number.isFinite;
@@ -77,6 +78,7 @@ export function footprintAudit(src,nets,drc){
       if(!library.has(doc.uuid))library.set(doc.uuid,{parts:[]});
       const f=library.get(doc.uuid);
       if(h.type==='META')f.title=v.title;
+      if(h.type==='CANVAS')f.origin=libraryOrigin([rec]);
       if(h.type==='PAD'||h.type==='FILL'&&v.layerId===12)f.parts.push(rec);
     }else if(h.type==='COMPONENT')components.push(rec);
   }
@@ -100,7 +102,7 @@ export function footprintAudit(src,nets,drc){
       const [s,t]=[a,b].map(o=>g.shapes.find(p=>p.local===o.local));
       const evidence=witness(s,t),gapMil=rounded(10*d.minDistance),limitMil=rounded(10*d.clearance);
       const px=d.position?.x*10-v.x,py=d.position?.y*10-v.y,angle=-v.angle*Math.PI/180;
-      const x=px*Math.cos(angle)-py*Math.sin(angle),y=px*Math.sin(angle)+py*Math.cos(angle);
+      const x=px*Math.cos(angle)-py*Math.sin(angle)+(f.origin?.[0]??0),y=px*Math.sin(angle)+py*Math.cos(angle)+(f.origin?.[1]??0);
       // The host may reuse a single slot or pad anchor for several violations.
       // Never infer the object pair or actual contact point from this marker.
       check([x,y].every(finite)&&[s,t].some(p=>{

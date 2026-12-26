@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>jhh · 物理焊盘复核</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f4;color:#153435;font:15px/1.55 system-ui,sans-serif;max-width:1250px;margin:auto;padding:24px}
+header,section,aside{background:white;border:1px solid #d3dfda;border-radius:14px;padding:18px}
+h1,h2,p{margin:0 0 8px}h1{font-size:24px}h2{font-size:21px}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+strong{background:#fff0d2;color:#894300;padding:6px 12px;border-radius:8px}small{color:#516b69}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:15px;margin-top:15px}
+input,button,select{width:100%;border:1px solid #c6d3cf;background:white;color:inherit;padding:10px;font:inherit;border-radius:7px;margin-bottom:8px}
+button{cursor:pointer}nav button{display:flex;justify-content:space-between;text-align:left;gap:9px;border:none;margin:1px 0;border-radius:4px}
+button:hover{background:#eff6f4}button[aria-pressed=true]{background:#066659;color:white}nav{height:465px;overflow:auto;margin-top:6px}
+nav span,section{overflow-wrap:anywhere}canvas{display:block;width:100%;height:310px;background:#102d32;border-radius:9px}
+#zoom{width:auto;float:right;padding:5px 12px}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:10px 0}dt{color:#53706e}dd{margin:0;font-family:monospace;font-size:14px}
+#note{padding:10px 12px;background:#fff6e5;border-left:3px solid #e4a04b}footer{margin-top:12px;overflow-wrap:anywhere}
+@media(max-width:760px){body{padding:10px}main{display:block}nav{height:124px}section{margin-top:10px}canvas{height:230px}aside,section{padding:12px}h1{font-size:20px}}
+</style>
+<header><div><small>jhh / RouteMind　·　离线副本</small><h1>物理焊盘复核</h1></div><strong id="hold"></strong></header>
+<main><aside>
+<select id="mode" aria-label="复核分组"></select>
+<input type="search" id="search" aria-label="搜索焊盘" placeholder="位号、引脚、网络或差分对">
+<small id="count" aria-live="polite"></small><nav></nav></aside>
+<section><button id="zoom">放大附近</button><h2 id="label"></h2><p id="sub"></p>
+<canvas aria-label="焊盘中心分布图"></canvas>
+<small>橙色为选中焊盘，青色为同网络，灰色为其他焊盘。仅显示中心，单位 mil。</small>
+<dl></dl><p id="note"></p></section></main>
+<footer><small id="footer"></small></footer>
+<script>
+'use strict';
+const data=/*DATA*/,rows=data.rows;
+const $=id=>document.querySelector(id),mode=$('#mode'),search=$('#search'),canvas=$('canvas'),nav=$('nav');
+const groups=[['全部焊盘',()=>true],['修正封装原点',p=>p.previous],['封装属性变更',p=>p.changed],
+ ['疑似断线端点',p=>p.ends.length],['孔信息待核对',p=>p.note],['仅避让包络',p=>p.guard]];
+groups.forEach(([label,match],i)=>mode.add(new Option(label+' · '+rows.filter(match).length,i)));
+$('#hold').textContent='HOLD　原生 DRC 仍有 '+data.violations+' 项';
+$('#footer').textContent='未找到唯一焊盘的自由端点 '+data.noMatch+' 个。候选 SHA-256　'+data.sha;
+let list=[],current,zoom=false;
+const name=p=>p.ref+'.'+(p.num||'无编号'),xy=a=>a.map(x=>x.toFixed(4)).join(' , ');
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=window.devicePixelRatio||1;
+ canvas.width=w*d;canvas.height=h*d;
+ const ctx=canvas.getContext('2d');ctx.scale(d,d);
+ if(!current)return;
+ let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
+ for(const {xy:[x,y]} of rows){left=Math.min(x,left);right=Math.max(x,right);top=Math.max(y,top);bottom=Math.min(y,bottom)}
+ const [cx,cy]=zoom?current.xy:[(left+right)/2,(top+bottom)/2];
+ const scale=zoom?Math.min(w,h)/380:Math.min((w-28)/Math.max(1,right-left),(h-28)/Math.max(1,top-bottom));
+ const pos=p=>[(p.xy[0]-cx)*scale+w/2,(cy-p.xy[1])*scale+h/2];
+ for(const match of [false,true]){
+  ctx.fillStyle=match?'#64f6dc':'#708d90';
+  const r=match?2.3:zoom?1.8:.75;
+  for(const p of rows){
+   if(Boolean(current.net&&p.net===current.net)!==match)continue;
+   const [x,y]=pos(p);ctx.fillRect(x-r,y-r,2*r,2*r);
+  }
+ }
+ const [x,y]=pos(current);
+ ctx.strokeStyle=ctx.fillStyle='#ffb260';ctx.lineWidth=2;
+ ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.stroke();ctx.fillRect(x-2,y-2,4,4);
+}
+function choose(p,btn){
+ current=p;
+ nav.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+ btn?.setAttribute('aria-pressed','true');$('dl').replaceChildren();
+ $('#label').textContent=p?name(p)+'　'+(p.net||'无网络'):'未找到焊盘';
+ $('#sub').textContent='';$('#note').textContent='';draw();if(!p)return;
+ $('#sub').textContent='层 '+p.layer+'　'+p.kind+'　'+(p.hole||'文件未声明孔')+'　'+(p.guard?'仅避让包络':'已建模');
+ const item=(k,v)=>{const a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=v;$('dl').append(a,b)};
+ item('嘉立创读数',xy(p.actual));item('离线计算',xy(p.xy));if(p.previous)item('旧算法结果',xy(p.previous));item('物理 ID',p.hostId);
+ const messages=[];
+ if(p.previous)messages.push('已扣除封装画布原点。板上的焊盘没有移动。');
+ if(p.changed)messages.push('候选修改了此器件的隐藏属性，重开后原生焊盘未变。');
+ if(p.ends.length)messages.push(p.ends.join('、')+' 的走线端点与焊盘中心相符。请在编辑器中核实铜连接。');
+ if(p.note)messages.push(p.note==='POLYGON_HOLE_API'?'文件未声明孔，编辑器接口返回圆孔。请核实实际钻孔。':'圆孔宽高字段不同，请核实实际钻孔。');
+ if(p.guard)messages.push('避让包络不能用来判定导通。');
+ $('#note').textContent=messages.join(' ')||'位置和网络已对照。仍需结合原理图审核电气意图。';
+}
+function filter(){
+ const term=search.value.trim().toLowerCase();
+ list=rows.filter(groups[mode.selectedIndex][1]).filter(p=>[name(p),p.net,p.hostId,...p.ends].some(v=>v.toLowerCase().includes(term)));
+ $('#count').textContent='匹配 '+list.length+' / '+rows.length+' 个焊盘';
+ nav.replaceChildren();nav.scrollTop=0;
+ let i=0;
+ function more(){
+  const stop=Math.min(i+100,list.length);
+  while(i<stop){
+   const p=list[i++],btn=document.createElement('button');
+   for(const s of [name(p),p.net||'—']){const label=document.createElement('span');label.textContent=s;btn.append(label)}
+   btn.onclick=()=>choose(p,btn);nav.append(btn);
+  }
+  if(i<list.length){const next=document.createElement('button');next.textContent='显示更多';next.onclick=()=>{next.remove();more()};nav.append(next)}
+ }
+ more();choose(list[0],nav.firstElementChild);
+}
+$('#zoom').onclick=()=>{zoom=!zoom;$('#zoom').textContent=zoom?'查看全板':'放大附近';draw()};
+search.oninput=filter;mode.onchange=()=>{search.value='';filter()};window.onresize=draw;
+mode.selectedIndex=rows.some(p=>p.previous)?1:0;filter();
+</script></html>

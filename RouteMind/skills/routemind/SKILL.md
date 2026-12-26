@@ -7,6 +7,12 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 基于 easyeda/easyeda-cli-skill 的扩展工作流。先做离线诊断和改错，再做分组布线。脚本相对本文件所在目录解析，Node.js 22+，无需 npm 依赖。所有板上数值使用 mil。保留原件，不向云端传输工程。
 
+## 物理焊盘与封装引用
+
+1. 对已迁移的顶层器件，在离线副本中用 `scripts/legacy-net.js.txt` 和 `scripts/native-pads.js.txt` 读取同一 PCB 页。保存完整的 -net.json 和 -pads.json。用 `node scripts/routemind.mjs pad-audit board.epcb2 net.json pads.json` 对照物理焊盘、器件、网络和坐标。加载前后核对磁盘指纹。不得以离线位置偏差为由搬动器件。
+2. 只有封装库、宿主和网表指向同一封装且已确认可编辑时，用 `bind-footprints board.epcb2 sha256 net.json pads.json [out.candidate.epcb2]` 预演或另存到新文件。仅处理能唯一确认的隐藏属性。保留特殊焊盘、孔信息差异和锁定图元。
+3. 原板和候选分开在独立项目中加载。每个项目前述两份报告外，另导出只读 native-check 的 -drc.json 和完整格式检查的 -fmt.json。使用 `recheck-bindings board.epcb2 sha256 before-prefix out.candidate.epcb2 after-prefix [review.html]`。退出码 2 表示仍需人工审核。不要把重合位置、仅避让包络或零飞线解释为电气验证通过。
+
 ## 圆弧与原生图元对照
 
 1. 差分对显示断线、接触或长度有差异时，先用 `scripts/native-pair-lengths.js.txt` 在已激活的独立 PCB 副本读取原生长度。运行 `node scripts/routemind.mjs pair-lengths board.epcb2 lengths.json`。两点圆弧可读且受保护。中心弧或未知弧停止自动重布。圆弧不计入直线平行覆盖。

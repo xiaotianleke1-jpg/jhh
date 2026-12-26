@@ -1,5 +1,6 @@
 // Read component-local copper without treating library records as board instances.
 import {trackDistance} from './arcs.mjs';
+import {libraryOrigin,mount} from './mount.mjs';
 const valid=n=>Number.isFinite(n);
 const requireData=(ok,msg)=>{if(!ok)throw Error(msg);};
 const xy=(x,y)=>{requireData(valid(x)&&valid(y),'坐标无效');return [x,y];};
@@ -94,7 +95,7 @@ export function collectFeatures(docs,layers){
     const {type,v,id}=item,via=type==='VIA';
     let center=xy(v.centerX,v.centerY),angle=v.padAngle??0,net=v.netName??'',name=id,label=v.num;
     if(instance){
-      center=plus(instance.at,rotate(center,instance.angle));
+      center=mount(center,instance,instance.origin);
       angle+=instance.angle;
       const link=key('PAD_NET',instance.id,via?id:String(v.num),id);
       net=links.get(link)??'';
@@ -117,7 +118,7 @@ export function collectFeatures(docs,layers){
       const ref=refs.get(id),parts=footprints.get(ref?.Footprint);
       requireData(parts,'未解析到封装');
       requireData(v.layerId===1&&!v.pinSwap&&!Object.keys(v.layerIdReplacements??{}).length,'底层、引脚交换或重映射封装需原生复核');
-      const inst={id,at:xy(v.x,v.y),angle:v.angle??0,ref:ref.Designator||id};
+      const inst={id,x:v.x,y:v.y,angle:v.angle??0,origin:libraryOrigin(parts),ref:ref.Designator||id};
       for(const part of parts){
         if(['PAD','VIA'].includes(part.type))safely(id+'/'+part.id,()=>addPad(part,inst));
         else if(part.type==='REGION'||[1,2,12].includes(part.v.layerId)&&['LINE','POLY','ARC','FILL'].includes(part.type))

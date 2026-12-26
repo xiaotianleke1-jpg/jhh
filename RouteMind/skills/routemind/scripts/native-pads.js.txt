@@ -1,0 +1,23 @@
+// Capture physical component pads and their full board coordinates without changing the document.
+const target=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if(target?.documentType!==3||!target.uuid||!target.tabId||!target.parentProjectUuid)throw Error('请激活 PCB 副本');
+const verify=async()=>{
+ const now=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+ if(!['uuid','tabId','parentProjectUuid','documentType'].every(k=>now?.[k]===target[k]))throw Error('文档已切换');
+};
+const parts=await eda.pcb_PrimitiveComponent.getAll();
+if(!Array.isArray(parts)||!parts.length)throw Error('无器件');
+const components=[];
+for(const c of parts){
+ if(components.length%32===0)await verify();
+ const id=c.getState_PrimitiveId(),pins=await c.getAllPins();
+ const pads=pins.map(p=>({id:p.getState_PrimitiveId(),parent:p.getState_ParentComponentPrimitiveId(),
+   num:p.getState_PadNumber(),net:p.getState_Net(),layer:p.getState_Layer(),x:p.getState_X(),y:p.getState_Y(),
+   angle:p.getState_Rotation(),pad:p.getState_Pad(),hole:p.getState_Hole(),plated:p.getState_Metallization(),
+   dx:p.getState_HoleOffsetX(),dy:p.getState_HoleOffsetY(),holeAngle:p.getState_HoleRotation()}));
+ components.push({id,uid:c.getState_UniqueId(),ref:c.getState_Designator(),fp:c.getState_Footprint()?.uuid,
+   x:c.getState_X(),y:c.getState_Y(),angle:c.getState_Rotation(),layer:c.getState_Layer(),locked:c.getState_PrimitiveLock(),
+   map:c.getState_Pads(),pads});
+}
+await verify();
+return {target,components};

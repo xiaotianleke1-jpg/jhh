@@ -20,7 +20,7 @@
 
 仅在新副本中清理 25 个网络上的 311 条失效记录。这些记录都不超过 0.1 mil。另有 32 条这么短的线能被宿主读取，全部保留。每条保留的直线都核对 ID、网络、图层、两端位置、线宽和锁定状态。6 条有长度差异的差分网络均多算了 0.1 mil。线长容差为 0.000001 mil。原生线长对照覆盖 117 组差分对，不覆盖全部电源和普通信号网络。
 
-**仍为 HOLD。** 离线筛查还提示 29 组需核对端点、5 组存在自由端点、2 组有分离图元、2 组含只读圆弧，分类可能重叠。原生零飞线与离线提示应同时保留。没有制造签核、回流路径或信号完整性结论。
+**仍为 HOLD。** 离线筛查还提示 29 组需核对端点、3 组存在自由端点、0 组有分离图元、2 组含只读圆弧，分类可能重叠。此前记录的 5 组自由端点和 2 组分离图元包含封装原点计算错误造成的误报，详见[焊盘复核](BINDINGS.md)。原生零飞线与离线提示应同时保留。没有制造签核、回流路径或信号完整性结论。
 
 ## 避障与手工查看
 
@@ -36,7 +36,7 @@
 $app = "$dir/routemind.mjs"
 $hash = (Get-FileHash combined.candidate.epcb2).Hash.ToLowerInvariant()
 lceda-pro invoke --session $sid --code-file "$dir/native-lines.js.txt" | Set-Content -Encoding utf8NoBOM arclab-ids.json
-node $app probe-lines combined.candidate.epcb2 $hash arclab-ids.json line-check.request.json
+node $app probe-lines combined.candidate.epcb2 arclab-ids.json $hash line-check.request.json
 $query = Get-Content -Raw line-check.request.json
 ```
 

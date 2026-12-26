@@ -159,9 +159,8 @@
   },
   "offlinePairHints": {
     "ENDPOINT_REVIEW": 29,
-    "FREE_END": 5,
-    "ARC_REVIEW": 2,
-    "DISCONNECTED": 2
+    "FREE_END": 3,
+    "ARC_REVIEW": 2
   },
   "noRepour": true,
   "pcbOnly": true
