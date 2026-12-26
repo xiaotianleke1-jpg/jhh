@@ -1,0 +1,78 @@
+import {isDeepStrictEqual as same} from 'node:util';
+import {sha} from './copper.mjs';
+const check=(v,m)=>{if(!v)throw Error(m)};
+const without=(value,keys)=>Object.fromEntries(Object.entries(value).filter(([k])=>!keys.includes(k)));
+function index(text){
+  const rows=text.split('\n'),items=new Map(),outlines=new Set(),groups=new Set();
+  let pcb,doc;
+  for(const [i,row] of rows.entries()){
+    if(!row.trim())continue;
+    const n=row.indexOf('||');
+    check(n>0,'缺少记录分隔符');
+    const h=JSON.parse(row.slice(0,n)),v=row.slice(n+2).trim().replace(/\|$/,'');
+    if(h.type==='DOCHEAD'){
+      const info=JSON.parse(v);
+      check(info.uuid&&info.docType,'无效文档');
+      doc=info.docType+'/'+info.uuid;
+      if(info.docType==='PCB'){check(!pcb,'只能包含一张板图');pcb=doc}
+    }
+    const key=JSON.stringify([doc,h.type,h.id]);
+    check(doc&&!items.has(key),'文档中存在重复记录');
+    items.set(key,{doc,h,i,n,v});
+    if(doc===pcb&&v){
+      if(h.type==='POUR')outlines.add(h.id);
+      if(h.type==='NET'&&JSON.parse(v).differentialName)groups.add(JSON.parse(v).differentialName);
+      if(h.type==='DIFFERENTIAL_PAIR')groups.add(JSON.parse(h.id)[1]);
+    }
+  }
+  check(pcb&&outlines.size,'无活跃铺铜');
+  return {rows,items,pcb,outlines,groups};
+}
+// Isolate fill cache data. The only allowed host-only differences are
+// document bookkeeping, display preferences, and empty obsolete selectors.
+// None are ever copied to the output. Always require another native check.
+export function isolatePours(original,saved,raw){
+  const a=index(original),b=index(saved),v=raw?.value;
+  check(a.pcb===b.pcb&&raw?.ok===true&&v?.action==='repour-copy'&&v.target?.documentType===3&&
+    'PCB/'+v.target.uuid===a.pcb&&v.pours?.outlines===a.outlines.size&&v.pours.rebuilt===a.outlines.size&&
+    v.before?.active==='active'&&v.after?.active==='active'&&v.after?.ratlines?.length===0,'重铺证据不完整或仍有飞线');
+  const preservedSelectors=[],seen=new Set();
+  let skippedDisplay=0,changed=0;
+  for(const key of new Set([...a.items.keys(),...b.items.keys()])){
+    const old=a.items.get(key),now=b.items.get(key),{h,doc}=old??now;
+    if(!old&&doc===a.pcb&&h.type==='PRIMITIVE'&&now.v){
+      check(Object.keys(JSON.parse(now.v)).every(k=>['display','color'].includes(k)),'出现未知显示设置');
+      skippedDisplay++;continue;
+    }
+    check(old&&now&&same(without(old.h,['ticket']),without(now.h,['ticket'])),'记录缺失或标识变化');
+    if(doc===a.pcb&&h.type==='POURED'&&old.v){
+      const id=JSON.parse(h.id);
+      if(id.length===2&&id[0]==='POURED'&&a.outlines.has(id[1])){
+        const q=JSON.parse(now.v),p=JSON.parse(old.v);
+        check(!seen.has(id[1])&&Array.isArray(q.pourFill)&&same(without(q,['pourFill']),without(p,['pourFill'])),'铺铜归属或内容不符');
+        seen.add(id[1]);
+        if(old.v!==now.v){
+          const s=a.rows[old.i];a.rows[old.i]=s.slice(0,old.n+2)+now.v+'|'+(s.endsWith('\r')?'\r':'');
+          changed++;
+        }
+        continue;
+      }
+    }
+    if(old.v===now.v)continue;
+    if(doc===a.pcb&&h.type==='DOCHEAD'){
+      const meta=['client','version','updateTime'];
+      check(same(without(JSON.parse(old.v),meta),without(JSON.parse(now.v),meta)),'文档属性变化');continue;
+    }
+    if(doc===a.pcb&&h.type==='RULE_SELECTOR'&&old.v&&!now.v){
+      const [kind,ref]=JSON.parse(h.id),rule=JSON.parse(old.v);
+      check(kind==='RULE_SELECTOR'&&ref?.[0]==='DIFF_PAIR'&&typeof ref[1]==='string'&&!a.groups.has(ref[1])&&
+        same(without(rule,['ruleOrder']),{ruleKeyValue:{},copperValue:{},innerPlaneValue:{}}),'有效规则选择器变化');
+      preservedSelectors.push(ref[1]);continue;
+    }
+    check(old.v&&now.v&&same(JSON.parse(old.v),JSON.parse(now.v)),'存在其他内容变化 '+key);
+  }
+  check(seen.size===a.outlines.size,'未覆盖全部有效铺铜轮廓');
+  const candidate=a.rows.join('\n');
+  return {candidate,report:{status:'HOLD',source:sha(original),saved:sha(saved),candidateSha256:sha(candidate),
+    outlines:seen.size,changed,skippedDisplay,preservedSelectors,warning:'只提取了重铺后的 POURED 数据。须在新副本中复查飞线、原生 DRC 和格式。'}};
+}

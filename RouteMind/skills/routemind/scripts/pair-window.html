@@ -1,0 +1,107 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 差分布线工作区</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09141e;color:#e4f0f6;font:15px/1.55 "Microsoft YaHei",sans-serif}
+main{max-width:1480px;margin:auto;padding:25px 4%}header,.tools,aside,.stats{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+header{border-bottom:1px solid #263d4e;padding-bottom:15px}header b{font-size:22px}header span{color:#fdd294;margin-left:auto}
+h1{font-size:23px;margin:18px 0 6px}.stats{margin:10px 0 18px;gap:22px}small,p,aside{color:#aec3d2;font-size:14px}
+strong{color:#6ce7cc}button{border:1px solid #405763;background:#182c3b;color:inherit;padding:8px 13px;border-radius:6px;font:inherit;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#18544e;border-color:#55e3bf}#save{background:#62debd;color:#0a2328;font-weight:bold;margin-left:auto}
+button:disabled{opacity:.5;cursor:default}svg{display:block;background:#040d15;border:1px solid #314753;width:100%;min-height:230px;max-height:54vh;margin:13px 0;border-radius:10px;touch-action:none}
+aside{gap:20px}aside b{font-weight:500}#note{background:#122330;color:#ffdda4;border-radius:6px;padding:10px 14px}footer{color:#a3bace;font-size:13px}#position{margin-left:auto}
+select{font:inherit;color:inherit;background:#162d3f;border:1px solid #405763;border-radius:5px;padding:6px}
+#stage{display:flex;align-items:center;gap:14px;flex-wrap:wrap}#stage h1{font-size:21px;margin:15px 0}
+</style>
+<main><header><b>jhh　差分布线工作区</b><small>离线复核</small><span>候选未签核</span></header>
+<div id="stage"><h1></h1><select id="pair" aria-label="差分对"></select><select id="layer" aria-label="显示图层"></select><small id="drill"></small></div><div class="stats"></div>
+<div class="tools"><button id="show" aria-pressed="true">显示候选</button><button id="draw" aria-pressed="false">框选避让区</button>
+<button id="undo">撤销避让框</button><button id="save">导出重布请求</button></div>
+<svg aria-label="局部差分走线"></svg>
+<aside><b style="color:#4ce9ce" id="plus"></b><b style="color:#ffbd69" id="minus"></b><span>灰蓝 · 既有铜线与通孔</span><span style="color:#ff8991">红框 · 人工避让</span><span id="position"></span></aside>
+<p id="note"></p><footer></footer></main>
+<script>
+const {batch,scenes}=/*DATA*/;
+const $=s=>document.querySelector(s),svg=$('svg');
+let objects,r,t,x,y,X,Y,nets,boxes,base,from,ghost,show=true,editing=false;
+for(const [i,scene] of scenes.entries()){
+ scene.boxes=[...(scene.request.avoid??[])];
+ $('#pair').add(new Option(scene.request.name,String(i)));
+}
+$('#pair').hidden=!batch;
+function choose(){
+ const scene=scenes[Number($('#pair').value)];
+ ({objects,request:r,report:t,boxes}=scene);
+ [x,y,X,Y]=r.bounds;from=null;editing=false;base=JSON.stringify(r.avoid??[]);
+ nets=t.legs?.map(l=>l.net)??[];
+ $('#layer').replaceChildren(new Option('图层叠加','all'));
+ $('#layer').hidden=!r.through;
+ for(const l of scene.layers)$('#layer').add(new Option('L'+l,String(l)));
+ $('#drill').textContent=r.through?'每侧 '+(r.through.layers.length-1)+' 个通孔 · 孔径 '+r.through.holeMil+' / 盘径 '+r.through.diameterMil+' mil':'';
+ $('h1').textContent=r.name+'　·　'+(r.through?.layers??[r.layer]).map(l=>'L'+l).join(' → ')+'　'+(t.mode==='PAD'?'焊盘间布线':'差分通道');
+$('.stats').textContent='单位 mil　　线宽 '+r.widthMil+'　　目标间距 '+r.gapMil+'　　'+(t.legs?'新增线长 '+t.legs.map(l=>l.lengthMil.toFixed(3)).join(' / ')+'　　整对长度差 '+t.skewMil:'未找到通道');
+$('#plus').textContent=nets[0]??'';$('#minus').textContent=nets[1]??'';
+$('footer').textContent='底图只绘制窗口内已解析的目标层铜线、焊盘、过孔和禁布区域。未解析 '+t.ignored+' 条，空记录 '+t.deleted+' 条。'+t.warning;
+svg.setAttribute('viewBox',[x,-Y,X-x,Y-y].join(' '));svg.style.aspectRatio=(X-x)+' / '+(Y-y);
+render();
+}
+function add(tag,attrs,title){
+ const el=document.createElementNS(svg.namespaceURI,tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(title){const txt=document.createElementNS(svg.namespaceURI,'title');txt.textContent=title;el.append(txt)}
+ svg.append(el);return el;
+}
+function box([l,b,h,u]){
+ return add('rect',{x:l,y:-u,width:h-l,height:u-b,fill:'#f8687538',stroke:'#ff8798','stroke-width':1.2,'data-box':1})
+}
+const points=vs=>vs.map(([a,b])=>a+','+(-b)).join(' ');
+function render(){
+ svg.replaceChildren();
+ const layer=$('#layer').value,visible=l=>l===null||layer==='all'||Number(layer)===l;
+ for(const s of objects){
+  if(!visible(s.layer)||!show&&s.otherJob!==undefined)continue;
+  const i=nets.indexOf(s.net),color=s.otherJob!==undefined?'#a184db':i===0?'#1c9f98':i===1?'#c98e48':s.kind==='KEEP_OUT'?'#873849':'#375267';
+  const line={stroke:color,'stroke-linecap':'round','stroke-width':2*s.r},title=[s.net,s.label,s.layer===null?'跨层':'L'+s.layer,s.id].filter(Boolean).join(' · ');
+  if(s.vertices)add('polygon',{points:points(s.vertices),fill:color},title);
+  else if(s.a[0]===s.b[0]&&s.a[1]===s.b[1])add('circle',{cx:s.a[0],cy:-s.a[1],r:s.r,fill:color},title);
+  else add('line',{...line,x1:s.a[0],y1:-s.a[1],x2:s.b[0],y2:-s.b[1]},title);
+  if(s.hole)add('circle',{cx:s.a[0],cy:-s.a[1],r:s.hole/2,fill:'#040d15'},title);
+ }
+ if(show&&t.legs)t.legs.forEach((leg,i)=>{
+  const color=i?'#ffbd69':'#4ce9ce';
+  const path=(vs,l)=>add('polyline',{points:points(vs),fill:'none',stroke:color,'stroke-width':r.widthMil,'stroke-linecap':'round','stroke-linejoin':'round','data-layer':l},leg.net+' · L'+l);
+  if(!r.through)path(leg.path,r.layer);
+  else{
+   leg.layers.forEach((l,k)=>{if(visible(l))path(leg.path.slice(k,k+2),l)});
+   for(const via of leg.vias){
+    const [cx,y]=via.at,title=leg.net+' · L'+via.from+' → L'+via.to+' · '+via.id;
+    add('circle',{cx,cy:-y,r:r.through.diameterMil/2,fill:color,'data-via':via.id},title);
+    add('circle',{cx,cy:-y,r:r.through.holeMil/2,fill:'#040d15'},title);
+   }
+  }
+ });
+ for(const b of boxes)box(b);
+ $('#undo').disabled=!boxes.length;$('#show').disabled=!t.legs;
+ $('#draw').setAttribute('aria-pressed',editing);$('#show').setAttribute('aria-pressed',show);svg.style.cursor=editing?'crosshair':'default';
+ $('#note').textContent=(t.reason??'')+(base!==JSON.stringify(boxes)?'避让区已更改。当前走线仍是上一版，导出请求后需在原输入副本重新布线。':editing?'在图上按住并拖动鼠标，圈出需要避让的位置。':'点击「显示候选」比较新旧走线。可添加避让区后导出 JSON，原板保持不变。');
+}
+function point(e){
+ const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+ return [Math.min(X,Math.max(x,+p.x.toFixed(3))),Math.min(Y,Math.max(y,-p.y.toFixed(3)))];
+}
+const rect=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
+svg.onpointerdown=e=>{if(!editing||e.button!==0||!e.isPrimary)return;if(boxes.length>=32){$('#note').textContent='避让框已达 32 个，请先撤销。';return}from=point(e);svg.setPointerCapture(e.pointerId)};
+svg.onpointermove=e=>{const p=point(e);$('#position').textContent=p.join(', ');if(from&&e.isPrimary){ghost?.remove();ghost=box(rect(from,p))}};
+svg.onpointerup=e=>{if(!from||!e.isPrimary)return;const b=rect(from,point(e));if(b[2]>b[0]&&b[3]>b[1])boxes.push(b);from=null;render()};
+svg.onpointercancel=()=>{from=null;render()};
+$('#show').onclick=()=>{show=!show;render()};$('#draw').onclick=()=>{editing=!editing;render()};
+$('#undo').onclick=()=>{boxes.pop();render()};
+$('#layer').onchange=render;
+$('#pair').onchange=choose;
+$('#save').onclick=()=>{
+ const tasks=scenes.map(s=>({...s.request,avoid:s.boxes}));
+ const url=URL.createObjectURL(new Blob([JSON.stringify(batch?tasks:tasks[0],null,2)],{type:'application/json'}));
+ const link=document.createElement('a');link.href=url;link.download='pair-request.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+};
+choose();
+</script></html>

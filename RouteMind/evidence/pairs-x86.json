@@ -1,0 +1,81 @@
+{
+  "source": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples/X86-PC-eprj3",
+  "status": "HOLD",
+  "sha256": "9abe04a1c69404883698c2c743ec58fa5d64f05d12e667b0e1381b68d831c101",
+  "candidateSha256": "e1f31ec978d5832b67a7f7637c2fe5d1a16efbe149e867322ff3611d8bb90b67",
+  "edits": [
+    {
+      "margin": 5,
+      "stepMil": 3.38170558,
+      "net": "M_B_CLK_0N",
+      "cornerId": "abd8947c494b72f9",
+      "name": "DP163",
+      "before": 1.980957,
+      "gapBefore": 5,
+      "ids": [
+        "78f66cfcafbcbfcf",
+        "abd8947c494b72f9",
+        "16debe546df2c5ab"
+      ],
+      "after": 0,
+      "gapAfter": 5
+    },
+    {
+      "margin": 5.5,
+      "stepMil": -0.33262734,
+      "net": "M_DQS_B_DN6",
+      "cornerId": "9a375e55da530151",
+      "name": "DP165",
+      "before": 0.194848,
+      "gapBefore": 4.5,
+      "ids": [
+        "1963f39eed9b5eaf",
+        "9a375e55da530151",
+        "32b3b061d4090d5f"
+      ],
+      "after": 0,
+      "gapAfter": 4.5
+    }
+  ],
+  "ignored": 6921,
+  "deleted": 16427,
+  "warning": "仅生成离线对照副本。必须重开复测原生 DRC、飞线和铺铜，核对网表、时序、参考平面与阻抗。",
+  "declared": 117,
+  "screen": {
+    "ENDPOINT_REVIEW": 29,
+    "DISCONNECTED": 5,
+    "FREE_END": 8,
+    "CONTACT": 1
+  },
+  "changedLineRecords": 6,
+  "native": {
+    "differential": [
+      2,
+      0
+    ],
+    "sameFootprint": [
+      50,
+      50
+    ],
+    "sameExceptGlobalIndex": true,
+    "ratlines": [
+      0,
+      0
+    ]
+  },
+  "format": {
+    "summary": {
+      "error": 6253,
+      "warning": 119,
+      "info": 1,
+      "byCode": {
+        "SCHEMA_REQUIRED": 1369,
+        "REF_DANGLING": 5003,
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "added": []
+  },
+  "noRepour": true,
+  "pcbOnly": true
+}

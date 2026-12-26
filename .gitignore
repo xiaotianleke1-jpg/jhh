@@ -1,0 +1,36 @@
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+desktop.ini
+
+# Local environment and private keys
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+*.key
+*.pfx
+*.p12
+id_rsa
+id_ed25519
+
+# Editor state and temporary files
+*.swp
+*.swo
+*~
+*.tmp
+*.log
+.idea/workspace.xml
+.vs/
+
+# Dependencies and caches
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

@@ -1,0 +1,194 @@
+{
+  "status": "HOLD",
+  "localRouteVerified": true,
+  "source": "8fc33bc9973aa25aab0ced6e1f099a47b4a90b98e6e70f77d55003c8b077bfa8",
+  "candidateSha256": "8f5af4f70feb9b04d817377d0a7bfef9876a159c6fa92a3b29acfd9c4abd2942",
+  "name": [
+    "DP101",
+    "DP99"
+  ],
+  "mode": "BATCH",
+  "ratlines": [
+    4,
+    0
+  ],
+  "drc": [
+    60,
+    52
+  ],
+  "newLines": [
+    4,
+    4,
+    4,
+    4
+  ],
+  "newVias": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "lengthsMil": [
+    135.59188309,
+    135.59188309,
+    135.59188309,
+    135.59188309
+  ],
+  "skewMil": [
+    0.828444,
+    2.233893
+  ],
+  "ignored": 6921,
+  "deleted": 16427,
+  "warning": "原生报告不自带文件摘要。需独立核对采集副本，复查引脚、铺铜、阻抗和时序。",
+  "sample": "9abe04a1c69404883698c2c743ec58fa5d64f05d12e667b0e1381b68d831c101",
+  "injected": {
+    "removed": 12,
+    "shortened": 8
+  },
+  "tasks": [
+    {
+      "name": "DP101",
+      "sha256": "8fc33bc9973aa25aab0ced6e1f099a47b4a90b98e6e70f77d55003c8b077bfa8",
+      "acceptIgnored": 6921,
+      "acceptDeleted": 16427,
+      "layer": 1,
+      "widthMil": 4.5,
+      "gapMil": 5,
+      "clearanceMil": 4,
+      "maxSkewMil": 1,
+      "maxLengthMil": 160,
+      "gridMil": 2.5,
+      "bounds": [
+        5770,
+        -6090,
+        5940,
+        -5980
+      ],
+      "pads": [
+        [
+          "PU16.4",
+          "SSD2.41"
+        ],
+        [
+          "PU16.3",
+          "SSD2.43"
+        ]
+      ],
+      "through": {
+        "layers": [
+          1,
+          2
+        ],
+        "diameterMil": 18,
+        "holeMil": 10,
+        "minRingMil": 4,
+        "pitchMil": 23
+      }
+    },
+    {
+      "name": "DP99",
+      "sha256": "8fc33bc9973aa25aab0ced6e1f099a47b4a90b98e6e70f77d55003c8b077bfa8",
+      "acceptIgnored": 6921,
+      "acceptDeleted": 16427,
+      "layer": 2,
+      "widthMil": 4.5,
+      "gapMil": 5,
+      "clearanceMil": 4,
+      "maxSkewMil": 2.5,
+      "maxLengthMil": 160,
+      "gridMil": 2.5,
+      "bounds": [
+        5850,
+        -6510,
+        5960,
+        -6340
+      ],
+      "pads": [
+        [
+          "PCH2.BA24",
+          "PU16.14"
+        ],
+        [
+          "PCH2.AW24",
+          "PU16.15"
+        ]
+      ],
+      "through": {
+        "layers": [
+          2,
+          1
+        ],
+        "diameterMil": 18,
+        "holeMil": 10,
+        "minRingMil": 4,
+        "pitchMil": 23
+      }
+    }
+  ],
+  "rejected": {
+    "drc": 62,
+    "ratlines": 0,
+    "firstSha256": "415dfc9f214b5145df25c81702ce98fe85edff8d5e205fa3334c0c558a3c3904"
+  },
+  "adjustment": [
+    {
+      "name": "DP101",
+      "from": [
+        5860,
+        -6034.75
+      ],
+      "to": [
+        5860.25,
+        -6034.75
+      ],
+      "shiftMil": 0.25,
+      "errors": 4
+    },
+    {
+      "name": "DP99",
+      "from": [
+        5907.5,
+        -6440
+      ],
+      "to": [
+        5907.5,
+        -6440.25
+      ],
+      "shiftMil": -0.25,
+      "errors": 6
+    }
+  ],
+  "sameAsOriginal": {
+    "viaCentersAndDiameters": true,
+    "originalDRC": true
+  },
+  "format": {
+    "error": 6253,
+    "warning": 119,
+    "info": 1,
+    "byCode": {
+      "SCHEMA_REQUIRED": 1369,
+      "REF_DANGLING": 5003,
+      "REF_UNVERIFIABLE": 1
+    }
+  },
+  "repour": {
+    "status": "HOLD",
+    "source": "8f5af4f70feb9b04d817377d0a7bfef9876a159c6fa92a3b29acfd9c4abd2942",
+    "saved": "ec52c55382be4606f13b42b991a2d0b2a38c297af82be260ed369e76e1eb65c9",
+    "candidateSha256": "ca4d3efcff70877be0b9664f1cca0b2678f2b767c8ef1d8e9e3f877e7f3a5802",
+    "outlines": 94,
+    "changed": 94,
+    "skippedDisplay": 13,
+    "preservedSelectors": [
+      "DP158",
+      "DP161"
+    ],
+    "warning": "只提取了重铺后的 POURED 数据。须在新副本中复查飞线、原生 DRC 和格式。",
+    "reopenedAndIsolatedMatch": true,
+    "ratlines": 0,
+    "drc": 52,
+    "formatMatch": true
+  }
+}

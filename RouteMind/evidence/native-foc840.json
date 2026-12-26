@@ -1,0 +1,122 @@
+{
+  "status": "HOLD",
+  "cli": "4.1.140.8cc86230",
+  "source": "99a14067462a28cfc9f0ff59a5f963504896e97e383977be589ba01b4a3b8994",
+  "referenceDRC": [
+    {
+      "name": "Netlist Error",
+      "count": 1
+    }
+  ],
+  "injected": "8aa774342f82bf0540d4241e7ce5b6ff0462933b979710c6d07f240703b915d3",
+  "nets": [
+    "BOOT0",
+    "USART2_RX"
+  ],
+  "added": 8,
+  "localClearanceMil": 6,
+  "stepMil": 3,
+  "rounds": [
+    {
+      "before": [
+        {
+          "name": "Clearance Error",
+          "count": 10
+        },
+        {
+          "name": "Netlist Error",
+          "count": 1
+        }
+      ],
+      "after": [
+        {
+          "name": "Clearance Error",
+          "count": 2
+        },
+        {
+          "name": "Netlist Error",
+          "count": 1
+        }
+      ],
+      "pours": {
+        "outlines": 49,
+        "rebuilt": 49
+      }
+    },
+    {
+      "before": [
+        {
+          "name": "Clearance Error",
+          "count": 4
+        },
+        {
+          "name": "Netlist Error",
+          "count": 1
+        }
+      ],
+      "after": [
+        {
+          "name": "Netlist Error",
+          "count": 1
+        }
+      ],
+      "pours": {
+        "outlines": 49,
+        "rebuilt": 49
+      }
+    }
+  ],
+  "pours": {
+    "source": "12bf4206141ff6b34c69e2cac822147250defd3a9dc6da992506d9262fe11a73",
+    "sha256": "b79ff08c1700091d33ff1c4df71d429fd711099f626c96edadb72f2356d142e2",
+    "status": "CHECK_NATIVE_DRC",
+    "fills": 49,
+    "changed": 49
+  },
+  "changedChannels": 233,
+  "native": {
+    "status": "VERIFY_FORMAT_AND_ENGINEERING",
+    "sha256": "41cfe23463858294ffa14ffcb9fd6573f4f6e3b25c7d637a5c53c5b4524144cf",
+    "uuid": "a838c14df21e41d0",
+    "pageCount": 21,
+    "components": 233,
+    "pins": 711,
+    "nc": 25,
+    "physicalPads": 718,
+    "sharedNumbers": 7,
+    "standalone": 4,
+    "issues": [],
+    "channels": [],
+    "unsupported": [],
+    "passed": true,
+    "violations": [],
+    "active": "active",
+    "ratlines": 0,
+    "warning": "仅核对提供的两张原生网表、磁盘引脚与 DRC 快照。须核实采集时间、项目版本、设计约束、覆铜及电气功能。"
+  },
+  "format": {
+    "before": {
+      "error": 16,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "SCHEMA_REQUIRED": 4,
+        "REF_DANGLING": 12,
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "after": {
+      "error": 16,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "SCHEMA_REQUIRED": 4,
+        "REF_DANGLING": 12,
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "added": []
+  },
+  "warning": "公开测试样本，模拟两条跨层断线。严格格式校验仍未通过，未验证器件选型、功率、热、信号完整性或实物。"
+}
+

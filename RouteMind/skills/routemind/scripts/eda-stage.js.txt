@@ -1,0 +1,45 @@
+// Async function body for EasyEDA Pro CLI invoke --code-file, not a standalone script.
+// Default action is read-only. Mutating action is for a disposable project copy.
+const input=__CLI__.args || {};
+const current=()=>eda.dmt_SelectControl.getCurrentDocumentInfo();
+const target=await current();
+if(!target || target.documentType!==3 || !target.uuid || !target.tabId)
+  throw Error('请先激活 PCB 文档');
+const verify=async()=>{
+  const now=await current();
+  if(!now || now.uuid!==target.uuid || now.tabId!==target.tabId ||
+      now.parentProjectUuid!==target.parentProjectUuid || now.documentType!==3)
+    throw Error('活动文档改变，请停止并检查副本');
+};
+const review=async()=>{
+  await verify();
+  const nets=await eda.pcb_Net.getAllNets();
+  if(!Array.isArray(nets))throw Error('未能读取网络');
+  await verify();
+  const passed=await eda.pcb_Drc.check(true,false,false);
+  if(typeof passed!=='boolean')throw Error('缺少原生 DRC 布尔结果');
+  await verify();
+  const details=await eda.pcb_Drc.check(true,false,true);
+  if(!Array.isArray(details))throw Error('无法识别 DRC 详情，停止');
+  await verify();
+  return {nets:nets.map(({net,length})=>({net,length})),passed,details};
+};
+const before=await review();
+if(input.action===undefined||input.action==='inspect')return {status:'READ_ONLY',target,before};
+if(input.action!=='route-copy'||input.confirmCopy!==true||
+    input.project!==target.parentProjectUuid||!input.project||
+    input.uuid!==target.uuid||input.tab!==target.tabId)throw Error('缺少已确认的工程副本或标识不一致');
+if(!before.passed||before.details.length)throw Error('原生 DRC 未通过，先逐项确认并解决，不能直接叠加新布线');
+const known=new Set(before.nets.map(x=>x.net));
+const names=input.nets;
+if(!Array.isArray(names)||!names.length||new Set(names).size!==names.length||
+    !names.every(n=>typeof n==='string'&&n.trim()&&known.has(n)))
+  throw Error('必须明确指定一组已知网络');
+await verify();
+const result=await eda.pcb_Document.autoRouting({RoutingNets:names,existingPrimitiveMode:'keep'});
+const after=await review();
+const complete=result?.success===true && Array.isArray(result.failedNets) &&
+    result.failedNets.length===0 && result.totalNetsCount===names.length &&
+    result.successNetsCount===names.length && after.passed && after.details.length===0;
+return {status:complete?'REVIEW_CONNECTIVITY':'HOLD',target,requested:names,before,result,after,
+  warning:'未自动保存。核对全板飞线、已存铜、规则和原理图，保存副本后重新打开复检。'};

@@ -1,0 +1,385 @@
+{
+  "status": "HOLD",
+  "cli": "4.1.140.8cc86230",
+  "base": "41cfe23463858294ffa14ffcb9fd6573f4f6e3b25c7d637a5c53c5b4524144cf",
+  "injected": "7736c95117543198b13c2dedae4e71788644569e6be12f1c5fe4c0f6919889c0",
+  "nets": [
+    "HALL_U",
+    "HALL_V",
+    "HALL_W",
+    "ENCA",
+    "ENCB",
+    "ENCZ",
+    "HALL_U_F",
+    "HALL_V_F",
+    "HALL_W_F",
+    "ENCA_F",
+    "ENCB_F",
+    "ENCZ_F"
+  ],
+  "removed": 52,
+  "pads": 36,
+  "reference": {
+    "lines": 46,
+    "vias": 6,
+    "lengthMm": 75.9,
+    "outsidePadsMm": 70.638,
+    "insidePadsMm": 5.263
+  },
+  "results": [
+    {
+      "tag": "placed-a",
+      "viaPenaltyMil": 70,
+      "quality": {
+        "lines": 59,
+        "vias": 8,
+        "lengthMm": 93.991,
+        "outsidePadsMm": 67.039,
+        "insidePadsMm": 26.952
+      },
+      "moves": [
+        {
+          "ref": "R730",
+          "from": [
+            1610,
+            700
+          ],
+          "to": [
+            1036,
+            696
+          ]
+        },
+        {
+          "ref": "R731",
+          "from": [
+            1650,
+            700
+          ],
+          "to": [
+            880,
+            696
+          ]
+        },
+        {
+          "ref": "R734",
+          "from": [
+            860,
+            700
+          ],
+          "to": [
+            1680,
+            702
+          ]
+        },
+        {
+          "ref": "R732",
+          "from": [
+            1690,
+            700
+          ],
+          "to": [
+            766,
+            696
+          ]
+        },
+        {
+          "ref": "R733",
+          "from": [
+            820,
+            700
+          ],
+          "to": [
+            1566,
+            702
+          ]
+        },
+        {
+          "ref": "R735",
+          "from": [
+            900,
+            700
+          ],
+          "to": [
+            1794,
+            702
+          ]
+        }
+      ],
+      "strategy": "balanced",
+      "replay": [
+        {
+          "strategy": "balanced",
+          "quality": {
+            "lines": 59,
+            "vias": 8,
+            "lengthMm": 93.991,
+            "outsidePadsMm": 67.039,
+            "insidePadsMm": 26.952
+          },
+          "status": "NEEDS_NATIVE_REVIEW"
+        },
+        {
+          "strategy": "first-pin",
+          "quality": {
+            "lines": 63,
+            "vias": 6,
+            "lengthMm": 99.15,
+            "outsidePadsMm": 71.845,
+            "insidePadsMm": 27.305
+          },
+          "status": "NEEDS_NATIVE_REVIEW"
+        },
+        {
+          "strategy": "last-pin",
+          "quality": {
+            "lines": 60,
+            "vias": 6,
+            "lengthMm": 100.556,
+            "outsidePadsMm": 73.198,
+            "insidePadsMm": 27.358
+          },
+          "status": "NEEDS_NATIVE_REVIEW"
+        }
+      ],
+      "pours": {
+        "source": "97366214064ce1a0a9d1c7af7f14dad1f76eb7fbe56855b63adc6530278db86f",
+        "sha256": "da82b2757673021a96e12d434ec8af11259f6ac9973f56e67b6cb3a53f514ccb",
+        "status": "CHECK_NATIVE_DRC",
+        "fills": 49,
+        "changed": 49
+      },
+      "beforeRepour": [
+        {
+          "name": "Clearance Error",
+          "count": 33
+        }
+      ],
+      "native": {
+        "status": "VERIFY_FORMAT_AND_ENGINEERING",
+        "sha256": "da82b2757673021a96e12d434ec8af11259f6ac9973f56e67b6cb3a53f514ccb",
+        "uuid": "a838c14df21e41d0",
+        "pageCount": 21,
+        "components": 233,
+        "pins": 711,
+        "nc": 25,
+        "physicalPads": 718,
+        "sharedNumbers": 7,
+        "standalone": 4,
+        "issues": [],
+        "channels": [],
+        "unsupported": [],
+        "passed": true,
+        "violations": [],
+        "active": "active",
+        "ratlines": 0,
+        "warning": "仅核对提供的两张原生网表、磁盘引脚与 DRC 快照。须核实采集时间、项目版本、设计约束、覆铜及电气功能。"
+      },
+      "format": {
+        "before": {
+          "error": 16,
+          "warning": 0,
+          "info": 1,
+          "byCode": {
+            "SCHEMA_REQUIRED": 4,
+            "REF_DANGLING": 12,
+            "REF_UNVERIFIABLE": 1
+          }
+        },
+        "after": {
+          "error": 16,
+          "warning": 0,
+          "info": 1,
+          "byCode": {
+            "SCHEMA_REQUIRED": 4,
+            "REF_DANGLING": 12,
+            "REF_UNVERIFIABLE": 1
+          }
+        },
+        "added": []
+      }
+    },
+    {
+      "tag": "placed-c",
+      "viaPenaltyMil": 120,
+      "quality": {
+        "lines": 64,
+        "vias": 4,
+        "lengthMm": 101.985,
+        "outsidePadsMm": 74.426,
+        "insidePadsMm": 27.559
+      },
+      "moves": [
+        {
+          "ref": "R730",
+          "from": [
+            1610,
+            700
+          ],
+          "to": [
+            1030,
+            696
+          ]
+        },
+        {
+          "ref": "R731",
+          "from": [
+            1650,
+            700
+          ],
+          "to": [
+            874,
+            696
+          ]
+        },
+        {
+          "ref": "R734",
+          "from": [
+            860,
+            700
+          ],
+          "to": [
+            1656,
+            702
+          ]
+        },
+        {
+          "ref": "R732",
+          "from": [
+            1690,
+            700
+          ],
+          "to": [
+            754,
+            696
+          ]
+        },
+        {
+          "ref": "R733",
+          "from": [
+            820,
+            700
+          ],
+          "to": [
+            1770,
+            696
+          ]
+        },
+        {
+          "ref": "R735",
+          "from": [
+            900,
+            700
+          ],
+          "to": [
+            1536,
+            696
+          ]
+        }
+      ],
+      "strategy": "first-pin",
+      "replay": [
+        {
+          "strategy": "balanced",
+          "quality": {
+            "lines": 66,
+            "vias": 6,
+            "lengthMm": 103.832,
+            "outsidePadsMm": 76.411,
+            "insidePadsMm": 27.421
+          },
+          "status": "NEEDS_NATIVE_REVIEW"
+        },
+        {
+          "strategy": "first-pin",
+          "quality": {
+            "lines": 64,
+            "vias": 4,
+            "lengthMm": 101.985,
+            "outsidePadsMm": 74.426,
+            "insidePadsMm": 27.559
+          },
+          "status": "NEEDS_NATIVE_REVIEW"
+        },
+        {
+          "strategy": "last-pin",
+          "quality": {
+            "lines": 67,
+            "vias": 4,
+            "lengthMm": 105.372,
+            "outsidePadsMm": 77.961,
+            "insidePadsMm": 27.411
+          },
+          "status": "NEEDS_NATIVE_REVIEW"
+        },
+        {
+          "strategy": "balanced",
+          "quality": {
+            "lines": 66,
+            "vias": 6,
+            "lengthMm": 104.308,
+            "outsidePadsMm": 76.853,
+            "insidePadsMm": 27.455
+          },
+          "status": "NEEDS_NATIVE_REVIEW"
+        }
+      ],
+      "pours": {
+        "source": "dcef2fe2d66cb8b14c9233fdae51edac162da025342b507cc3336a48350e2d2b",
+        "sha256": "05023eece4ada68d5635e95a293ef1c33b8a71a511dd4b9d2dafe53b58301263",
+        "status": "CHECK_NATIVE_DRC",
+        "fills": 49,
+        "changed": 49
+      },
+      "beforeRepour": [
+        {
+          "name": "Clearance Error",
+          "count": 12
+        }
+      ],
+      "native": {
+        "status": "VERIFY_FORMAT_AND_ENGINEERING",
+        "sha256": "05023eece4ada68d5635e95a293ef1c33b8a71a511dd4b9d2dafe53b58301263",
+        "uuid": "a838c14df21e41d0",
+        "pageCount": 21,
+        "components": 233,
+        "pins": 711,
+        "nc": 25,
+        "physicalPads": 718,
+        "sharedNumbers": 7,
+        "standalone": 4,
+        "issues": [],
+        "channels": [],
+        "unsupported": [],
+        "passed": true,
+        "violations": [],
+        "active": "active",
+        "ratlines": 0,
+        "warning": "仅核对提供的两张原生网表、磁盘引脚与 DRC 快照。须核实采集时间、项目版本、设计约束、覆铜及电气功能。"
+      },
+      "format": {
+        "before": {
+          "error": 16,
+          "warning": 0,
+          "info": 1,
+          "byCode": {
+            "SCHEMA_REQUIRED": 4,
+            "REF_DANGLING": 12,
+            "REF_UNVERIFIABLE": 1
+          }
+        },
+        "after": {
+          "error": 16,
+          "warning": 0,
+          "info": 1,
+          "byCode": {
+            "SCHEMA_REQUIRED": 4,
+            "REF_DANGLING": 12,
+            "REF_UNVERIFIABLE": 1
+          }
+        },
+        "added": []
+      }
+    }
+  ],
+  "warning": "固定器件和区域已知，六颗电阻位置打乱后重新放置并布线。两组均为实验副本，16 项格式错误仍在。未验证实物及电气性能。"
+}

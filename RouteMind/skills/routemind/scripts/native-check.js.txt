@@ -1,0 +1,56 @@
+// For lceda-pro invoke --code-file. Default is a read-only PCB inspection.
+const args=__CLI__.args??{};
+const getTarget=()=>eda.dmt_SelectControl.getCurrentDocumentInfo();
+const target=await getTarget();
+if(target?.documentType!==3||!target.uuid||!target.tabId||!target.parentProjectUuid)
+  throw Error('需要已激活的工程 PCB');
+const verify=async()=>{
+  const x=await getTarget();
+  for(const key of ['uuid','tabId','parentProjectUuid','documentType'])
+    if(x?.[key]!==target[key])throw Error('检查时活动文档改变');
+};
+const read=async()=>{
+  await verify();
+  const passed=await eda.pcb_Drc.check(true,false,false);
+  const details=await eda.pcb_Drc.check(true,false,true);
+  if(typeof passed!=='boolean'||!Array.isArray(details))throw Error('无法识别 DRC 结果');
+  await verify();
+  const ratlines=[];
+  const cursors=new Set();
+  const active=await eda.pcb_Document.getCalculatingRatlineStatus();
+  let total,cursor;
+  while(true){
+    const page=await eda.pcb_Document.getRatlines({limit:200,...(cursor?{cursor}:{})});
+    if(!Array.isArray(page?.items)||typeof page.hasMore!=='boolean')throw Error('飞线接口返回不完整');
+    total??=page.total;
+    if(page.total!==undefined&&total!==page.total)throw Error('飞线仍在更新');
+    ratlines.push(...page.items);
+    if(!page.hasMore)break;
+    cursor=page.nextCursor;
+    if(!cursor||cursors.has(cursor)||cursors.size>1000)throw Error('飞线分页异常');
+    cursors.add(cursor);
+  }
+  if(total!==undefined&&total!==ratlines.length)throw Error('飞线计数不一致');
+  await verify();
+  return {passed,details,ratlines,active};
+};
+const action=args.action??'inspect';
+if(!['inspect','repour-copy'].includes(action))throw Error('未知操作');
+if(action==='repour-copy'&&(args.confirmCopy!==true||args.project!==target.parentProjectUuid||
+  args.uuid!==target.uuid||args.tab!==target.tabId))throw Error('仅可在已核对的独立副本上重铺');
+const before=await read();
+let after=before,pours;
+if(action==='repour-copy'){
+  const outlines=await eda.pcb_PrimitivePour.getAllPrimitiveId();
+  await verify();
+  if(!Array.isArray(outlines)||!outlines.length)throw Error('未读取到铺铜轮廓');
+  const groups=await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
+  if(!Array.isArray(groups))throw Error('无法读取铺铜重建结果');
+  pours={outlines:outlines.length,rebuilt:groups.length};
+  after=await read();
+}
+const clean=after.passed&&!after.details.length&&after.active==='active'&&!after.ratlines.length&&
+  (!pours||pours.rebuilt===pours.outlines);
+return {target,action,before,pours,after:action==='inspect'?undefined:after,
+  status:clean?'CHECK_NETLIST_AND_FORMAT':'HOLD',explicitSaveRequested:false,
+  warning:'离线目录可能自动落盘。重铺后请关闭独立会话，重新打开副本并重检。'};

@@ -1,0 +1,106 @@
+{
+  "status": "HOLD",
+  "source": "41cfe23463858294ffa14ffcb9fd6573f4f6e3b25c7d637a5c53c5b4524144cf",
+  "damaged": "6536067f9b2e4db8cd291c4bdc054b3076f5ba6d8f68c799ac83159f449af234",
+  "removed": 115,
+  "nets": [
+    "HALL_U_3V",
+    "HALL_V_3V",
+    "HALL_W_3V",
+    "ENCA_3V",
+    "ENCB_3V",
+    "ENCZ_3V",
+    "HALL_U",
+    "HALL_V",
+    "HALL_W",
+    "ENCA",
+    "ENCB",
+    "ENCZ",
+    "HALL_U_F",
+    "HALL_V_F",
+    "HALL_W_F",
+    "ENCA_F",
+    "ENCB_F",
+    "ENCZ_F"
+  ],
+  "keptVia": "72d05cf624a142d9",
+  "keptPin": "U700.2",
+  "pads": 48,
+  "links": 30,
+  "reference": {
+    "lines": 96,
+    "vias": 20,
+    "lengthMil": 6368.2057,
+    "lengthMm": 161.752
+  },
+  "routed": {
+    "lines": 95,
+    "vias": 18,
+    "lengthMil": 7416.8922,
+    "lengthMm": 188.389
+  },
+  "newVias": 17,
+  "checks": [
+    "wrong via rejected",
+    "pin mismatch rejected",
+    "wrong escape rejected"
+  ],
+  "pours": {
+    "source": "dc441dbfcd6d3458d16511c7261d7e23c8d78d42df569b0a8e4223dcaab0a931",
+    "sha256": "7dcb59cfdf340977e62232a068e4a59cac055d69cf09eb179eb0c7cfe6162d42",
+    "status": "CHECK_NATIVE_DRC",
+    "fills": 49,
+    "changed": 49
+  },
+  "native": {
+    "status": "VERIFY_FORMAT_AND_ENGINEERING",
+    "sha256": "7dcb59cfdf340977e62232a068e4a59cac055d69cf09eb179eb0c7cfe6162d42",
+    "uuid": "a838c14df21e41d0",
+    "pageCount": 21,
+    "components": 233,
+    "pins": 711,
+    "nc": 25,
+    "physicalPads": 718,
+    "sharedNumbers": 7,
+    "standalone": 4,
+    "issues": [],
+    "channels": [],
+    "unsupported": [],
+    "passed": true,
+    "violations": [],
+    "active": "active",
+    "ratlines": 0,
+    "warning": "仅核对提供的两张原生网表、磁盘引脚与 DRC 快照。须核实采集时间、项目版本、设计约束、覆铜及电气功能。"
+  },
+  "cli": "4.1.140.8cc86230",
+  "beforeRepour": [
+    {
+      "name": "Clearance Error",
+      "count": 72
+    }
+  ],
+  "format": {
+    "before": {
+      "error": 16,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "SCHEMA_REQUIRED": 4,
+        "REF_DANGLING": 12,
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "after": {
+      "error": 16,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "SCHEMA_REQUIRED": 4,
+        "REF_DANGLING": 12,
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "added": []
+  },
+  "warning": "试验副本上重布已布局的传感器子电路，未验证电气性能，禁止直接投板。"
+}

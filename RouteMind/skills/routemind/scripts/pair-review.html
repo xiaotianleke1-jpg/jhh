@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 差分走线复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#dbe8ed;background:#0b1821;font:15px/1.6 "Microsoft YaHei",sans-serif}header,main,footer{max-width:1440px;margin:auto;padding:16px 3%}header{display:flex;align-items:center;gap:16px;border-bottom:1px solid #344651}h1,h2,p{margin:0}h1{font-size:22px}h2{font-size:25px}header b{margin-left:auto;color:#ffd18b}main{display:grid;grid-template-columns:250px 1fr;gap:24px}input,button{font:inherit;background:#142735;color:inherit;border:1px solid #405968;border-radius:8px;padding:8px 12px}button{cursor:pointer}button:hover,.active{background:#234853;border-color:#4cd6bd}input,nav button{width:100%}nav{overflow:auto;max-height:65vh;margin-top:10px}nav button{margin-bottom:6px;text-align:left;display:flex;justify-content:space-between;gap:6px;overflow-wrap:anywhere}small,footer{font-size:13px;color:#aac0cf}#stats{margin:9px 0;color:#b9d2df}#bars{display:flex;flex-wrap:wrap;gap:16px;color:#4cd6bd}#bars span+span{color:#f7c474}section{min-width:0;overflow-wrap:anywhere}svg{background:#071018;border:1px solid #304551;border-radius:12px;width:100%;height:48vh;margin:12px 0;display:block}footer{padding-top:0}#desc{color:#ffd18b}button:disabled{opacity:.45;cursor:default} @media(max-width:760px){main{grid-template-columns:1fr}nav{max-height:150px}header{flex-wrap:wrap}}
+</style>
+<header><h1>jhh　差分走线复核</h1><small id="count"></small><b>仅供复核</b></header>
+<main><aside><input id="search" aria-label="搜索" placeholder="搜索差分对或网络"><nav></nav></aside><section>
+<h2></h2><div id="stats"></div><div id="bars"></div>
+<svg role="img" aria-label="差分对走线投影"></svg>
+<button id="fit">整对</button> <button id="near">最近间距</button> <button id="edit">改动局部</button>
+<p id="desc"></p><small id="note"></small></section></main><footer></footer>
+<script>
+const {scan,raw,now,changed,after}=/*DATA*/;
+const $=s=>document.querySelector(s),svg=$('svg'),nav=$('nav'),search=$('#search');
+const affected=p=>changed.some(s=>s.net===p.positive||s.net===p.negative);
+const pairs=scan.pairs.sort((a,b)=>Number(affected(b))-Number(affected(a))||b.issues.length-a.issues.length);
+$('footer').textContent='未解析 '+scan.ignored+' 条，空记录 '+scan.deleted+' 条。'+scan.warning;
+$('#count').textContent=pairs.length+' 对 · 长度单位 mil';
+let current;
+function draw(mode){
+ const p=current;if(!p)return;
+ const own=s=>s.net===p.positive||s.net===p.negative;
+ const lines=raw.filter(own),edits=changed.filter(own),ids=edits.map(s=>s.id);
+ const subset=mode==='near'?lines.filter(s=>[p.nearest?.a,p.nearest?.b].includes(s.id)):mode==='edit'?edits:lines;
+ const focus=subset.length?subset:lines;
+ svg.replaceChildren();
+ if(!focus.length)return;
+ const xs=focus.flatMap(s=>[s.a[0],s.b[0]]),ys=focus.flatMap(s=>[-s.a[1],-s.b[1]]);
+ const pad=Math.max(12,...focus.map(s=>s.r*2));
+ svg.setAttribute('viewBox',[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)-Math.min(...xs)+2*pad,Math.max(...ys)-Math.min(...ys)+2*pad].join(' '));
+ for(const s of [...lines,...edits]){
+   const patch=edits.includes(s),old=!patch&&ids.includes(s.id);
+   const el=document.createElementNS(svg.namespaceURI,'line');
+   const color=patch?'#f4f7ff':old?'#f16e88':s.net===p.positive?'#4cd6bd':'#f7c474';
+   for(const [k,v] of Object.entries({x1:s.a[0],y1:-s.a[1],x2:s.b[0],y2:-s.b[1],stroke:color,'stroke-linecap':'round','stroke-width':patch?s.r*0.5:2*s.r}))el.setAttribute(k,v);
+   const title=document.createElementNS(svg.namespaceURI,'title');
+   title.textContent=s.net+' · '+(s.layer?'L'+s.layer:'过孔')+' · '+s.id;el.append(title);svg.append(el);
+ }
+}
+function select(p){
+ current=p;
+ for(const btn of nav.children)btn.classList.toggle('active',btn.p===p);
+ $('h2').textContent=p?.name??'无匹配差分对';
+ $('#bars').replaceChildren();svg.replaceChildren();
+ for(const id of ['#stats','#desc','#note'])$(id).textContent='';
+ $('#edit').disabled=!p||!affected(p);$('#near').disabled=!p?.nearest;
+ if(!p)return;
+ const newer=after.find(s=>s.name===p.name);
+ $('#stats').textContent='线长差 '+(p.skewMil??'未知')+(newer?' → '+newer.skewMil:'')+'　最小铜边距 '+(p.nearest?.gapMil??'未知')+(newer?' → '+(newer.nearest?.gapMil??'未知'):'');
+ for(const leg of p.legs){const el=document.createElement('span');el.textContent=(leg.net??'?')+' · '+leg.lengthMil+' · '+leg.vias+' 孔';$('#bars').append(el)}
+ $('#desc').textContent=p.issues.length?'需复核　'+p.issues.join(' / '):'几何筛查范围内未触发提示';
+ $('#note').textContent='仅投影当前两网，各层叠加。'+(affected(p)?'红色为原线，白色细线为候选中心线。':'')+'悬停查看图层与对象编号。';
+ draw(affected(p)?'edit':'fit')
+}
+function list(){
+ nav.replaceChildren();
+ for(const p of pairs.filter(p=>[p.name,p.positive,p.negative].some(n=>n?.toLowerCase().includes(search.value.trim().toLowerCase())))){
+   const btn=document.createElement('button'),meta=document.createElement('small');btn.p=p;
+   btn.textContent=p.name??'未命名';meta.textContent=affected(p)?'有改动':p.issues.length?'复核 '+p.issues.length:(p.skewMil??'—');
+   btn.append(meta);btn.onclick=()=>select(p);nav.append(btn)
+ }
+ select(nav.firstChild?.p)
+}
+search.oninput=list;for(const id of ['fit','near','edit'])$('#'+id).onclick=()=>draw(id);list();
+</script></html>

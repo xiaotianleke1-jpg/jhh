@@ -1,0 +1,155 @@
+{
+  "status": "HOLD",
+  "sample": "9abe04a1c69404883698c2c743ec58fa5d64f05d12e667b0e1381b68d831c101",
+  "method": "PCB only, intentional DP82 interruption, no repour",
+  "request": {
+    "sha256": "bee3169f117d20402eb33c42df273ee1ca4633651ba9240c65e65817f9ed99f0",
+    "acceptIgnored": 6921,
+    "acceptDeleted": 16427,
+    "name": "DP82",
+    "layer": 2,
+    "widthMil": 4.5,
+    "gapMil": 5,
+    "clearanceMil": 4,
+    "maxSkewMil": 0.1,
+    "maxLengthMil": 825,
+    "gridMil": 5,
+    "bounds": [
+      4080,
+      -7090,
+      4820,
+      -6880
+    ],
+    "pads": [
+      [
+        "C361.1",
+        "PCH2.B20"
+      ],
+      [
+        "C360.1",
+        "PCH2.C20"
+      ]
+    ]
+  },
+  "automatic": {
+    "status": "HOLD",
+    "localRouteVerified": true,
+    "source": "bee3169f117d20402eb33c42df273ee1ca4633651ba9240c65e65817f9ed99f0",
+    "candidateSha256": "9c011c98cc9987d6decbc1e40e477870bdb4280f9c9d7ac9cb074cba85bf1f4b",
+    "name": "DP82",
+    "mode": "RECONNECT",
+    "ratlines": [
+      2,
+      0
+    ],
+    "drc": [
+      56,
+      52
+    ],
+    "newLines": [
+      5,
+      5
+    ],
+    "lengthsMil": [
+      784.34245552,
+      784.34245552
+    ],
+    "skewMil": 0.047233,
+    "ignored": 6921,
+    "deleted": 16427,
+    "warning": "原生报告不自带文件摘要。需独立核对采集副本，复查引脚、铺铜、阻抗和时序。",
+    "addedGapMil": 5,
+    "toBoxBoundaryMil": -2.25
+  },
+  "manual": {
+    "status": "HOLD",
+    "localRouteVerified": true,
+    "source": "bee3169f117d20402eb33c42df273ee1ca4633651ba9240c65e65817f9ed99f0",
+    "candidateSha256": "a235a5045a38f88fe3689117720eb94dbd1ba2edfc37cc0625c5e22fa9a97a22",
+    "name": "DP82",
+    "mode": "RECONNECT",
+    "ratlines": [
+      2,
+      0
+    ],
+    "drc": [
+      56,
+      52
+    ],
+    "newLines": [
+      5,
+      5
+    ],
+    "lengthsMil": [
+      792.62672677,
+      792.62672677
+    ],
+    "skewMil": 0.047234,
+    "ignored": 6921,
+    "deleted": 16427,
+    "warning": "原生报告不自带文件摘要。需独立核对采集副本，复查引脚、铺铜、阻抗和时序。",
+    "avoid": [
+      [
+        4430,
+        -7036,
+        4440,
+        -7033
+      ]
+    ],
+    "addedGapMil": 5,
+    "toBoxBoundaryMil": 5.8707
+  },
+  "combined": {
+    "sha256": "d60be5845df05ed0086919183e904ccdbf43ad5fd63690b933804fbd49cffebb",
+    "tuned": [
+      {
+        "margin": 5,
+        "stepMil": 3.38170558,
+        "net": "M_B_CLK_0N",
+        "cornerId": "abd8947c494b72f9",
+        "name": "DP163",
+        "before": 1.980957,
+        "gapBefore": 5,
+        "ids": [
+          "78f66cfcafbcbfcf",
+          "abd8947c494b72f9",
+          "16debe546df2c5ab"
+        ],
+        "after": 0,
+        "gapAfter": 5
+      },
+      {
+        "margin": 5.5,
+        "stepMil": -0.33262734,
+        "net": "M_DQS_B_DN6",
+        "cornerId": "9a375e55da530151",
+        "name": "DP165",
+        "before": 0.194848,
+        "gapBefore": 4.5,
+        "ids": [
+          "1963f39eed9b5eaf",
+          "9a375e55da530151",
+          "32b3b061d4090d5f"
+        ],
+        "after": 0,
+        "gapAfter": 4.5
+      }
+    ],
+    "ratlines": 0,
+    "remainingFootprintClearance": 50
+  },
+  "format": {
+    "sameDiagnosticsAcrossFiveFiles": true,
+    "summary": {
+      "error": 6253,
+      "warning": 119,
+      "info": 1,
+      "byCode": {
+        "SCHEMA_REQUIRED": 1369,
+        "REF_DANGLING": 5003,
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "signature": "ca4321eefeef124f84f7614f5623fa405e62373b28aa737db06033c6793312fc"
+  }
+}

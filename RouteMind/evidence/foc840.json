@@ -1,0 +1,576 @@
+{
+  "source": {
+    "uuid": "a838c14df21e41d0",
+    "version": "4.1.126",
+    "sha256": "99a14067462a28cfc9f0ff59a5f963504896e97e383977be589ba01b4a3b8994",
+    "lines": 1403,
+    "vias": 578,
+    "ignored": [],
+    "emptyRecords": 153,
+    "counts": {},
+    "issues": [],
+    "status": "OFFLINE_ONLY",
+    "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+  },
+  "rules": {
+    "clearanceMil": 2,
+    "minWidthMil": {
+      "IW_ADC": 7.874
+    }
+  },
+  "widthRepair": {
+    "status": "NEEDS_NATIVE_REVIEW",
+    "id": "5140dfa104c8ac04",
+    "net": "IW_ADC",
+    "old": {
+      "width": 1
+    },
+    "edits": {
+      "width": 7.874
+    },
+    "before": {
+      "THIN": 1
+    },
+    "after": {},
+    "source": "6b3e7ad8ced8c5922a1d983b26bd62697db1abfb49ef98b7abc8122cbe1343f6",
+    "sha256": "99a14067462a28cfc9f0ff59a5f963504896e97e383977be589ba01b4a3b8994",
+    "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+  },
+  "byteExactRecovery": true,
+  "trials": [
+    {
+      "injectionMil": 10,
+      "injectedContacts": [
+        {
+          "kind": "CONTACT",
+          "net": "IW_ADC",
+          "layer": 1,
+          "id": "70304b3149eb2d08",
+          "atMil": [
+            1805.2756,
+            1328.5827
+          ],
+          "otherId": "57caf63394ccba07",
+          "otherNet": "ARM_CLK",
+          "edgeGapMil": -0.0131125,
+          "otherAtMil": [
+            1803.1496,
+            1312.9921
+          ]
+        },
+        {
+          "kind": "CONTACT",
+          "net": "ARM_CLK",
+          "layer": 1,
+          "id": "57caf63394ccba07",
+          "atMil": [
+            1803.1496,
+            1312.9921
+          ],
+          "otherId": "7c3641c720c45407",
+          "otherNet": "IW_ADC",
+          "edgeGapMil": -0.0131125,
+          "otherAtMil": [
+            1840.3937,
+            1328.5827
+          ]
+        }
+      ],
+      "detour": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "net": "IW_ADC",
+        "ids": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "source": "f377856d9e657d8ce8988d9d15b736327f9d57f090e04bd16a67eb84cfdf9d87",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "shiftMil": 3,
+        "candidates": 10,
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "edits": [
+          {
+            "endX": 1843.3937,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1843.3937,
+            "startY": 1331.5827,
+            "endX": 1802.2756,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1802.2756,
+            "startY": 1331.5827
+          }
+        ],
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      },
+      "review": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "reasons": [],
+        "changed": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "source": "f377856d9e657d8ce8988d9d15b736327f9d57f090e04bd16a67eb84cfdf9d87",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      }
+    },
+    {
+      "injectionMil": 12,
+      "injectedContacts": [
+        {
+          "kind": "CONTACT",
+          "net": "IW_ADC",
+          "layer": 1,
+          "id": "70304b3149eb2d08",
+          "atMil": [
+            1807.2756,
+            1326.5827
+          ],
+          "otherId": "57caf63394ccba07",
+          "otherNet": "ARM_CLK",
+          "edgeGapMil": -1.5448917,
+          "otherAtMil": [
+            1803.1496,
+            1312.9921
+          ]
+        },
+        {
+          "kind": "CONTACT",
+          "net": "ARM_CLK",
+          "layer": 1,
+          "id": "57caf63394ccba07",
+          "atMil": [
+            1803.1496,
+            1312.9921
+          ],
+          "otherId": "7c3641c720c45407",
+          "otherNet": "IW_ADC",
+          "edgeGapMil": -1.5448917,
+          "otherAtMil": [
+            1838.3937,
+            1326.5827
+          ]
+        }
+      ],
+      "detour": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "net": "IW_ADC",
+        "ids": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "source": "4feb80e9b7f98d77eaf7086090dd692a7cdcb7d8cd88b64f644cd31176524fe6",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "shiftMil": 5,
+        "candidates": 10,
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "edits": [
+          {
+            "endX": 1843.3937,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1843.3937,
+            "startY": 1331.5827,
+            "endX": 1802.2756,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1802.2756,
+            "startY": 1331.5827
+          }
+        ],
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      },
+      "review": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "reasons": [],
+        "changed": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "source": "4feb80e9b7f98d77eaf7086090dd692a7cdcb7d8cd88b64f644cd31176524fe6",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      }
+    },
+    {
+      "injectionMil": 14,
+      "injectedContacts": [
+        {
+          "kind": "CONTACT",
+          "net": "IW_ADC",
+          "layer": 1,
+          "id": "70304b3149eb2d08",
+          "atMil": [
+            1809.2756,
+            1324.5827
+          ],
+          "otherId": "57caf63394ccba07",
+          "otherNet": "ARM_CLK",
+          "edgeGapMil": -2.6380845,
+          "otherAtMil": [
+            1803.1496,
+            1312.9921
+          ]
+        },
+        {
+          "kind": "CONTACT",
+          "net": "ARM_CLK",
+          "layer": 1,
+          "id": "57caf63394ccba07",
+          "atMil": [
+            1803.1496,
+            1312.9921
+          ],
+          "otherId": "7c3641c720c45407",
+          "otherNet": "IW_ADC",
+          "edgeGapMil": -2.6380845,
+          "otherAtMil": [
+            1836.3937,
+            1324.5827
+          ]
+        }
+      ],
+      "detour": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "net": "IW_ADC",
+        "ids": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "source": "8368409e36657391ca8f2e35550056e5a0ed5a60bfb225fc073e65ae72576391",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "shiftMil": 7,
+        "candidates": 10,
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "edits": [
+          {
+            "endX": 1843.3937,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1843.3937,
+            "startY": 1331.5827,
+            "endX": 1802.2756,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1802.2756,
+            "startY": 1331.5827
+          }
+        ],
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      },
+      "review": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "reasons": [],
+        "changed": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "source": "8368409e36657391ca8f2e35550056e5a0ed5a60bfb225fc073e65ae72576391",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      }
+    },
+    {
+      "injectionMil": 16,
+      "injectedContacts": [
+        {
+          "kind": "CONTACT",
+          "net": "IW_ADC",
+          "layer": 1,
+          "id": "70304b3149eb2d08",
+          "atMil": [
+            1811.2756,
+            1322.5827
+          ],
+          "otherId": "57caf63394ccba07",
+          "otherNet": "ARM_CLK",
+          "edgeGapMil": -3.1777381,
+          "otherAtMil": [
+            1803.1496,
+            1312.9921
+          ]
+        },
+        {
+          "kind": "CONTACT",
+          "net": "ARM_CLK",
+          "layer": 1,
+          "id": "57caf63394ccba07",
+          "atMil": [
+            1803.1496,
+            1312.9921
+          ],
+          "otherId": "7c3641c720c45407",
+          "otherNet": "IW_ADC",
+          "edgeGapMil": -3.1777381,
+          "otherAtMil": [
+            1834.3937,
+            1322.5827
+          ]
+        }
+      ],
+      "detour": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "net": "IW_ADC",
+        "ids": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "source": "ce33b03ede533fb93d6c5c2d8d9132cc6e84ea9a7f79f831577430fc41d30d03",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "shiftMil": 9,
+        "candidates": 10,
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "edits": [
+          {
+            "endX": 1843.3937,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1843.3937,
+            "startY": 1331.5827,
+            "endX": 1802.2756,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1802.2756,
+            "startY": 1331.5827
+          }
+        ],
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      },
+      "review": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "reasons": [],
+        "changed": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "source": "ce33b03ede533fb93d6c5c2d8d9132cc6e84ea9a7f79f831577430fc41d30d03",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      }
+    },
+    {
+      "injectionMil": 18,
+      "injectedContacts": [
+        {
+          "kind": "CONTACT",
+          "net": "IW_ADC",
+          "layer": 1,
+          "id": "70304b3149eb2d08",
+          "atMil": [
+            1813.2756,
+            1320.5827
+          ],
+          "otherId": "57caf63394ccba07",
+          "otherNet": "ARM_CLK",
+          "edgeGapMil": -3.220472,
+          "otherAtMil": [
+            1803.1496,
+            1312.9921
+          ]
+        },
+        {
+          "kind": "CONTACT",
+          "net": "ARM_CLK",
+          "layer": 1,
+          "id": "57caf63394ccba07",
+          "atMil": [
+            1803.1496,
+            1312.9921
+          ],
+          "otherId": "7c3641c720c45407",
+          "otherNet": "IW_ADC",
+          "edgeGapMil": -3.0928396,
+          "otherAtMil": [
+            1832.3937,
+            1320.5827
+          ]
+        }
+      ],
+      "detour": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "net": "IW_ADC",
+        "ids": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "source": "35d77ea39f525f13556d53f80f6f560bc1cd09878ee9d309007b6427d9950358",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "shiftMil": 11,
+        "candidates": 10,
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "edits": [
+          {
+            "endX": 1843.3937,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1843.3937,
+            "startY": 1331.5827,
+            "endX": 1802.2756,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1802.2756,
+            "startY": 1331.5827
+          }
+        ],
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      },
+      "review": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "reasons": [],
+        "changed": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "source": "35d77ea39f525f13556d53f80f6f560bc1cd09878ee9d309007b6427d9950358",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      }
+    },
+    {
+      "injectionMil": 20,
+      "injectedContacts": [
+        {
+          "kind": "CONTACT",
+          "net": "IW_ADC",
+          "layer": 1,
+          "id": "70304b3149eb2d08",
+          "atMil": [
+            1815.2756,
+            1318.5827
+          ],
+          "otherId": "57caf63394ccba07",
+          "otherNet": "ARM_CLK",
+          "edgeGapMil": -3.220472,
+          "otherAtMil": [
+            1803.1496,
+            1312.9921
+          ]
+        },
+        {
+          "kind": "CONTACT",
+          "net": "ARM_CLK",
+          "layer": 1,
+          "id": "57caf63394ccba07",
+          "atMil": [
+            1803.1496,
+            1312.9921
+          ],
+          "otherId": "7c3641c720c45407",
+          "otherNet": "IW_ADC",
+          "edgeGapMil": -2.3952967,
+          "otherAtMil": [
+            1830.3937,
+            1318.5827
+          ]
+        }
+      ],
+      "detour": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "net": "IW_ADC",
+        "ids": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "source": "e696e4920faa19b990346c5cf36044902c3e2d17fedd2563600c3a5cfdb42b8b",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "shiftMil": 13,
+        "candidates": 10,
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "edits": [
+          {
+            "endX": 1843.3937,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1843.3937,
+            "startY": 1331.5827,
+            "endX": 1802.2756,
+            "endY": 1331.5827
+          },
+          {
+            "startX": 1802.2756,
+            "startY": 1331.5827
+          }
+        ],
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      },
+      "review": {
+        "status": "NEEDS_NATIVE_REVIEW",
+        "reasons": [],
+        "changed": [
+          "e06f62bead5422b1",
+          "7c3641c720c45407",
+          "70304b3149eb2d08"
+        ],
+        "before": {
+          "CONTACT": 2
+        },
+        "after": {},
+        "source": "e696e4920faa19b990346c5cf36044902c3e2d17fedd2563600c3a5cfdb42b8b",
+        "sha256": "4b19c2a6bfc3db3863f6dd3630d3492cae40956e52e83bfe6acd5b3cb65221e3",
+        "warning": "只筛查直线和普通通孔。未检查焊盘、弧线、覆铜、禁布区、完整连通性及高速性能。GAP_HINT 仅为几何疑点。"
+      }
+    }
+  ]
+}

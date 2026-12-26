@@ -1,0 +1,403 @@
+{
+  "status": "HOLD",
+  "source": "41cfe23463858294ffa14ffcb9fd6573f4f6e3b25c7d637a5c53c5b4524144cf",
+  "injected": "04dc8d707a7754de12a378c70ec3b3cb9f3d98eb16d9019c37e756dd20fe82bd",
+  "removedLongestLines": 18,
+  "reference": {
+    "lines": 96,
+    "vias": 20,
+    "lengthMm": 161.752,
+    "outsidePadsMm": 153.912,
+    "insidePadsMm": 7.84
+  },
+  "previousFullReroute": {
+    "lines": 95,
+    "vias": 18,
+    "lengthMm": 188.389,
+    "outsidePadsMm": 155.313,
+    "insidePadsMm": 33.076
+  },
+  "repaired": {
+    "lines": 102,
+    "vias": 19,
+    "lengthMm": 166.885,
+    "outsidePadsMm": 155.714,
+    "insidePadsMm": 11.171
+  },
+  "autoDetectedExit": {
+    "id": "72d05cf624a142d9",
+    "pin": "U700.2",
+    "layer": 16
+  },
+  "rebuild": [
+    "HALL_U_3V",
+    "HALL_W_3V",
+    "ENCB_3V",
+    "HALL_U_F",
+    "ENCB_F"
+  ],
+  "choices": [
+    {
+      "rebuild": 0,
+      "bridges": 13,
+      "removed": 0,
+      "added": 13,
+      "open": [
+        "HALL_U_3V",
+        "HALL_W_3V",
+        "ENCB_3V",
+        "HALL_U_F",
+        "ENCB_F"
+      ]
+    },
+    {
+      "rebuild": 1,
+      "bridges": 13,
+      "removed": 11,
+      "added": 25,
+      "open": [
+        "HALL_W_3V",
+        "ENCB_3V",
+        "HALL_U_F",
+        "ENCB_F"
+      ]
+    },
+    {
+      "rebuild": 5,
+      "bridges": 13,
+      "removed": 26,
+      "added": 49,
+      "open": []
+    }
+  ],
+  "pours": {
+    "source": "3aca950bcc3c64639df915108645b8c0258ccce5bb41b38c77891f5794b9efb8",
+    "sha256": "23a6d1510e6d07be78cd5497f847bf732e892c126fc9dba6a228286d29f435f1",
+    "status": "CHECK_NATIVE_DRC",
+    "fills": 49,
+    "changed": 49
+  },
+  "beforeRepour": [
+    {
+      "name": "Clearance Error",
+      "count": 29
+    }
+  ],
+  "native": {
+    "status": "VERIFY_FORMAT_AND_ENGINEERING",
+    "sha256": "23a6d1510e6d07be78cd5497f847bf732e892c126fc9dba6a228286d29f435f1",
+    "uuid": "a838c14df21e41d0",
+    "pageCount": 21,
+    "components": 233,
+    "pins": 711,
+    "nc": 25,
+    "physicalPads": 718,
+    "sharedNumbers": 7,
+    "standalone": 4,
+    "issues": [],
+    "channels": [],
+    "unsupported": [],
+    "passed": true,
+    "violations": [],
+    "active": "active",
+    "ratlines": 0,
+    "warning": "仅核对提供的两张原生网表、磁盘引脚与 DRC 快照。须核实采集时间、项目版本、设计约束、覆铜及电气功能。"
+  },
+  "format": {
+    "status": "HOLD",
+    "source": "41cfe23463858294ffa14ffcb9fd6573f4f6e3b25c7d637a5c53c5b4524144cf",
+    "sha256": "23a6d1510e6d07be78cd5497f847bf732e892c126fc9dba6a228286d29f435f1",
+    "before": {
+      "error": 16,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "SCHEMA_REQUIRED": 4,
+        "REF_DANGLING": 12,
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "after": {
+      "error": 16,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "SCHEMA_REQUIRED": 4,
+        "REF_DANGLING": 12,
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "added": [],
+    "problems": [
+      {
+        "severity": "error",
+        "code": "SCHEMA_REQUIRED",
+        "message": "缺少必填字段 \"preferenceConfig\"",
+        "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+        "field": "preferenceConfig",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 4077,
+        "fileLine": 4078,
+        "offset": 1188923,
+        "type": "PREFERENCE",
+        "id": "PREFERENCE"
+      },
+      {
+        "severity": "error",
+        "code": "SCHEMA_REQUIRED",
+        "message": "缺少必填字段 \"display\"",
+        "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+        "field": "display",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 4082,
+        "fileLine": 4083,
+        "offset": 1190894,
+        "type": "PRIMITIVE",
+        "id": "[\"PRIMITIVE\",\"DRC\",0]"
+      },
+      {
+        "severity": "error",
+        "code": "SCHEMA_REQUIRED",
+        "message": "缺少必填字段 \"display\"",
+        "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+        "field": "display",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 4083,
+        "fileLine": 4084,
+        "offset": 1190983,
+        "type": "PRIMITIVE",
+        "id": "[\"PRIMITIVE\",\"PROHIBITEDREGION\",0]"
+      },
+      {
+        "severity": "error",
+        "code": "SCHEMA_REQUIRED",
+        "message": "缺少必填字段 \"display\"",
+        "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+        "field": "display",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 4084,
+        "fileLine": 4085,
+        "offset": 1191085,
+        "type": "PRIMITIVE",
+        "id": "[\"PRIMITIVE\",\"PARTITION\",0]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"b04787a40c04fee3e36\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "b04787a40c04fee3e36",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5604,
+        "fileLine": 5605,
+        "offset": 1718186,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"b04787a40c04fee3\",\"e36\",\"e36\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"b04787a40c04fee3e38\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "b04787a40c04fee3e38",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5605,
+        "fileLine": 5606,
+        "offset": 1718368,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"b04787a40c04fee3\",\"e38\",\"e38\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"b04787a40c04fee3e37\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "b04787a40c04fee3e37",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5606,
+        "fileLine": 5607,
+        "offset": 1718550,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"b04787a40c04fee3\",\"e37\",\"e37\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"b04787a40c04fee3e39\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "b04787a40c04fee3e39",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5607,
+        "fileLine": 5608,
+        "offset": 1718732,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"b04787a40c04fee3\",\"e39\",\"e39\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"bf7aa2481ea39187e36\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "bf7aa2481ea39187e36",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5621,
+        "fileLine": 5622,
+        "offset": 1722847,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"bf7aa2481ea39187\",\"e36\",\"e36\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"bf7aa2481ea39187e37\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "bf7aa2481ea39187e37",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5622,
+        "fileLine": 5623,
+        "offset": 1723029,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"bf7aa2481ea39187\",\"e37\",\"e37\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"bf7aa2481ea39187e38\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "bf7aa2481ea39187e38",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5623,
+        "fileLine": 5624,
+        "offset": 1723211,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"bf7aa2481ea39187\",\"e38\",\"e38\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"bf7aa2481ea39187e39\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "bf7aa2481ea39187e39",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5624,
+        "fileLine": 5625,
+        "offset": 1723393,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"bf7aa2481ea39187\",\"e39\",\"e39\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"39f401181e072d78e36\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "39f401181e072d78e36",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5638,
+        "fileLine": 5639,
+        "offset": 1727506,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"39f401181e072d78\",\"e36\",\"e36\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"39f401181e072d78e37\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "39f401181e072d78e37",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5639,
+        "fileLine": 5640,
+        "offset": 1727688,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"39f401181e072d78\",\"e37\",\"e37\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"39f401181e072d78e38\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "39f401181e072d78e38",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5640,
+        "fileLine": 5641,
+        "offset": 1727870,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"39f401181e072d78\",\"e38\",\"e38\"]"
+      },
+      {
+        "severity": "error",
+        "code": "REF_DANGLING",
+        "message": "PAD_NET 指向的封装内图元 \"39f401181e072d78e39\" 不存在",
+        "hint": "复合 id = 元件 id + 封装内局部 id（封装文档段内也可能是裸局部 id）；确认该子图元随元件一起写出。",
+        "field": "id[3]",
+        "value": "39f401181e072d78e39",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 5641,
+        "fileLine": 5642,
+        "offset": 1728052,
+        "type": "PAD_NET",
+        "id": "[\"PAD_NET\",\"39f401181e072d78\",\"e39\",\"e39\"]"
+      },
+      {
+        "severity": "info",
+        "code": "REF_UNVERIFIABLE",
+        "message": "META.board=\"146ba6af7374afaa\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+        "field": "board",
+        "value": "146ba6af7374afaa",
+        "docIndex": 138,
+        "docUuid": "a838c14df21e41d0",
+        "docType": "PCB",
+        "recordIndex": 3939,
+        "fileLine": 3940,
+        "offset": 1159560,
+        "type": "META",
+        "id": "META"
+      }
+    ],
+    "warning": "只检查文档格式，不执行电气规则或 PCB 原生 DRC。原件已有错误也不能豁免。"
+  },
+  "warning": "仅 5 网重布加 13 网补线的最终副本完成原生复核。局部修复方案仅作离线对照。保留 16 个格式错误，未验证硬件。"
+}

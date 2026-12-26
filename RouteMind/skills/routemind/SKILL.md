@@ -1,0 +1,126 @@
+---
+name: routemind
+description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、指定器件自动布局与布线，或在独立副本中按网络组调用官方 CLI 并复查。用于已有工程与设计规则的 PCB，不负责从零选型、原理图生成或电气签核。
+---
+
+# jhh · RouteMind
+
+基于 easyeda/easyeda-cli-skill 的扩展工作流。先做离线诊断和改错，再做分组布线。脚本相对本文件所在目录解析，Node.js 22+，无需 npm 依赖。所有板上数值使用 mil。保留原件，不向云端传输工程。
+
+## 先查错
+
+1. 从用户确认的工程定位独立、已落盘的 .epcb2 单板文件。不要把 .eprj3 清单当作板图。将候选保存在同步目录外的全新文件中。没有工程时运行随项目提供的演示，不将演示结果描述成用户工程。
+2. 以用户确认的设计规则、数据手册和制造约束为准。rules.json 可含 clearanceMil、minWidthMil（网络名称到数值的映射）、minRingMil、maxGapMil、protectNets。未提供规则时只做基础几何扫描。绝不擅自降低间距或修改网络定义。
+3. 运行 `node scripts/routemind.mjs scan board.epcb2 rules.json`。输出为 JSON。退出 2 表示有检查项，退出 1 表示命令失败。核对 sha256、net、layer、id、otherId 和 atMil。未读到的结构显式说明。CONTACT 是铜面接触疑点，GAP_HINT 只是同网同层共线小间断，不代表已证实开路。
+4. 选一个修改目标。没有已知正间距，不生成修复。给出改动范围和理由。普通线只处理得到授权的副本，差分、等长、时钟、敏感电源、特殊工艺网络优先保护。检查是否有焊盘、铺铜、弧线、禁布边界或功能性开槽。不得以离线结果为依据直接应用到原件。
+
+## 差分对复核与离线对照
+
+大板优先运行 `node scripts/routemind.mjs pairs board.epcb2 limits.json pairs.html`。以空对象开始，按项目依据填写限制。按工程定义判断极性，不从名字猜测。先看声明矛盾、断开、自由端和间距疑点。若未覆盖全部记录，必须注明。裸几何投影不代表原生短路、传播时间或信号质量。
+
+用户明确选择目标后，独立副本可在匹配的原生零容差长度报错下试算 `node scripts/routemind.mjs tune-pairs board.epcb2 drc.json request.json`。请求必须包含 sha256、names、clearanceMil、maxStepMil、acceptIgnored、acceptDeleted。未确认具体间距和遗漏项时停留在诊断。只允许在末尾追加一个全新 .candidate.epcb2 和可选 .html 路径。退出 2 表示 HOLD，检查 written 字段。不可替换原件，不改变普通修复命令对敏感网络的保护。逐行核对候选，重开并复查 DRC、飞线、铺铜、引脚网表、参考平面和时序，任何未覆盖项交由工程师。详见项目根目录 PAIRS.md。
+
+## 差分布线和人工避让
+
+对于有四个对齐空焊盘，或正负两网各有一处中断的工程声明差分对，可调用独立的 `node scripts/routemind.mjs route-pair board.epcb2 request.json`。先用 pairs 查声明和分段，核对来源独立的引脚对应表，以及用户授权的图层、边界、宽度、间距、线长、时序和避让区。非目标网或特殊网络不能通过普通 route 绕过保护。不要照搬样板数值。未核实的旧文件只用于隔离试验。
+
+仅在独立目录使用两个新的输出路径 `out.candidate.epcb2 review.html`。在 HTML 中检查两路轨迹与邻近铜线，用户可框选避让区并下载 JSON。新请求始终针对最初的输入板。命令返回 2 时读 written、reason 和 warning。无解时保留原件并说明受阻位置。分开采集原板和重开副本的 native-check.js.txt inspect 完整输出，用 `node scripts/routemind.mjs recheck-pair board.epcb2 request.json out.candidate.epcb2 before.json after.json` 复核。localRouteVerified 只表示确定性重算和局部原生记录一致。未重铺、缺少网表与时序证据时保持 HOLD。详见 PAIR-ROUTE.md。
+
+### 跨层、复查和重试
+
+按 [项目说明](../../PCIE.md) 的 through 字段给出已经核对的层序、过孔盘径、孔径、孔距与最小焊环。沿主轴坐标从小到大排列起止层。最多两次换层，只支持通孔。核对回流、过孔残桩和实际层叠，缺少证据时保持 HOLD。多对任务按数组顺序处理，先布的铜线影响后续任务。任一失败整批不写板图。原生检查前后的中间文件不混用。
+
+若初次候选新增过孔与填充铜区的间距问题，用 `refine-pair` 读取完整的候选原生检查并生成新请求。重新对原始断线图运行 `route-pair`，再在独立副本打开并重跑 DRC、飞线与 `recheck-pair`。不要降低间距或更改规则来处理违规。经授权重铺后若编辑器引入额外元数据，使用 `isolate-pours` 将经过核对的有效 POURED 缓存单独提取到新副本。该副本仍需重开并与基准核对，任何无法解释的变化均交人工确认。
+
+## 核对引脚网络
+
+将独立确认的网表或原理图关键引脚写入 rules.json 的 `"expectedPads":{"U700.46":"BOOT0","U700.11":"USART2_RX"}`。只检查列出的引脚。必须对应唯一的已解析焊盘和已声明的非空网络。若出现 PIN_NET，暂停 fix、detour、repair 和 route，核对位号、引脚号与上游网表。不可根据待查板自动构造预期值并声称验证成功。缺少独立参考时明确说明未查设计意图。引脚名符合预期亦不能证明物理连通或电气正确。
+
+## 在核实的空白区域放置器件并布线
+
+适用于已有网表、固定器件与矩形板框的设计。仅允许在独立副本中平移明确指定的顶层器件，不改角度、底层器件或网络定义。核对原生工程的机械外形、丝印、固定器件本体、连接器空间、安装孔与禁放区。程序使用提供的区域和占用矩形，不自动从三维模型计算相邻器件的装配空间。没有核对这些数据时不能确认 reviewedAreas。不要自行拆掉旧线来满足输入条件。
+
+1. 使用与 route-netlist 相同的原生双网表、引脚校验、布线区域和 jobs。目标器件涉及的网络均须明确授权且无旧线或过孔。每个可移动器件至少要有一个固定的同网焊盘作为选位依据。
+2. 在请求顶层增加 placement 对象。parts 数组给出 1 至 12 个器件，每项包含 ref 位号和 envelope。envelope 为相对封装原点的 [最小 X, 最小 Y, 最大 X, 最大 Y]，以板图坐标轴计算，需包住本体、焊盘和随动位号。areas 是已核对可用的绝对坐标矩形数组，使用相同的坐标顺序。stepMil 为放置网格，gapMil 为各占用范围间距，不能小于铜间距。trials 取 1 至 8，默认 3。确认后设 reviewedAreas 为 true。封装、位置和间距均为 mil。示例见 examples/layout.mjs。
+3. 运行 `node scripts/routemind.mjs place-route board.epcb2 rules.json jobs.json netlists.json out.candidate.epcb2`。将标准输出保存为 report.json。省略末项可先试算。核对 faults、counts、attempts、moves、quality、routing 与状态。通过后用 `node scripts/routemind.mjs review-layout board.epcb2 jobs.json netlists.json report.json out.candidate.epcb2 check.html` 查看前后板图。普通 compare 会阻止器件移动。review-layout 会核对允许的平移，然后对布线执行独立 compare。
+4. 依照下文在副本中重建铺铜并重开工程，保留重铺前文件。可在上述 review-layout 命令的 HTML 文件名后依次追加重铺落盘的 PCB 文件、重开后采集的网表和只读 DRC 报告。该流程会核对重铺范围。只有通过相应检查的离线候选才能进入下一阶段，仍须核对实物和工程要求。
+
+## 部分断线的混合修复
+
+先对照原理图、原生飞线及铺铜，确认确实要修复的普通信号。使用下节 route-netlist 同样的任务格式，heal 的 jobs 只收 net、widthMil 和可选 via。不要填 escape。初始请求不填 allowRebuild。不要把电源平面、差分对或受阻抗、长度、回流等约束的信号交给此流程。板图必须有已确认的布局，网表须与当前工程对应。
+
+1. 运行 `node scripts/routemind.mjs plan-heal board.epcb2 rules.json jobs.json netlists.json plan.html`。在独立复核页核实网络、断口和拟移除的旧铜。只存在两个不相连的同层等宽自由端点，或能唯一配对空闲过孔时，程序优先试补线。桥接不会移动原孔或新打孔。有分叉、多个盘中孔、出线层不明等情况须人工排查。确定唯一盘中孔时自动保留其原出线层。
+2. 允许整网替换时才勾选对应网络并导出 heal-request.json。导出会包含可直接补线的任务、选中的重布任务、允许移除旧铜的 allowRebuild 和原始网络范围 monitorNets。不得根据 needed 自动代替用户批准扩大修改范围。浏览器只写 JSON，不操作 EDA。只需补线时可以不选整网重布。
+3. 运行 `node scripts/routemind.mjs heal board.epcb2 rules.json heal-request.json netlists.json [out.candidate.epcb2]`。省略输出路径表示试算。未许可的整网删除、越界、组内或锁定铜、缩窄旧线及网表不符均应拦截。报告中核对 bridges、plans、removed、added、unselected、outstanding。after 仅覆盖已选择的检查范围。未选任务仍有断口时应明确告知。
+4. 整网重布采用独立对照，先核对获准移除的旧铜，再对剩余记录执行 compare，要求所有其余旧铜逐字节一致。直接对故障原板和整网重布副本执行普通 compare 会报告删除，不可用它替代流程内检查。生成新副本后按下文重铺、重开并执行原生复查。不得把网页或离线通过当作可制造结论。
+
+## 从焊盘开始连接普通信号
+
+1. 明确授权的网络、线宽、间距、换层、区域和障碍。只处理已有器件布局的普通信号。对照设计约束，把敏感网络加入 protectNets。UNROUTED 只表示没有解析到这条网络的线和过孔。先核对实际铺铜及飞线。已有走线使用下方局部修复命令，不可为匹配输入而删除已有设计。
+2. 优先运行 `node scripts/routemind.mjs route-netlist board.epcb2 rules.json jobs.json netlists.json [out.candidate.epcb2]`。方括号表示可选。netlists.json 是 native-netlists.js.txt 同工程采集的完整回包。命令先比对原理图、PCB 网表与磁盘焊盘，从原理图提取 expectedPads，从 PCB 网表提取 trackPhysics。报告中的 rules 可用于 review。若手中已有独立核对的全套引脚映射，可改用 `node scripts/routemind.mjs route-pads board.epcb2 rules.json jobs.json [out.candidate.epcb2]`，在规则中提供 expectedPads，在 jobs.json 中提供 trackPhysics 作为工程规则的单位参照。
+3. jobs.json 需要 sha256、reviewedWindow 为 true、bounds 为 [左,下,右,上]、stepsMil 为一至四个正步长、jobs 为一至三十二项。每项含 net、widthMil。使用通孔时提供 via 对象，含 layers、diameterMil、holeMil、minRingMil、maxVias 和 penaltyMil。每网最多四个新孔。可在顶层用 maxOrders 限定一至六种选网顺序。只支持每网二至十二个编号唯一的焊盘。如必须沿用唯一现有焊盘内过孔，需在该网络明确给出 escape 对象，含 id、pin、layer，分别为原孔标识、所属引脚名和授权出线层。禁止自行新增盘中孔。
+4. 工程规则只处理默认值和直接 NET 选择器的单组线宽与通孔尺寸。校准须能与毫米网表交叉验证。区域、继承和分组尺寸规则需要额外复核。间距、板边、层叠、阻抗与制造能力必须独立确认。全组成功才输出新文件。输出后仍需重铺、重开、原生复核、格式检查与工程评估。
+
+## 生成受限候选
+
+- 线宽、断口和孔环使用 `node scripts/routemind.mjs fix board.epcb2 rules.json request.json new.candidate.epcb2`。将报告里的 sha256、kind、id 写入请求，GAP_HINT 同时使用 otherId。支持 THIN、GAP_HINT、VIA_RING。每次只选一个疑点，生成后重新扫描。
+- 孔环默认只查。经确认同时给出 minRingMil 和 maxRepairViaMil 后，fix 和 repair 可试算普通通孔的外径，按钻孔直径加两倍最小环宽计算。超出外径上限、引入同网焊盘接触或违反已解析的避障条件时拒绝修改。不改钻孔和中心位置。blockingPad、beforeMil、afterMil 可定位新接触风险。不得因扩环受阻而自动缩孔或移动孔位。
+- 局部避障使用 `node scripts/routemind.mjs detour board.epcb2 rules.json request.json new.candidate.epcb2`。请求含 sha256、ids（连到中段起点的支线、中段、连到中段终点的支线，三项按序）、stepMil、maxShiftMil。只接受水平或垂直中段与正交或 45 度邻段。外端点固定，尝试双向平移。受保护、无法找到合法候选或结构不符时报告原因，不扩大权限。
+- 用 `node scripts/routemind.mjs compare board.epcb2 new.candidate.epcb2 rules.json NET1 NET2` 复核候选，只传预期改动的网络。HOLD 时逐项分析，不能自动采纳。NEEDS_NATIVE_REVIEW 只说明可以送入原生复检。候选永远保留在副本中。
+
+## 自动寻找修复与人工复核
+
+在 scan 后先列出故障网络、预计影响和未覆盖项。未经确认不得扩大网络范围。新规则 matchGroups 形如 `[{"nets":["DP","DN"],"maxSkewMil":5}]`，returnVia 形如 `[{"nets":["CLK"],"reference":"GND","maxDistanceMil":40}]`。数值仅示例。两项均为几何提示，前者按网络所有直线长度之和比较，后者比较过孔中心距。保护这些网络、差分及等长组记录和锁定层，缺数据时列为待核查。
+
+1. `node scripts/routemind.mjs review board.epcb2 rules.json before.html` 生成可缩放、可选层的离线页面。含工程数据，仅本地保管。可导出所选网络的 scope.json。用户授权一个网络意味着允许在该网络上寻找多个点，不代表可以改原文件。
+2. `node scripts/routemind.mjs repair board.epcb2 rules.json scope.json` 在内存中试算。scope 包含 sha256、nets、stepMil、maxShiftMil，可加 maxSteps（默认 4，上限 32）。从接触和间距问题搜索可移动三段线，也尝试修复线宽。每一步复扫，最多试算 96 次。缺口需人工确认，禁止批量猜测连接。HOLD 时无输出板图。
+3. 核对每步修改和剩余疑点。追加新文件名 `out.candidate.epcb2` 才会写候选。再次执行 review，在 HTML 文件名后添加候选路径以叠加修改，使用新的 HTML 路径。对照规则和原理图核实。
+
+## 焊盘、边界与断点
+
+读入 PCB 独立焊盘和内嵌 FOOTPRINT。用器件 ID、焊盘号和局部 ID 关联 PAD_NET。底层翻转器件、特殊分层焊盘、未支持的弧形或带洞区域等计入 unsupported，有未解析对象就停止自动修改。支持圆形、直角矩形和长圆焊盘，板框与禁布区支持圆、未旋转的直角矩形和直边多边形。对已解析图元，线到异网焊盘沿用 clearanceMil。板边和禁布区额外退距分别指定 edgeMarginMil 和 keepoutMarginMil，未给定时只检查越界或接触。
+
+用 checkNets 显式列出需要检查的网络。OPEN_HINT 表示可识别的铜对象分成多组。铺铜可能连通分组，因此只作定位依据。运行 `node scripts/routemind.mjs suggest board.epcb2 rules.json ENCA ENCB` 获取自由端点、层号与距离。确认实际飞线和设计意图后，可以用 net 替代下面单个连接里的 from 和 to，例如 `{"net":"ENCA","stepMil":2,"bounds":[600,500,1900,750]}`。仅当几何上有两组、两个自由端点且属于不同组时才尝试按网络推断。不能将只凭距离得到的建议直接用于生产。复核页面支持输入位号加焊盘号（如 C100.1）后按回车定位。
+
+## 局部自动布线
+
+对明确知道必须相连的普通网络，先核实焊盘、铺铜、弧线、板框和禁布范围。只有用户已确认可用窗口才允许 reviewedWindow=true。运行 `node scripts/routemind.mjs route board.epcb2 rules.json windows.json [out.candidate.epcb2]`。省略输出只做预演。请求示例
+
+```json
+{"sha256":"替换为实际指纹","reviewedWindow":true,"connections":[
+  {"from":["原走线ID","b"],"to":["另一段ID","a"],"stepMil":5,"bounds":[0,0,200,100]}
+]}
+```
+
+a 是起点，b 是终点。区域依次为最小 X、最小 Y、最大 X、最大 Y。连接的自由端点应同网、同宽，默认同层。允许保留网格外的实际端点。最多 8 项连接，尝试轮换顺序，按长度及过孔代价比较完整方案。A* 避开已解析的直线、普通过孔、焊盘、板边和禁布区，不移动元件。预演和写入会各自分配新图元 ID，以最终写入的哈希为准。
+
+确认叠层、孔径和制造限制后，才可在单个连接中增加 `"via":{"layers":[1,2],"diameterMil":14,"holeMil":6,"maxVias":2,"penaltyMil":25,"minRingMil":3}`。数值仅用于演示。layers 需要列出允许走线的 2 至 8 个信号层并包括起止层。仅支持普通通孔，逐层核对沿途障碍，包括未选作走线层的内层。不能以选层限制通孔实际贯穿范围。不支持盲埋孔或平面层打孔。每个连接可设 1 至 4 个新孔上限。penaltyMil 为每个换层过孔的等效长度代价。全局或连接必须给出正的最小环宽，同时提供时新孔取更严格值。全局规则仍检查旧孔。点击复核页面的新孔按钮，核实新孔所接走线与各层铜面。
+
+## 候选准入
+
+route 请求的顶层还可指定 `"fallbackStepsMil":[3,2]`。每个连接仍须有初始 stepMil。首轮所有网络顺序都失败时，依次尝试最多三个额外网格。每轮从原图重新开始，保持原有规则与范围。检查 attempts 中的 steps 和每次失败原因。
+
+对所有候选运行 compare、review 及 `node scripts/routemind.mjs validate board.epcb2 out.candidate.epcb2`。validate 需要本机大陆版 lceda-pro 在 PATH 中，调用 format validate。HOLD、工具不可用或名单不完整时停止交付。即使 added 为空也要看原有错误。FORMAT_ONLY 仅表示文档格式检查无错误或警告，仍须核实跨文档引用。之后再在独立副本中核对原生 DRC、未连接数、器件和网表、覆铜及制造文件。未通过不能标称可生产。
+
+## 对接上游自动画板 Skill
+
+### 原生检查与引脚复核
+
+在独立副本对应的 OFFLINE、headless、origin=cli 且 status=alive 的会话中检查。核对 session list 的 path 与真实文件路径、PCB UUID、工程 ID 和 tabId。检查工具先查当前版本文档。invoke 返回 ok 只表示执行完成。全程记录文件 SHA-256、CLI 版本和会话来源。报告及网页包含工程数据，勿公开上传。任何超时先核查原会话与文件变化，不可重复发起写入。
+
+- 对已激活的 PCB 使用 `<cli> invoke --session <sid> --code-file scripts/native-check.js.txt`。默认只读，保存完整 JSON 回包为 inspect.json。读取布尔 DRC、详细分组、飞线状态和全部分页。分组长度不能当作错误总数。
+- 仅对已获准的可丢弃副本，明确传入 `{"action":"repour-copy","confirmCopy":true,"project":"工程ID","uuid":"板号","tab":"标签ID"}`。提前留存完整重铺前文件。重铺可能自动落盘。关闭本次专用会话后运行 `node scripts/routemind.mjs check-repour before.epcb2 after.epcb2`，只接受 PCB 时间信息和可确认的计算填充变化。重开副本再取只读 inspect.json，不能直接复用重铺报告。
+- 核实同一板对应的原理图页，再以同样的 invoke 调用 scripts/native-netlists.js.txt，传入 `{"pageUuid":"页号","pcbUuid":"板号","project":"工程ID"}`。脚本会切换标签页并尝试回到原 PCB。完整 JSON 回包另存 netlists.json。采集前后核对同一工程指纹，防止混用旧报告。
+- `node scripts/routemind.mjs native-audit board.epcb2 netlists.json inspect.json` 交叉比对两份 JLCEDA 2.0.0 网表与磁盘 PCB。多个实体焊盘共享引脚编号时逐一核对。检查 issues、channels、violations、active、ratlines 和 unsupported。HOLD 时绝不交付。VERIFY_FORMAT_AND_ENGINEERING 仍需独立格式和电气复核。
+- 唯一原生错误为 Import Changes 网表错误，且唯一差异是通道标识时，可用 `node scripts/routemind.mjs fix-channels board.epcb2 netlists.json inspect.json sha256 [out.candidate.epcb2]`。仅限核实过的副本。不得自动全量同步。对变化的器件逐一确认 from 和 to。此专用检查只修改已有 Channel ID，不能用通用走线 compare 放行。用独立的新副本打开修复结果，重新采集网表、飞线、DRC 并进行格式校验。
+- `node scripts/routemind.mjs review original.epcb2 rules.json out.html candidate.epcb2 netlists.json inspect.json` 会实时对候选调用本机 CLI 格式检查，并展示原生报告和通道变化。只能与采集时的同一文件配套使用。严禁把旧工程中的封装过孔 PAD_NET 自动替换成 FOOTPRINT_NET，已观察到编辑器内 GND 连接丢失的风险。
+
+### 分组自动布线
+
+使用本机 easyeda-cli Skill 的只读探测脚本和版本对应的 --help、doctor、session list、doc api。先确认 CLI、会话、工程路径和当前 PCB，确认单独工作副本，不能仅凭 UUID 判断已复制。版本不提供所需接口时停止原生阶段。检查 PCB_Document.autoRouting、PCB_Drc.check、DMT_SelectControl.getCurrentDocumentInfo 和 IPCB_AutoRoutingProps。代码参数属于异步函数体，不能直接用 Node 运行。
+
+1. 在已授权的独立工程副本中先执行只读命令 `<cli> invoke --session <sid> --args '{"action":"inspect"}' --code-file scripts/eda-stage.js.txt`。核对 target、before.nets、before.details。任何原生 DRC 项先处理。未连接项如果在该版本也被归入 DRC，此阶段会保守拒绝，不绕过规则。
+2. 根据引脚密度和阻挡情况给普通网络排序，先走出口稀少的网络。排除特殊布线和锁定对象。说明选择理由、规则和放弃条件。避免对全板发出无参布线。只在明确获准、且核实路径不是原工程后，替换上一步 args 为含 action="route-copy"、confirmCopy=true、project、uuid、tab、nets 的 JSON；标识对应最新 target.parentProjectUuid、uuid、tabId。每次只处理一个小组。脚本请求 existingPrimitiveMode=keep，不主动保存。遇到超时先查询状态，避免重复执行。
+3. HOLD、例外或超时可能意味着副本已变化。停止该组，检查副本，必要时从原件另建副本。REVIEW_CONNECTIVITY 仍需核对剩余飞线、焊盘连接、网表、差分和等长、设计规则及非目标线路。已授权保存副本时重开复检，并用 compare 核对。新走线可能触发保守的端点检查，按具体位置人工核对。
+4. 记录模型版本、输入指纹、每轮工具参数、失败方案、修改前后 DRC 和未连数、人工操作及未验证项。没有实际运行的指标标为未知。功能可用性、高速信号、热和可制造性需要独立验证。
+
