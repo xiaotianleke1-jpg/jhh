@@ -1,0 +1,164 @@
+{
+  "migration": {
+    "status": "HOLD",
+    "source": "9abe04a1c69404883698c2c743ec58fa5d64f05d12e667b0e1381b68d831c101",
+    "sha256": "5009eb4b80c9dbed95fb3f3263f03ec948683f626e27596e2c5ff67f51a45b09",
+    "uuid": "c79c9d432c293f85",
+    "counts": {
+      "error": 6253,
+      "warning": 119,
+      "info": 1
+    },
+    "changes": {
+      "CANVAS.layerBrightness": 167,
+      "PANELIZE.row": 34,
+      "PANELIZE.column": 34,
+      "PANELIZE.rowSpacing": 34,
+      "PANELIZE.columnSpacing": 34,
+      "PAD_NET.id[1]": 4832,
+      "ATTR.parentId": 52,
+      "COMPONENT.footprintPrimitives": 1066,
+      "POURED.id[1]": 119
+    },
+    "removed": 6795,
+    "extended": 1267,
+    "components": 1066,
+    "pins": 6496,
+    "mappings": 6521,
+    "legacy": 6618,
+    "superseded": 1792,
+    "inferred": [
+      {
+        "id": "ie153477",
+        "field": "Footprint",
+        "ref": "R297"
+      },
+      {
+        "id": "ie147102",
+        "field": "Footprint",
+        "ref": "AFB1"
+      },
+      {
+        "id": "ie147124",
+        "field": "Footprint",
+        "ref": "AFB8"
+      }
+    ],
+    "shadowed": [
+      {
+        "id": "e740",
+        "field": "Footprint",
+        "previous": "c79c9d432c293f85_0c41118b396ed7def7711f54e19ec37f",
+        "next": "4aa75400432deca0"
+      },
+      {
+        "id": "e552",
+        "field": "Footprint",
+        "previous": "c79c9d432c293f85_d84b2a8e27f68b866caa23cb1bd58cce",
+        "next": "efaac28d461e3afb"
+      }
+    ],
+    "conflictingLegacy": 427,
+    "after": {
+      "error": 0,
+      "warning": 0,
+      "info": 1
+    },
+    "netlistUnchanged": true,
+    "ratlines": 0,
+    "violations": {
+      "Clearance Error in the same footprint": 50,
+      "Differential Pair Error": 2
+    },
+    "warning": "仅确认所提供副本的 PCB 网表、规则及原生检查结果一致。仍须对照原理图、封装、覆铜和工程引用，不可直接投板。"
+  },
+  "request": {
+    "names": [
+      "DP163",
+      "DP165"
+    ],
+    "sha256": "5009eb4b80c9dbed95fb3f3263f03ec948683f626e27596e2c5ff67f51a45b09",
+    "acceptIgnored": 297,
+    "acceptDeleted": 16427,
+    "maxStepMil": 4,
+    "clearanceMil": 4.5
+  },
+  "tune": {
+    "status": "HOLD",
+    "sha256": "5009eb4b80c9dbed95fb3f3263f03ec948683f626e27596e2c5ff67f51a45b09",
+    "candidateSha256": "fa69e8bac43722348832926805e9a0fa03e36ab5505767ba7dfe8bee39c490ac",
+    "edits": [
+      {
+        "margin": 5,
+        "stepMil": 3.38170558,
+        "net": "M_B_CLK_0N",
+        "cornerId": "abd8947c494b72f9",
+        "name": "DP163",
+        "before": 1.980957,
+        "gapBefore": 5,
+        "ids": [
+          "78f66cfcafbcbfcf",
+          "abd8947c494b72f9",
+          "16debe546df2c5ab"
+        ],
+        "after": 0,
+        "gapAfter": 5
+      },
+      {
+        "margin": 5.5,
+        "stepMil": -0.33262734,
+        "net": "M_DQS_B_DN6",
+        "cornerId": "9a375e55da530151",
+        "name": "DP165",
+        "before": 0.194848,
+        "gapBefore": 4.5,
+        "ids": [
+          "1963f39eed9b5eaf",
+          "9a375e55da530151",
+          "32b3b061d4090d5f"
+        ],
+        "after": 0,
+        "gapAfter": 4.5
+      }
+    ],
+    "ignored": 297,
+    "deleted": 16427,
+    "warning": "仅生成离线对照副本。必须重开复测原生 DRC、飞线和铺铜，核对网表、时序、参考平面与阻抗。",
+    "netlistUnchanged": true,
+    "ratlines": 0,
+    "format": {
+      "error": 0,
+      "warning": 0,
+      "info": 1
+    },
+    "nativeBefore": 52,
+    "nativeAfter": 50,
+    "unchangedViolations": 50
+  },
+  "review": {
+    "templates": 5,
+    "clearances": 50,
+    "bridges": [
+      "PR26",
+      "PR27",
+      "PR29",
+      "PR30",
+      "PR39",
+      "PR40",
+      "PR45",
+      "PR46",
+      "PR51",
+      "PR52",
+      "PR57",
+      "PR58",
+      "PR62",
+      "PR63"
+    ],
+    "slots": [
+      "MH5",
+      "MH7"
+    ],
+    "unresolved": 0,
+    "status": "HOLD"
+  }
+}

@@ -17,12 +17,31 @@ import {pairWindow} from './pair-window.mjs';
 import {recheckRoute} from './pair-recheck.mjs';
 import {viaFeedback} from './pair-feedback.mjs';
 import {isolatePours} from './pair-pours.mjs';
+import {migrateLegacy,recheckLegacy,recheckTuned} from './legacy.mjs';
+import {footprintAudit,footprintPage} from './footprint-review.mjs';
 const read=path=>readFileSync(path,'utf8');
 const json=path=>JSON.parse(read(path).replace(/^\uFEFF/,''));
 const print=obj=>console.log(JSON.stringify(obj,null,2));
 const [cmd,...a]=process.argv.slice(2);
 try {
-  if(cmd==='pairs'&&[1,2,3].includes(a.length)){
+  if(cmd==='footprints'&&[3,4].includes(a.length)){
+    const [file,net,drc,out]=a;
+    if(out&&!out.endsWith('.html'))throw Error('需要新的 .html 文件');
+    const report=footprintAudit(read(file),json(net),json(drc));
+    if(out)writeFileSync(out,footprintPage(report),{flag:'wx'});
+    print(report);process.exitCode=2;
+  }else if(cmd==='migrate-legacy'&&[4,5].includes(a.length)){
+    const [file,fmt,net,hash,out]=a;
+    if(out&&!out.endsWith('.candidate.epcb2'))throw Error('需要新的 .candidate.epcb2 文件');
+    const {candidate,report}=migrateLegacy(read(file),json(fmt),json(net),hash);
+    if(out)writeFileSync(out,candidate,{flag:'wx'});
+    print({...report,written:!!out});process.exitCode=2;
+  }else if(['recheck-legacy','recheck-tuned'].includes(cmd)&&a.length===9){
+    const [file,fmt,net,drc,hash,trial,fmt2,net2,drc2]=a;
+    const tuned=cmd==='recheck-tuned';
+    print((tuned?recheckTuned:recheckLegacy)(read(file),json(fmt),json(net),json(drc),tuned?json(hash):hash,read(trial),json(fmt2),json(net2),json(drc2)));
+    process.exitCode=2;
+  }else if(cmd==='pairs'&&[1,2,3].includes(a.length)){
     const board=parseBoard(read(a[0])),result=pairScan(board,a[1]?json(a[1]):{});
     if(a[2]){
       if(!a[2].endsWith('.html'))throw Error('请指定新的 .html 文件');
@@ -174,6 +193,10 @@ try {
     console.log('routemind.mjs review board.epcb2 rules.json out.html [candidate.epcb2 [netlists.json inspect.json]]');
     console.log('routemind.mjs validate board.epcb2 candidate.epcb2');
     console.log('routemind.mjs native-audit board.epcb2 netlists.json inspect.json');
+    console.log('routemind.mjs migrate-legacy board.epcb2 format.json pcb-net.json sha256 [out.candidate.epcb2]');
+    console.log('routemind.mjs footprints board.epcb2 pcb-net.json inspect.json [out.html]');
+    console.log('routemind.mjs recheck-tuned board.epcb2 format.json pcb-net.json inspect.json request.json out.candidate.epcb2 new-format.json new-net.json new-inspect.json');
+    console.log('routemind.mjs recheck-legacy board.epcb2 format.json pcb-net.json inspect.json sha256 out.candidate.epcb2 new-format.json new-net.json new-inspect.json');
     console.log('routemind.mjs fix-channels board.epcb2 netlists.json inspect.json sha256 [out.candidate.epcb2]');
     console.log('routemind.mjs check-repour before.epcb2 after.epcb2');
     console.log('routemind.mjs suggest board.epcb2 rules.json NET [NET ...]');

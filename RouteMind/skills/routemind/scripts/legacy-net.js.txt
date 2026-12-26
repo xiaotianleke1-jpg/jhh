@@ -1,0 +1,7 @@
+// Read only. Activate the intended PCB in an isolated project copy first.
+const target=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if(target?.documentType!==3||!target.uuid||!target.parentProjectUuid)throw Error('请先激活 PCB 副本');
+const netlist=JSON.parse(await eda.pcb_Net.getNetlist('JLCEDA'));
+const end=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if(end?.uuid!==target.uuid||end.tabId!==target.tabId||target.parentProjectUuid!==netlist.projectId)throw Error('工程切换或网表项目不匹配');
+return {target,netlist};

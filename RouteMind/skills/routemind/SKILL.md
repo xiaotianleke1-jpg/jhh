@@ -7,6 +7,13 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 基于 easyeda/easyeda-cli-skill 的扩展工作流。先做离线诊断和改错，再做分组布线。脚本相对本文件所在目录解析，Node.js 22+，无需 npm 依赖。所有板上数值使用 mil。保留原件，不向云端传输工程。
 
+## 旧板兼容与封装复核
+
+1. 对旧版板图，在独立副本采集完整的 `lceda-pro format validate --file board.epcb2 --max-problems 12000` 输出。激活目标 PCB 后用 `scripts/legacy-net.js.txt` 与只读 `scripts/native-check.js.txt` 导出 PCB 网表和检查结果，保留命令完整 JSON。核实每次加载前后 PCB 的实际文件指纹。避免把带有空引脚键的网表转换为普通 PowerShell 对象。
+2. `node scripts/routemind.mjs migrate-legacy board.epcb2 format.json pcb-net.json sha256 [out.candidate.epcb2]` 可预览或生成迁移副本。复核冲突、缺失及重复封装属性。仅当新版物理焊盘与宿主网表相符，才清理重复旧映射。不能据此推断原理图意图。
+3. 重开新副本并采集新报告。用 `recheck-legacy` 核对两套数据。若随后使用 `tune-pairs`，每次重新核实输入摘要、忽略项、空记录及间距约束，并在下一次独立重开采集后用 `recheck-tuned` 验证。参数顺序见 `node scripts/routemind.mjs --help`。任何不一致均保留原件并停止后续自动操作。
+4. `node scripts/routemind.mjs footprints board.epcb2 pcb-net.json inspect.json review.html` 为顶层封装间距违规生成本地复核页。核对未定位项、无编号桥接焊盘、圆形槽与接地焊盘的设计意图。复核笔记仅供人工对照，不能变成豁免、删铜、改规则或签核。以上流程均为 HOLD。
+
 ## 先查错
 
 1. 从用户确认的工程定位独立、已落盘的 .epcb2 单板文件。不要把 .eprj3 清单当作板图。将候选保存在同步目录外的全新文件中。没有工程时运行随项目提供的演示，不将演示结果描述成用户工程。

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>jhh · 封装间距复核</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f4f2;color:#182e30;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1250px;margin:auto;padding:24px 3vw}
+header,.tools,.title{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1,h2,p{margin:0} h1{font-size:24px} h2{font-size:20px}
+header{padding-bottom:18px} small,.muted{color:#496466;font-size:13px}
+em{font:600 13px monospace;color:#96420b;background:#ffedcc;padding:5px 9px;border-radius:6px}
+.grid{display:grid;grid-template-columns:minmax(210px,23%) minmax(0,1fr);gap:18px}
+section,aside{background:white;border:1px solid #d6deda;border-radius:14px;padding:17px;min-width:0}
+input,select,button,textarea{font:inherit;color:inherit;max-width:100%;border:1px solid #cad7d3;background:white;border-radius:7px;padding:7px 10px}
+button,select{cursor:pointer}button:hover{border-color:#007465}
+button[aria-pressed=true],#save{background:#00695f;color:white;border-color:#00695f}
+input,aside select,textarea{width:100%;margin:5px 0}textarea{display:block;resize:vertical;min-height:68px}
+#list{display:grid;gap:5px;max-height:65vh;overflow:auto;margin-top:8px}
+#list button{display:flex;justify-content:space-between;align-items:center;text-align:left}
+#list span{font-size:13px}
+figure{margin:14px 0 10px;padding:12px;border-radius:10px;background-color:#102b30;background-image:radial-gradient(#355357 1px,transparent 1px);background-size:18px 18px;color:white}
+figcaption{font-size:13px;color:#c8dbd6}svg{display:block;width:100%;height:clamp(180px,31vh,360px)}
+svg text{fill:white;text-anchor:middle;dominant-baseline:central;font-family:monospace;font-weight:bold;paint-order:stroke;stroke:#152b30;stroke-width:0.13em}
+#legend,#issues{display:flex;flex-wrap:wrap;gap:7px}#legend span{font:14px monospace;background:#ecf3ef;padding:5px 8px;border-radius:4px;overflow-wrap:anywhere}
+#issues{margin:12px 0 6px}#hint{margin:12px 0;padding:10px 12px;background:#fff5df;border-left:4px solid #d69638}
+footer{margin-top:12px;overflow-wrap:anywhere}#detail{overflow-wrap:anywhere}
+@media(max-width:760px){.grid{grid-template-columns:1fr}#list{grid-template-columns:repeat(2,1fr);max-height:132px}section,aside{padding:12px}h1{font-size:20px}}
+</style>
+<main>
+<header><div><small>jhh　/　RouteMind　　封装检查</small><h1>封装间距复核　<em>HOLD</em></h1><p id="summary"></p></div><button id="save">导出复核记录</button></header>
+<div class="grid">
+<aside><label>查找位号、封装或网络<input id="search" type="search" placeholder="输入关键词"></label>
+<select id="filter" aria-label="问题类型"><option value="">全部类型</option><option value="BRIDGE_REVIEW">疑似桥接焊盘</option><option value="SLOT_REVIEW">焊盘接触槽边</option><option value="MANUAL">其他问题</option></select>
+<div id="list"></div></aside>
+<section><p id="empty" hidden>没有匹配的器件。请检查筛选项或查看未定位记录。</p><div id="detail">
+<div class="title"><h2 id="name"></h2><span id="loc" class="muted"></span></div>
+<figure><figcaption>封装局部坐标 · 顶视图 · 橙色轮廓为当前检查对象</figcaption><svg role="img" aria-label="焊盘与槽孔局部示意图"></svg></figure>
+<div id="legend"></div><div id="issues"></div><p id="measure"></p><p id="hint"></p>
+<div class="tools"><label for="memo">人工复核笔记</label><select id="decision" aria-label="复核结论"><option>待复核</option><option>需对照原理图</option><option>需核实工艺</option><option>建议修改封装</option><option>建议保留并记录依据</option></select></div>
+<textarea id="memo" placeholder="写下设计依据或需要确认的问题。关闭页面前请导出记录。"></textarea>
+</div></section></div>
+<footer class="muted"><p id="caution"></p><p id="fingerprint"></p><details><summary id="unknown"></summary><pre id="raw"></pre></details></footer>
+</main>
+<script>
+'use strict';
+const data=/*DATA*/;
+const $=id=>document.getElementById(id),svg=document.querySelector('svg'),notes=new Map();
+let current,issueIndex=0;
+const kinds={BRIDGE_REVIEW:'疑似桥接',SLOT_REVIEW:'槽边接触',MANUAL:'待核对'};
+$('summary').textContent=data.items.length+' 个器件 · '+data.templates+' 种封装 · '+data.clearances+' 项封装间距违规 · 全板共 '+data.violations+' 项违规';
+$('caution').textContent=data.warning+' 本页只保存本次输入，导出文件不会修改 PCB。';
+$('fingerprint').textContent='PCB SHA-256　'+data.source;
+$('unknown').textContent='未定位记录　'+data.unresolved.length;
+$('raw').textContent=JSON.stringify(data.unresolved,null,2);
+function button(parent,label,active,fn){
+ const el=document.createElement('button');el.textContent=label;el.setAttribute('aria-pressed',String(active));el.onclick=fn;parent.append(el);return el;
+}
+function add(type,attrs,label){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',type);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(label!==undefined)el.textContent=label;svg.append(el);
+}
+function label(p){return p.type==='slot'?'槽孔':p.num||'中';}
+function draw(g,i){
+ svg.replaceChildren();
+ const bounds=g.shapes.flatMap(p=>p.points||[[p.x-(p.r||p.w/2),p.y-(p.r||p.h/2)],[p.x+(p.r||p.w/2),p.y+(p.r||p.h/2)]]);
+ const xs=bounds.map(p=>p[0]),ys=bounds.map(p=>-p[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+ const l=Math.max(w,h),m=l*.07;
+ svg.setAttribute('viewBox',[x-m,y-m,w+2*m,h+2*m].join(' '));
+ const sorted=[...g.shapes].sort((a,b)=>Number(i.ids.includes(a.local))-Number(i.ids.includes(b.local)));
+ for(const p of sorted){
+  const active=i.ids.includes(p.local);
+  const style={fill:p.type==='slot'?'#081b20':active?'#ec993d':'#3e9187','fill-opacity':.76,stroke:active?'#ffcf79':'#79c9bc','stroke-width':l*.006};
+  if(p.type==='rect')add('rect',{x:p.x-p.w/2,y:-p.y-p.h/2,width:p.w,height:p.h,...style});
+  if(p.type==='slot')add('circle',{cx:p.x,cy:-p.y,r:p.r,...style});
+  if(p.points)add('polygon',{points:p.points.map(([a,b])=>a+','+(-b)).join(' '),...style});
+ }
+ for(const p of sorted)add('text',{x:p.x,y:-p.y,'font-size':l*(p.type==='rect'?.052:.075)},label(p));
+}
+function show(){
+ const g=current;
+ $('empty').hidden=!!g;$('detail').hidden=!g;
+ if(!g)return;
+ $('name').textContent=g.ref+'　'+g.title;
+ $('loc').textContent='板上位置 ('+g.x+', '+g.y+') mil　旋转 '+g.angle+'°';
+ $('decision').value=notes.get(g.id)?.decision||'待复核';$('memo').value=notes.get(g.id)?.memo||'';
+ $('legend').replaceChildren();$('issues').replaceChildren();
+ for(const p of g.shapes){
+  const el=document.createElement('span');
+  el.textContent=label(p)+' · '+(p.type==='slot'?'半径 '+p.r+' mil':p.net||'无网络');$('legend').append(el);
+ }
+ g.issues.forEach((issue,j)=>button($('issues'),issue.ids.map(id=>label(g.shapes.find(p=>p.local===id))).join(' ↔ ')+'　'+issue.gapMil+' mil',j===issueIndex,()=>{issueIndex=j;show()}));
+ const i=g.issues[issueIndex];draw(g,i);
+ $('measure').textContent='原生间距 '+i.gapMil+' mil，规则 '+i.rule+' 要求至少 '+i.limitMil+' mil。'+(i.overlap?'矩形重叠深度 '+i.overlap+' mil。':i.rimVertex===0?'轮廓顶点在槽边。':'');
+ $('hint').textContent=({BRIDGE_REVIEW:'中间无编号焊盘接触两个不同网络。请核对跳线的默认连接状态、原理图和装配要求。删除中间铜形可能断路。',SLOT_REVIEW:'焊盘轮廓接触槽边。请核实孔壁是否金属化、接地要求和板厂槽边工艺。',MANUAL:'请结合封装库、原理图和工艺要求核实间距。'})[g.kind];
+}
+function filter(){
+ const q=$('search').value.trim().toLowerCase(),k=$('filter').value;
+ const groups=data.items.filter(g=>(!k||g.kind===k)&&[g.ref,g.title,...g.shapes.map(s=>s.net||'')].some(v=>v.toLowerCase().includes(q)));
+ if(!groups.includes(current)){current=groups[0];issueIndex=0;}
+ $('list').replaceChildren();
+ for(const g of groups){
+  const el=button($('list'),g.ref,g===current,()=>{current=g;issueIndex=0;filter()});
+  const n=document.createElement('span');n.textContent=kinds[g.kind]+' · '+g.issues.length;el.append(n);
+ }
+ show();
+}
+$('memo').oninput=$('decision').onchange=()=>notes.set(current.id,{decision:$('decision').value,memo:$('memo').value});
+$('search').oninput=$('filter').onchange=filter;
+$('save').onclick=()=>{
+ const result={status:'HOLD',source:data.source,uuid:data.uuid,unresolved:data.unresolved,records:data.items.map(g=>({id:g.id,ref:g.ref,fp:g.fp,issues:g.issues,decision:'待复核',...notes.get(g.id)}))};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+ a.download='footprints-'+data.source.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+filter();
+</script></html>

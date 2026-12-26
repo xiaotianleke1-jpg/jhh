@@ -1,5 +1,7 @@
 # jhh · RouteMind
 
+最新实测见 [X86 主板旧版格式迁移、差分修复和封装复核](LEGACY.md)。同一份副本的格式错误从 6253 降到 0，两项差分长度违规消除，仍有 50 项封装间距违规需要人工确认。
+
 为嘉立创 EDA 专业版 PCB 提供走线检查、局部修复、指定器件的自动布局布线和人工复核。当前版本以 [easyeda-cli-skill](https://github.com/easyeda/easyeda-cli-skill) 为基础扩展工作流，使用 Node.js 22 或更高版本。几何计算在本机完成，无需 npm 安装或模型密钥。由 Codex 等宿主读取 [SKILL.md](skills/routemind/SKILL.md) 决定使用哪些工具和如何解释结果。
 
 新增 [跨层成对通孔、批量布线与 PCIe 复测](PCIE.md)。另见 [差分对布线、人工避让与 USB 3.0 复测](PAIR-ROUTE.md)、[差分对检查与 X86 主板复测](PAIRS.md) 和 [26 个 GitHub 项目调研](GITHUB.md)。
