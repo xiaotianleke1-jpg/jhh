@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 末端补线复核</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:28px;max-width:1190px;font:15px/1.6 system-ui,sans-serif;background:#f2f5f5;color:#172f39}
+header,nav,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:20px}small,.muted{color:#4b6570}strong{color:#945010;background:#fff0d6;padding:6px 12px;border-radius:6px}
+section,article,footer{background:white;border:1px solid #d9e3e4;border-radius:13px;padding:18px;margin-top:16px}
+button{background:#edf3f4;color:inherit;padding:9px 15px;border:1px solid #d1dedf;border-radius:8px;font:inherit;cursor:pointer}
+button:hover{border-color:#027966}button[aria-pressed=true],#save{background:#04675f;color:white}button:disabled{opacity:.5;cursor:default}
+input{width:17px;height:17px;vertical-align:middle;accent-color:#04675f}label{cursor:pointer}nav{justify-content:start;margin:18px 0 0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:16px}article{min-width:0;overflow-wrap:anywhere}
+svg{width:100%;height:300px;background:#0b2530;border-radius:9px;display:block;margin:12px 0}code{font-size:15px}
+.tip{margin-top:10px;background:#fff5e2;border-left:3px solid #c97923;padding:7px 10px}
+#legend{margin-top:10px}.swatch{display:inline-block;border-radius:2px;width:12px;height:12px;margin:0 5px 0 8px}
+body.before .new,body:not(.before) .air{display:none}#hash{overflow-wrap:anywhere;margin:10px 0}
+@media(max-width:650px){body{padding:12px}article,section,footer{padding:12px}main{gap:0}svg{height:218px}button{padding:7px 10px}}
+</style>
+<header><div><small>jhh / RouteMind　·　差分网络</small><h1>末端补线复核</h1></div><strong id="result"></strong></header>
+<nav></nav>
+<section>
+<div class="bar"><h2 id="title"></h2><div><label><input id="enable" type="checkbox">选入请求</label>　<button id="toggle">查看断路</button></div></div>
+<div id="legend"><span class="swatch" style="background:#079280"></span>原走线
+<span class="swatch" style="background:#dfa035"></span>目标焊盘
+<span class="swatch" style="background:#e85841"></span>补线或飞线
+<span class="swatch" style="background:#8a77c8"></span>间距区</div>
+<small>局部图仅展示所选层的走线、过孔外径、目标焊盘与部分约束区。其他焊盘、铺铜和钻孔输出请在编辑器中核对。</small>
+</section>
+<main></main>
+<footer><div><b id="tally"></b><p class="muted">按整对选择。导出后需要重新计算并独立复检。</p></div>
+<button id="save" disabled>导出所选补线请求</button></footer>
+<p class="muted" id="hash"></p>
+<script>
+'use strict';
+const data=/*DATA*/,sel=new Set(),$=s=>document.querySelector(s);
+const el=(tag,content,parent)=>{const e=document.createElement(tag);e.textContent=content;parent.append(e);return e};
+const svg=(parent,tag,attrs)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.append(e);return e};
+const points=ps=>ps.map(([x,y])=>[x,-y].join(',')).join(' ');
+const length=n=>n.toFixed(3);
+const {request,selection}=data;
+$('#result').textContent=data.verified?'HOLD　飞线 '+data.ratlines.join(' → ')+'　DRC '+data.drc.join(' → '):'HOLD　尚未重开复检';
+$('#hash').textContent='受损板 SHA-256　'+request.sha256+'　·　'+request.acceptIgnored+' 条复核记录，'+request.acceptDeleted+' 个空载荷。';
+let active;
+function draw(t){
+ const card=el('article','',$('main'));el('h2',t.label+'　'+t.net,card);
+ el('p','层 '+t.layer+'　线宽 '+t.widthMil+' mil　新增 '+length(t.lengthMil)+' mil',card);
+ const w=Math.abs(t.at[0]-t.to[0])+142,h=Math.abs(t.at[1]-t.to[1])+98;
+ const cx=(t.at[0]+t.to[0])/2,cy=-(t.at[1]+t.to[1])/2;
+ const root=svg(card,'svg',{viewBox:[cx-w/2,cy-h/2,w,h].join(' '),'aria-label':t.net+' 末端补线'});
+ for(const v of t.areas)svg(root,'polygon',{points:points(v),fill:'#443961','fill-opacity':.45,stroke:'#ad99dc','stroke-width':.45});
+ function line(ps,width,color,extra={}){
+  return svg(root,'polyline',{points:points(ps),fill:'none',stroke:color,'stroke-width':width,'stroke-linecap':'round','stroke-linejoin':'round',...extra});
+ }
+ for(const s of t.tracks)line(s.points,s.width,s.net===t.net?'#31c49f':'#567784');
+ const [x,y]=t.to,[type,size,other]=t.padShape;
+ if(type==='OVAL'){
+  svg(root,'rect',{x:x-size/2,y:-y-other/2,width:size,height:other,rx:Math.min(size,other)/2,fill:'#e6ae54',transform:'rotate('+(-t.angle)+' '+x+' '+(-y)+')'});
+  svg(root,'circle',{cx:x,cy:-y,r:t.aperture[1]/2,fill:'#0b2530'});
+ }else{
+  const a=size.filter(n=>n!=='L'),v=[];for(let i=0;i<a.length;i+=2)v.push([a[i],a[i+1]]);
+  svg(root,'polygon',{points:points(v),fill:'#e6ae54'});
+ }
+ line(t.path,t.widthMil,'#ff765d',{class:'new'});
+ line([t.at,t.to],.9,'#ff917a',{class:'air','stroke-dasharray':'2 2'});
+ svg(root,'circle',{cx:t.at[0],cy:-t.at[1],r:1.3,fill:'white'});
+ el('code',t.at.map(length).join(', ')+' → '+t.to.map(length).join(', '),card);
+ el('p','规则 '+t.rule+'　邻近异网走线及过孔最小净距 '+(t.minOtherTrackMil==null?'未测得':length(t.minOtherTrackMil)+' mil'),card);
+ if(t.regions.length)el('p','已纳入间距区 '+t.regions.map(id=>request.regions.find(r=>r.id===id).safeRule).join('、'),card).className='tip';
+ if(t.holeNote)el('p','文件未声明孔，接口返回圆孔。本图按文件绘制，请核对钻孔输出。',card).className='tip';
+}
+function tally(){
+ $('#save').disabled=!sel.size;
+ $('#tally').textContent='已选择 '+sel.size+' / '+selection.length+' 组';
+ for(const [i,btn] of [...$('nav').children].entries()){
+  const group=selection[i];btn.textContent=(sel.has(group.name)?'✓ ':'')+group.name;
+  btn.setAttribute('aria-pressed',String(group===active));
+ }
+}
+function show(group){
+ active=group;$('#enable').checked=sel.has(group.name);
+ $('#title').textContent=group.name+'　补线后长度差 '+length(group.traces[0].skewMil)+' mil';
+ $('main').replaceChildren();group.traces.forEach(draw);tally();
+}
+for(const group of selection)el('button',group.name,$('nav')).onclick=()=>show(group);
+$('#enable').onchange=e=>{if(e.target.checked)sel.add(active.name);else sel.delete(active.name);tally()};
+$('#toggle').onclick=e=>{const before=document.body.classList.toggle('before');e.target.textContent=before?'查看补线':'查看断路'};
+$('#save').onclick=()=>{
+ if(!sel.size)return;
+ const list=selection.filter(g=>sel.has(g.name)).flatMap(g=>g.traces);
+ const jobs=request.jobs.filter(j=>list.some(t=>t.net===j.net));
+ const regions=request.regions.filter(r=>list.some(t=>t.regions.includes(r.id)));
+ const blob=new Blob([JSON.stringify({...request,jobs,regions},null,2)],{type:'application/json'});
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='terminal-selection.json';link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+show(selection[0]);
+</script></html>

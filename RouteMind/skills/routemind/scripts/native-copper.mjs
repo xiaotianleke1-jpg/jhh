@@ -59,6 +59,14 @@ function geometry(b,response,probe){
   }
   return missing;
 }
+export function verifyNativeTracks(b,lines,lengths,target){
+  read(lines,b.uuid,target);read(lengths,b.uuid,target);
+  const missing=geometry(b,lines,{source:b.digest,check:[]});
+  check(!missing.length,'宿主直线清单不完整');
+  const report=nativeLengths(b,lengths);
+  check(!report.differences.length,'差分网络长度与宿主不一致');
+  return report;
+}
 export function reconcileLines(src,hash,lines,lengths,drc){
   const request=probeRequest(src,lines,hash),b=parseBoard(src),target=lines.value.target;
   read(lengths,b.uuid,target);

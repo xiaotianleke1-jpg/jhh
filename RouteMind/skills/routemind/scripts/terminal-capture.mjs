@@ -1,0 +1,44 @@
+// Read-only. The user or calling agent must activate the PCB in an isolated
+// headless offline project before capture. Never open, save or close sessions.
+import {execFileSync} from 'node:child_process';
+import {readFileSync,writeFileSync,existsSync,realpathSync} from 'node:fs';
+import {resolve,dirname,extname,basename} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {parseBoard,sha} from './copper.mjs';
+import {terminalScan} from './terminals.mjs';
+
+const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+export function captureTerminals(session,file,prefix,run=execFileSync){
+  check(typeof session==='string'&&/^[a-z0-9-]+$/i.test(session)&&file&&prefix,'需要离线会话 ID、板图文件和新报告前缀');
+  const board=realpathSync(file),src=readFileSync(board,'utf8'),b=parseBoard(src);
+  const scripts={net:'legacy-net',pads:'native-pads',drc:'native-check',lines:'native-lines',lengths:'native-pair-lengths'};
+  const path=k=>resolve(prefix+'-'+k+'.json');
+  const keys=['fmt',...Object.keys(scripts)];
+  check(keys.every(k=>!existsSync(path(k))),'需要未使用的报告前缀');
+  const invoke=(...args)=>{
+    const result=JSON.parse(run('lceda-pro',args,{encoding:'utf8',maxBuffer:128*1024*1024,windowsHide:true,timeout:480000}));
+    check(result?.ok===true,result?.error?.message||'嘉立创 CLI 采集失败');
+    return result;
+  };
+  function confirm(){
+    const sessions=invoke('session','list').value.filter(s=>s.sessionId===session);
+    const s=sessions[0];
+    check(sessions.length===1&&s.origin==='cli'&&s.headless===true&&s.mode==='OFFLINE'&&s.status==='alive'&&
+      typeof s.path==='string'&&extname(s.path)==='.eprj3'&&extname(board)==='.epcb2'&&
+      basename(dirname(board)).toLowerCase()==='pcb'&&dirname(dirname(board))===dirname(realpathSync(s.path)),
+      '必须使用独立无头离线工程内的 PCB 文件');
+    check(sha(readFileSync(board))===b.digest,'采集期间板图已改变');
+  }
+  confirm();
+  const data={fmt:invoke('format','validate','--file',board,'--max-problems','12000')};
+  for(const [key,name] of Object.entries(scripts)){
+    const script=fileURLToPath(new URL('./'+name+'.js.txt',import.meta.url));
+    const extra=key==='lines'?['--args',JSON.stringify({full:true,check:[],source:b.digest,uuid:b.uuid})]:[];
+    data[key]=invoke('invoke','--session',session,'--code-file',script,...extra,'--timeout','420000');
+    check(data[key]?.value?.target?.uuid===b.uuid,'当前图页不符');
+  }
+  confirm();
+  const report=terminalScan(src,data,true);
+  for(const k of keys)writeFileSync(path(k),JSON.stringify(data[k]),{flag:'wx'});
+  return report;
+}

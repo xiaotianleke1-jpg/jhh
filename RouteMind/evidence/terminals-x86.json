@@ -1,0 +1,387 @@
+{
+  "status": "HOLD",
+  "source": "cfe3ab307ea41c98c123a39860980d9b530bd25b74eafe224300782f4c1c2fb4",
+  "candidateSha256": "ce1c5fc5722cdf863ab8d88f2a7104dd09b3c93769c97827c7b34b7e3e854e31",
+  "jobs": [
+    {
+      "name": "DP84",
+      "net": "USB_PN1",
+      "id": "1b30bed7d1b3b9a1",
+      "end": "b",
+      "at": [
+        580.19,
+        -4318.06
+      ],
+      "layer": 2,
+      "widthMil": 4.5,
+      "status": "OPEN",
+      "distanceMil": 26.68,
+      "pad": "87f62922f35e9905ie22",
+      "label": "USB1.11",
+      "to": [
+        580.19,
+        -4291.38
+      ],
+      "guard": true,
+      "kind": "OVAL",
+      "hole": "SLOT",
+      "holeNote": null,
+      "path": [
+        [
+          580.19,
+          -4318.06
+        ],
+        [
+          580.19,
+          -4291.38
+        ]
+      ],
+      "lengthMil": 26.68,
+      "regions": [],
+      "minOtherTrackMil": 14.66239,
+      "rule": "85OHM",
+      "ids": [
+        "8c5385d6962671c2"
+      ],
+      "skewMil": 0.291413
+    },
+    {
+      "name": "DP84",
+      "net": "USB_PP1",
+      "id": "ebba6a2d2f4aae87",
+      "end": "b",
+      "at": [
+        580.19,
+        -4343.44
+      ],
+      "layer": 2,
+      "widthMil": 4.5,
+      "status": "OPEN",
+      "distanceMil": 26.68,
+      "pad": "87f62922f35e9905ie27",
+      "label": "USB1.12",
+      "to": [
+        580.19,
+        -4370.12
+      ],
+      "guard": true,
+      "kind": "OVAL",
+      "hole": "SLOT",
+      "holeNote": null,
+      "path": [
+        [
+          580.19,
+          -4343.44
+        ],
+        [
+          580.19,
+          -4370.12
+        ]
+      ],
+      "lengthMil": 26.68,
+      "regions": [],
+      "minOtherTrackMil": 14.66239,
+      "rule": "85OHM",
+      "ids": [
+        "adbaeea821796891"
+      ],
+      "skewMil": 0.291413
+    },
+    {
+      "name": "DP80",
+      "net": "USB_PN2",
+      "id": "cc685f9421b4b551",
+      "end": "a",
+      "at": [
+        429.59,
+        -4326
+      ],
+      "layer": 1,
+      "widthMil": 4.5,
+      "status": "OPEN",
+      "distanceMil": 48.960074,
+      "pad": "87f62922f35e9905ie23",
+      "label": "USB1.2",
+      "to": [
+        464.21,
+        -4291.38
+      ],
+      "guard": true,
+      "kind": "OVAL",
+      "hole": "SLOT",
+      "holeNote": null,
+      "path": [
+        [
+          429.59,
+          -4326
+        ],
+        [
+          464.21,
+          -4291.38
+        ]
+      ],
+      "lengthMil": 48.960074,
+      "regions": [
+        "c3c250c6bb4ac9ce"
+      ],
+      "minOtherTrackMil": 5,
+      "rule": "85OHM",
+      "ids": [
+        "971bca1ec7459a88"
+      ],
+      "skewMil": 2.709082
+    },
+    {
+      "name": "DP80",
+      "net": "USB_PP2",
+      "id": "ada42cc506788441",
+      "end": "b",
+      "at": [
+        429.59,
+        -4335.5
+      ],
+      "layer": 1,
+      "widthMil": 4.5,
+      "status": "OPEN",
+      "distanceMil": 48.960074,
+      "pad": "87f62922f35e9905ie24",
+      "label": "USB1.3",
+      "to": [
+        464.21,
+        -4370.12
+      ],
+      "guard": true,
+      "kind": "OVAL",
+      "hole": "SLOT",
+      "holeNote": null,
+      "path": [
+        [
+          429.59,
+          -4335.5
+        ],
+        [
+          464.21,
+          -4370.12
+        ]
+      ],
+      "lengthMil": 48.960074,
+      "regions": [
+        "c3c250c6bb4ac9ce"
+      ],
+      "minOtherTrackMil": 5,
+      "rule": "85OHM",
+      "ids": [
+        "a410ec0e95660e56"
+      ],
+      "skewMil": 2.709082
+    },
+    {
+      "name": "DP162",
+      "net": "CLK_PCIE1#",
+      "id": "039059fe597ae303",
+      "end": "b",
+      "at": [
+        938.6,
+        -5980.1
+      ],
+      "layer": 1,
+      "widthMil": 4.5,
+      "status": "OPEN",
+      "distanceMil": 19.6,
+      "pad": "e8cba3b2a2ad27daie59",
+      "label": "U5.16",
+      "to": [
+        958.2,
+        -5980.1
+      ],
+      "guard": true,
+      "kind": "POLYGON",
+      "hole": null,
+      "holeNote": "POLYGON_HOLE_API",
+      "path": [
+        [
+          938.6,
+          -5980.1
+        ],
+        [
+          958.2,
+          -5980.1
+        ]
+      ],
+      "lengthMil": 19.6,
+      "regions": [],
+      "minOtherTrackMil": 8.981966,
+      "rule": "85OHM",
+      "ids": [
+        "0fc64702e426a372"
+      ],
+      "skewMil": 0.38626
+    }
+  ],
+  "added": 5,
+  "warning": "独立重开核对已完成。保留复核状态，未重铺或验证实际钻孔、回流路径、时序和电气性能。",
+  "ratlines": [
+    5,
+    0
+  ],
+  "drc": [
+    61,
+    50
+  ],
+  "resolved": [
+    "Connection Error",
+    "Connection Error",
+    "Connection Error",
+    "Connection Error",
+    "Connection Error",
+    "Connection Error",
+    "Connection Error",
+    "Connection Error",
+    "Connection Error",
+    "Connection Error",
+    "Differential Pair Error"
+  ],
+  "nativeLengths": [
+    234,
+    234
+  ],
+  "nativeLines": [
+    37298,
+    37303
+  ],
+  "pads": 6521,
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "before": {
+    "OPEN": 5,
+    "AT_PAD": 0,
+    "REVIEW": 0
+  },
+  "after": {
+    "OPEN": 0,
+    "AT_PAD": 5,
+    "REVIEW": 0
+  },
+  "request": {
+    "sha256": "cfe3ab307ea41c98c123a39860980d9b530bd25b74eafe224300782f4c1c2fb4",
+    "acceptIgnored": 284,
+    "acceptDeleted": 16427,
+    "regions": [
+      {
+        "id": "c3c250c6bb4ac9ce",
+        "safeRule": "BGA",
+        "clearanceMil": 5
+      }
+    ],
+    "jobs": [
+      {
+        "net": "USB_PN1",
+        "pad": "87f62922f35e9905ie22",
+        "label": "USB1.11",
+        "widthMil": 4.5,
+        "rule": "85OHM",
+        "clearanceMil": 5,
+        "maxLengthMil": 60,
+        "maxSkewMil": 5
+      },
+      {
+        "net": "USB_PP1",
+        "pad": "87f62922f35e9905ie27",
+        "label": "USB1.12",
+        "widthMil": 4.5,
+        "rule": "85OHM",
+        "clearanceMil": 5,
+        "maxLengthMil": 60,
+        "maxSkewMil": 5
+      },
+      {
+        "net": "USB_PN2",
+        "pad": "87f62922f35e9905ie23",
+        "label": "USB1.2",
+        "widthMil": 4.5,
+        "rule": "85OHM",
+        "clearanceMil": 5,
+        "maxLengthMil": 60,
+        "maxSkewMil": 5
+      },
+      {
+        "net": "USB_PP2",
+        "pad": "87f62922f35e9905ie24",
+        "label": "USB1.3",
+        "widthMil": 4.5,
+        "rule": "85OHM",
+        "clearanceMil": 5,
+        "maxLengthMil": 60,
+        "maxSkewMil": 5
+      },
+      {
+        "net": "CLK_PCIE1#",
+        "pad": "e8cba3b2a2ad27daie59",
+        "label": "U5.16",
+        "widthMil": 4.5,
+        "rule": "85OHM",
+        "clearanceMil": 5,
+        "maxLengthMil": 60,
+        "maxSkewMil": 5,
+        "reviewPolygonHole": true
+      }
+    ]
+  },
+  "control": "ddb1411b7b6e90933f1ac3748c4fc4572d0fcc3b93a0df04d5e594a847d28349",
+  "controlCounts": {
+    "OPEN": 0,
+    "AT_PAD": 5,
+    "REVIEW": 0
+  },
+  "restoredGeometry": 5,
+  "unchangedExistingRows": true,
+  "pcbOnly": true,
+  "pours": {
+    "status": "HOLD",
+    "source": "ce1c5fc5722cdf863ab8d88f2a7104dd09b3c93769c97827c7b34b7e3e854e31",
+    "saved": "3edc2f8a808d733d3e6ea37844d676a3c467383066af68a22acacebd5b89e085",
+    "candidateSha256": "e2ee33bab540957d1eab8455eaa0be7c65ebb4e4debf9271db531e84fb87dda7",
+    "preservedLibraryDocs": [
+      "SYMBOL/d9ed428952f71f9b",
+      "FOOTPRINT/194475aa6aa63266",
+      "FOOTPRINT/c79c9d432c293f85_299e48265afc81a436490e63d0d1a5a3",
+      "FOOTPRINT/c79c9d432c293f85_52b3ecea894c6d946e3f75c4bedd191b",
+      "FOOTPRINT/c79c9d432c293f85_87b8fc99ba3bcb42b9916577914bca0d",
+      "FOOTPRINT/c79c9d432c293f85_b956f1bc4c24a94b3dd51c0c94a33f3d",
+      "FOOTPRINT/c79c9d432c293f85_87369d58ae60195d5934c6c189b4ef45",
+      "FOOTPRINT/c79c9d432c293f85_7d8d940cc73f4e63cc57745efddc699c",
+      "FOOTPRINT/c79c9d432c293f85_9a15193e3941548f5bbafb83ce155c36",
+      "FOOTPRINT/c79c9d432c293f85_72aa6496ca9f238bfeda06fc4b6fbe3f",
+      "FOOTPRINT/c79c9d432c293f85_78019df235325db3e1616d75da207f3a",
+      "FOOTPRINT/c79c9d432c293f85_d84b2a8e27f68b866caa23cb1bd58cce",
+      "FOOTPRINT/c79c9d432c293f85_0c41118b396ed7def7711f54e19ec37f",
+      "DEVICE/56a76be0394f5c7b"
+    ],
+    "outlines": 94,
+    "changed": 94,
+    "skippedDisplay": 13,
+    "preservedSelectors": [
+      "DP158",
+      "DP161"
+    ],
+    "warning": "已核对重铺前、重铺后及提取缓存后重开的 PCB。仍需复核封装、孔属性、原理图及电气性能。",
+    "matchedLengths": 234,
+    "pads": 6521,
+    "nativeLines": 37303,
+    "ratlines": 0,
+    "unchangedDRC": 50,
+    "format": {
+      "error": 0,
+      "warning": 0,
+      "info": 1
+    }
+  },
+  "negativeTests": [
+    "unreviewed region",
+    "partial differential pair",
+    "unreviewed polygon hole"
+  ]
+}

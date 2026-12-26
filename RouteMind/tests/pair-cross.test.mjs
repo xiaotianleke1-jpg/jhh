@@ -92,4 +92,12 @@ test('isolate only regenerated caches, refuse rule, line, selector or outline dr
     assert.throws(()=>isolatePours(input,trial,probe));
   assert.throws(()=>isolatePours(input.replace('DP9','DP1'),save.replace('DP9','DP1'),probe));
   assert.throws(()=>isolatePours(input,save,{}));
+  const uuid='0123456789abcdef',head=row('DOCHEAD',undefined,{uuid,docType:'FOOTPRINT'});
+  const library=head+row('META','meta',{title:'unplaced'});
+  assert.throws(()=>isolatePours(library+input,save,probe),/记录缺失/);
+  assert.equal(isolatePours(library+input,save,probe,true).candidate,library+candidate);
+  assert.throws(()=>isolatePours(library+input,head+save,probe,true),/记录缺失/);
+  const link=row('ATTR','used',{key:'Footprint',value:uuid});
+  assert.throws(()=>isolatePours(library+input+link,save+link,probe,true),/仍有引用/);
+  assert.throws(()=>isolatePours(library+input,save.replace('"gap":10','"gap":1'),probe,true));
 });

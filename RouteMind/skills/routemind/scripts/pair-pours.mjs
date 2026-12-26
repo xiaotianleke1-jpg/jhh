@@ -31,15 +31,35 @@ function index(text){
 // Isolate fill cache data. The only allowed host-only differences are
 // document bookkeeping, display preferences, and empty obsolete selectors.
 // None are ever copied to the output. Always require another native check.
-export function isolatePours(original,saved,raw){
+export function isolatePours(original,saved,raw,preserveUnused=false){
   const a=index(original),b=index(saved),v=raw?.value;
   check(a.pcb===b.pcb&&raw?.ok===true&&v?.action==='repour-copy'&&v.target?.documentType===3&&
     'PCB/'+v.target.uuid===a.pcb&&v.pours?.outlines===a.outlines.size&&v.pours.rebuilt===a.outlines.size&&
     v.before?.active==='active'&&v.after?.active==='active'&&v.after?.ratlines?.length===0,'重铺证据不完整或仍有飞线');
   const preservedSelectors=[],seen=new Set();
+  const restored=new Set();
+  if(preserveUnused===true){
+    // The host may prune complete embedded library documents when saving.
+    // Never accept a partial removal or the loss of a referenced definition.
+    const retained=new Set(Array.from(b.items.values(),r=>r.doc));
+    for(const {doc,h} of a.items.values())if(h.type==='DOCHEAD'&&!retained.has(doc)){
+      check(/^(SYMBOL|FOOTPRINT|DEVICE)\/(?:[a-f0-9]{16}_)?(?:[a-f0-9]{16}|[a-f0-9]{32})$/.test(doc),
+        '未知文档被移除 '+doc);
+      restored.add(doc);
+    }
+    if(restored.size){
+      const refs=Array.from(a.items.values(),r=>restored.has(r.doc)?'':a.rows[r.i]).join('\n')+'\n'+saved;
+      const decoded=refs.replace(/\\u([A-Fa-f0-9]{4})/g,(_,v)=>String.fromCharCode(parseInt(v,16))).toLowerCase();
+      for(const doc of restored){
+        const id=doc.split('/')[1].split('_').at(-1);
+        check(!decoded.includes(id),'被移除的库文档仍有引用 '+doc);
+      }
+    }
+  }
   let skippedDisplay=0,changed=0;
   for(const key of new Set([...a.items.keys(),...b.items.keys()])){
     const old=a.items.get(key),now=b.items.get(key),{h,doc}=old??now;
+    if(old&&!now&&restored.has(doc))continue;
     if(!old&&doc===a.pcb&&h.type==='PRIMITIVE'&&now.v){
       check(Object.keys(JSON.parse(now.v)).every(k=>['display','color'].includes(k)),'出现未知显示设置');
       skippedDisplay++;continue;
@@ -74,5 +94,6 @@ export function isolatePours(original,saved,raw){
   check(seen.size===a.outlines.size,'未覆盖全部有效铺铜轮廓');
   const candidate=a.rows.join('\n');
   return {candidate,report:{status:'HOLD',source:sha(original),saved:sha(saved),candidateSha256:sha(candidate),
+    ...(restored.size?{preservedLibraryDocs:[...restored]}:{}),
     outlines:seen.size,changed,skippedDisplay,preservedSelectors,warning:'只提取了重铺后的 POURED 数据。须在新副本中复查飞线、原生 DRC 和格式。'}};
 }

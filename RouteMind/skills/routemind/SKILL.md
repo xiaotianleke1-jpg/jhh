@@ -7,6 +7,13 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 基于 easyeda/easyeda-cli-skill 的扩展工作流。先做离线诊断和改错，再做分组布线。脚本相对本文件所在目录解析，Node.js 22+，无需 npm 依赖。所有板上数值使用 mil。保留原件，不向云端传输工程。
 
+## 特殊焊盘上的差分线头
+
+1. 遇到 FREE_END 时，先区分原生断路和仅有离线提示的线头。只在已激活 PCB 的独立无头离线项目中运行 `node scripts/routemind.mjs capture-terminals session-id board.epcb2 prefix`。核实实际文件路径属于该项目的 pcb 子目录。程序会采集六份原生报告，核对前后指纹并输出判断。旧格式、未解析封装、网表不符或报告不完整时先完成前置复核。报告留本机。
+2. 对 AT_PAD 保留提示并展示原生读数，不补线。REVIEW 交人工复核。只对 OPEN 且已核对设计意图的目标拟定 JSON。填入 sha256、acceptIgnored、acceptDeleted 和 jobs。逐项复制 net、label、pad、widthMil。结合板图默认差分规则和任务范围确定 rule、clearanceMil、maxLengthMil、maxSkewMil。regions 默认为空数组。只有单独复核过的纯 SAFE 约束区才能列入，逐个写入 id、safeRule 和 clearanceMil。不得把禁布区当作间距区。多边形孔属性存在差异时须单独核对后才可在副本试算中使用 reviewPolygonHole。保留钻孔警告。
+3. 用 `repair-terminals board.epcb2 prefix request.json - preview.html` 先预览。用户可在页面里按差分对选择范围、导出新的请求。用 `repair-terminals board.epcb2 prefix request.json out.candidate.epcb2` 写入新副本。任何一项失败均不输出部分修复。把候选放进全新离线工程后重新采集报告，用 `recheck-terminals board.epcb2 prefix request.json out.candidate.epcb2 after-prefix [review.html]` 验证。
+4. 重铺只能在独立副本执行。使用 `isolate-pours` 隔离缓存，只有核对被整份移除的库文档在板上无引用时才可显式指定 `--preserve-unused` 保留原库。再将隔离结果放入新工程采集并运行 `recheck-terminal-pours`。参数见 --help。上述流程退出码 2 表示 HOLD。保留未处理违规，禁止据此宣布可制造。
+
 ## 物理焊盘与封装引用
 
 1. 对已迁移的顶层器件，在离线副本中用 `scripts/legacy-net.js.txt` 和 `scripts/native-pads.js.txt` 读取同一 PCB 页。保存完整的 -net.json 和 -pads.json。用 `node scripts/routemind.mjs pad-audit board.epcb2 net.json pads.json` 对照物理焊盘、器件、网络和坐标。加载前后核对磁盘指纹。不得以离线位置偏差为由搬动器件。

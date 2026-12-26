@@ -148,6 +148,14 @@ function inspect(src,nets,probe){
     inherited,shadowed,shifted,notes,warning:'仅核对当前 PCB 副本的焊盘身份、位置、网络和支持的几何属性。孔属性疑点须单独确认，未核对原理图、覆铜或制造要求。'}};
 }
 export function padAudit(src,nets,probe){return inspect(src,nets,probe).report;}
+// Keep guards intact for all routing. A host pad ID is only a terminal
+// candidate when all independent links and the offline coordinates agree.
+export function physicalState(src,nets,probe){
+  const state=inspect(src,nets,probe);
+  check(!state.report.inherited.length&&!state.report.shadowed.length,'先复核并补齐封装引用');
+  verifyCoverage(state);
+  return state;
+}
 function hidden(r){
   const v=r.v;
   return v.keyVisible===false&&v.valueVisible===false&&v.locked===false&&!v.groupId&&!v.groupID&&!v.partitionId;

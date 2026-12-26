@@ -8,6 +8,8 @@ import * as cross from './crossover.mjs';
 import * as mixed from './mixed.mjs';
 import * as layout from './layout.mjs';
 import * as differential from './differential.mjs';
+import {example,simulated,request as terminalRequest} from './terminal-fixture.mjs';
+import {repairTerminals,terminalPage} from '../skills/routemind/scripts/terminals.mjs';
 import {routePair} from '../skills/routemind/scripts/pair-route.mjs';
 import {pairWindow} from '../skills/routemind/scripts/pair-window.mjs';
 import {placeRoute,verifyLayout} from '../skills/routemind/scripts/place.mjs';
@@ -20,6 +22,15 @@ const folder=mkdtempSync(join(tmpdir(),'routemind-'));
 const save=(n,s)=>writeFileSync(join(folder,n),typeof s==='string'?s:JSON.stringify(s,null,2));
 console.log('演示数据目录',folder);
 save('rules.json',rules);
+{
+  const src=example(),data=simulated(src),req=terminalRequest(src);
+  const {candidate,report}=repairTerminals(src,data,req);
+  save('terminal.epcb2',src);save('terminal.request.json',req);
+  for(const [k,snap] of Object.entries(data))save('sim-'+k+'.json',snap);
+  save('terminal.candidate.epcb2',candidate);
+  save('terminal.html',terminalPage(src,data,req,report));
+  console.log('terminal (simulated)',report.added,report.status);
+}
 {
   const {source,request}=differential;
   const {candidate,report}=routePair(source,request);

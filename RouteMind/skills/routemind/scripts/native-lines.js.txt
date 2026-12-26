@@ -9,7 +9,7 @@ const verify=async()=>{
 };
 if(!args.check){await verify();return {target,ids};}
 const {check,uuid,source}=args;
-if(target.uuid!==uuid||!Array.isArray(check)||!check.length||check.length>2000||!check.every(s=>typeof s==='string'&&s.length))throw Error('核对清单不完整');
+if(target.uuid!==uuid||!Array.isArray(check)||(!check.length&&args.full!==true)||check.length>2000||!check.every(s=>typeof s==='string'&&s.length))throw Error('核对清单不完整');
 const absent=[];
 for(const id of check){
  if(!ids.includes(id)&&await lines.get(id)===undefined)absent.push(id);
