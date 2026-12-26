@@ -1,0 +1,168 @@
+{
+  "status": "HOLD",
+  "source": "fa69e8bac43722348832926805e9a0fa03e36ab5505767ba7dfe8bee39c490ac",
+  "sha256": "66328b971331e3b08bd21a74c57db3fc2c203a4144d106c271b36027ce475a75",
+  "uuid": "c79c9d432c293f85",
+  "before": {
+    "status": "HOLD",
+    "sha256": "fa69e8bac43722348832926805e9a0fa03e36ab5505767ba7dfe8bee39c490ac",
+    "pairs": 117,
+    "legs": 234,
+    "matched": 228,
+    "curved": [
+      {
+        "name": "DP134",
+        "net": "PCIE7_RXP",
+        "measured": 4029.050253,
+        "native": 4029.050253,
+        "arcs": 1,
+        "deltaMil": 0
+      },
+      {
+        "name": "DP127",
+        "net": "SATA_RXN3",
+        "measured": 831.592993,
+        "native": 831.592993,
+        "arcs": 2,
+        "deltaMil": 0
+      },
+      {
+        "name": "DP127",
+        "net": "SATA_RXP3",
+        "measured": 830.680421,
+        "native": 830.680421,
+        "arcs": 4,
+        "deltaMil": 0
+      }
+    ],
+    "differences": [
+      {
+        "name": "AUX_SENSE_",
+        "net": "AUX_SENSE_N",
+        "measured": 2810.082862,
+        "native": 2809.982862,
+        "arcs": 0,
+        "deltaMil": 0.1
+      },
+      {
+        "name": "AUX_SENSE_",
+        "net": "AUX_SENSE_P",
+        "measured": 2811.815036,
+        "native": 2811.715036,
+        "arcs": 0,
+        "deltaMil": 0.1
+      },
+      {
+        "name": "DP50",
+        "net": "EXP_A_RX_4_DN",
+        "measured": 3379.243473,
+        "native": 3379.143473,
+        "arcs": 0,
+        "deltaMil": 0.1
+      },
+      {
+        "name": "DP50",
+        "net": "EXP_A_RX_4_DP",
+        "measured": 3378.691306,
+        "native": 3378.591306,
+        "arcs": 0,
+        "deltaMil": 0.1
+      },
+      {
+        "name": "DP40",
+        "net": "EXP_A_TX_5_DN",
+        "measured": 3078.373633,
+        "native": 3078.273633,
+        "arcs": 0,
+        "deltaMil": 0.1
+      },
+      {
+        "name": "DP40",
+        "net": "EXP_A_TX_5_DP",
+        "measured": 3078.117238,
+        "native": 3078.017238,
+        "arcs": 0,
+        "deltaMil": 0.1
+      }
+    ],
+    "warning": "核对实际布线几何长度，不是传播延迟、阻抗或信号完整性验证。"
+  },
+  "after": {
+    "status": "HOLD",
+    "sha256": "66328b971331e3b08bd21a74c57db3fc2c203a4144d106c271b36027ce475a75",
+    "pairs": 117,
+    "legs": 234,
+    "matched": 234,
+    "curved": [
+      {
+        "name": "DP134",
+        "net": "PCIE7_RXP",
+        "measured": 4029.050253,
+        "native": 4029.050253,
+        "arcs": 1,
+        "deltaMil": 0
+      },
+      {
+        "name": "DP127",
+        "net": "SATA_RXN3",
+        "measured": 831.592993,
+        "native": 831.592993,
+        "arcs": 2,
+        "deltaMil": 0
+      },
+      {
+        "name": "DP127",
+        "net": "SATA_RXP3",
+        "measured": 830.680421,
+        "native": 830.680421,
+        "arcs": 4,
+        "deltaMil": 0
+      }
+    ],
+    "differences": [],
+    "warning": "核对实际布线几何长度，不是传播延迟、阻抗或信号完整性验证。"
+  },
+  "removed": 311,
+  "retained": 37303,
+  "affectedNets": 25,
+  "retainedShort": 32,
+  "warning": "仅验证当前宿主加载的直线、PCB 网表、差分线长、规则及 DRC 报告，未做重铺、原理图比对或生产签核。",
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "unchangedViolations": 50,
+  "ratlines": 0,
+  "nativeNetlistUnchanged": true,
+  "nativeLineGeometryUnchanged": true,
+  "guards": {
+    "圆角板框": 1,
+    "实心铜区": 107,
+    "圆形铜包络": 21,
+    "约束区域": 5,
+    "焊盘和孔包络": 52,
+    "封装区域": 4,
+    "槽孔": 9,
+    "多边形焊盘包络": 81
+  },
+  "arcs": 8,
+  "stillUnresolved": {
+    "重复的封装或位号属性": 4,
+    "未解析到封装": 3,
+    "未匹配的焊盘网络": 6
+  },
+  "declaredForReview": 297,
+  "dp50": {
+    "before": -1.221,
+    "after": 3
+  },
+  "offlinePairHints": {
+    "ENDPOINT_REVIEW": 29,
+    "FREE_END": 5,
+    "ARC_REVIEW": 2,
+    "DISCONNECTED": 2
+  },
+  "noRepour": true,
+  "pcbOnly": true
+}

@@ -1,13 +1,14 @@
 // Offline, constrained 45-degree corner tuning. Never modify rules or apply in place.
 import {parseBoard,lineDistance} from './copper.mjs';
 import {hit} from './features.mjs';
+import {trackDistance} from './arcs.mjs';
 import {pairScan} from './pairs.mjs';
 const check=(v,msg)=>{if(!v)throw Error(msg)};
 const eq=(a,b)=>a.every((x,i)=>x===b[i]);
 const len=s=>Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1]);
 const end=(s,p)=>eq(s.a,p)?s.b:eq(s.b,p)?s.a:null;
 const round=x=>+x.toFixed(8);
-const edge=(a,b)=>lineDistance(a.a,a.b,b.a,b.b)-a.r-b.r;
+const edge=(a,b)=>trackDistance(a,b,lineDistance)-a.r-b.r;
 function corner(board,lines,mid,extra,clearance){
   const [a,b]=[mid.a,mid.b];
   if(Math.abs(a[0]-b[0])<1e-5||Math.abs(Math.abs(a[0]-b[0])-Math.abs(a[1]-b[1]))>1e-7)return;
@@ -31,6 +32,8 @@ function corner(board,lines,mid,extra,clearance){
   let margin=Infinity;
   for(const [old,s] of changed){
     for(const f of board.features)if(hit(s,f,rules,lineDistance,true)!==undefined)return;
+    for(const f of board.guards)if(hit(s,f,rules,lineDistance,true)!==undefined)return;
+    for(const t of board.arcs)if(t.layer===s.layer&&edge(s,t)<clearance-1e-6)return;
     for(const t of board.shapes){
       if(changed.has(t)||(!t.via&&s.layer!==t.layer))continue;
       if(t.net===s.net&&[s.a,s.b].some(p=>end(t,p)&&end(old,p)))continue;
@@ -46,6 +49,7 @@ function corner(board,lines,mid,extra,clearance){
 }
 export function tunePairs(source,raw,request){
   const board=parseBoard(source),host=raw?.value,probe=host?.before;
+  check(!board.guardFailures.length&&!board.unsupportedArcNets.size,'存在无法确定范围的铜弧或避让轮廓');
   check(request?.sha256===board.digest&&request.acceptIgnored===board.ignored.length&&
     request.acceptDeleted===board.deleted,'请核对原板指纹和未覆盖记录数量');
   const {names,clearanceMil,maxStepMil}=request;

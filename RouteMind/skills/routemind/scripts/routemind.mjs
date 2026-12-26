@@ -19,12 +19,37 @@ import {viaFeedback} from './pair-feedback.mjs';
 import {isolatePours} from './pair-pours.mjs';
 import {migrateLegacy,recheckLegacy,recheckTuned} from './legacy.mjs';
 import {footprintAudit,footprintPage} from './footprint-review.mjs';
+import {nativeLengths,probeRequest,reconcileLines,recheckLines} from './native-copper.mjs';
 const read=path=>readFileSync(path,'utf8');
 const json=path=>JSON.parse(read(path).replace(/^\uFEFF/,''));
 const print=obj=>console.log(JSON.stringify(obj,null,2));
 const [cmd,...a]=process.argv.slice(2);
 try {
-  if(cmd==='footprints'&&[3,4].includes(a.length)){
+  if(cmd==='pair-lengths'&&a.length===2){
+    print(nativeLengths(parseBoard(read(a[0])),json(a[1])));process.exitCode=2;
+  }else if(cmd==='probe-lines'&&a.length===4){
+    const [file,ids,hash,out]=a;
+    if(!out.endsWith('.request.json'))throw Error('需要新的 .request.json 文件');
+    const probe=probeRequest(read(file),json(ids),hash);
+    writeFileSync(out,JSON.stringify(probe),{flag:'wx'});
+    print({source:hash,missing:probe.check.length,out});process.exitCode=2;
+  }else if(cmd==='reconcile-lines'&&[5,6].includes(a.length)){
+    const [file,hash,lines,lengths,drc,out]=a;
+    if(out&&!out.endsWith('.candidate.epcb2'))throw Error('需要新的 .candidate.epcb2 文件');
+    const {candidate,report}=reconcileLines(read(file),hash,json(lines),json(lengths),json(drc));
+    if(out)writeFileSync(out,candidate,{flag:'wx'});
+    print({...report,written:!!out});process.exitCode=2;
+  }else if(cmd==='recheck-lines'&&[5,6].includes(a.length)){
+    const [file,hash,first,trial,last,out]=a;
+    if(out&&!out.endsWith('.html'))throw Error('需要新的 .html 文件');
+    const load=prefix=>Object.fromEntries(['lines','lengths','drc','nets','format'].map(k=>[k,json(prefix+'-'+k+'.json')]));
+    const source=read(file),candidate=read(trial),report=recheckLines(source,hash,load(first),candidate,load(last));
+    if(out){
+      const board=parseBoard(source);
+      writeFileSync(out,pairReview(board,pairScan(board),parseBoard(candidate)),{flag:'wx'});
+    }
+    print(report);process.exitCode=2;
+  }else if(cmd==='footprints'&&[3,4].includes(a.length)){
     const [file,net,drc,out]=a;
     if(out&&!out.endsWith('.html'))throw Error('需要新的 .html 文件');
     const report=footprintAudit(read(file),json(net),json(drc));
@@ -195,6 +220,10 @@ try {
     console.log('routemind.mjs native-audit board.epcb2 netlists.json inspect.json');
     console.log('routemind.mjs migrate-legacy board.epcb2 format.json pcb-net.json sha256 [out.candidate.epcb2]');
     console.log('routemind.mjs footprints board.epcb2 pcb-net.json inspect.json [out.html]');
+    console.log('routemind.mjs pair-lengths board.epcb2 lengths.json');
+    console.log('routemind.mjs probe-lines board.epcb2 ids.json sha256 out.request.json');
+    console.log('routemind.mjs reconcile-lines board.epcb2 sha256 lines.json lengths.json inspect.json [out.candidate.epcb2]');
+    console.log('routemind.mjs recheck-lines board.epcb2 sha256 before-prefix out.candidate.epcb2 after-prefix [review.html]');
     console.log('routemind.mjs recheck-tuned board.epcb2 format.json pcb-net.json inspect.json request.json out.candidate.epcb2 new-format.json new-net.json new-inspect.json');
     console.log('routemind.mjs recheck-legacy board.epcb2 format.json pcb-net.json inspect.json sha256 out.candidate.epcb2 new-format.json new-net.json new-inspect.json');
     console.log('routemind.mjs fix-channels board.epcb2 netlists.json inspect.json sha256 [out.candidate.epcb2]');

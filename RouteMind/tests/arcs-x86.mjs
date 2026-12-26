@@ -1,0 +1,46 @@
+// Native traces and differential lengths from two independently reopened PCB copies.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {parseBoard,sha} from '../skills/routemind/scripts/copper.mjs';
+import {pairScan} from '../skills/routemind/scripts/pairs.mjs';
+import {recheckLines,probeRequest} from '../skills/routemind/scripts/native-copper.mjs';
+const root=process.argv[2],read=f=>readFileSync(join(root,f),'utf8'),json=f=>JSON.parse(read(f).replace(/^\uFEFF/,''));
+const load=prefix=>Object.fromEntries(['nets','format','drc','lines','lengths'].map(k=>[k,json(prefix+'-'+k+'.json')]));
+const original=read('combined.candidate.epcb2'),trial=read('reconciled.candidate.epcb2');
+assert.ok(original===read('arclab/pcb/PCB.epcb2')&&trial===read('arcfix/pcb/PCB.epcb2'));
+const hash='fa69e8bac43722348832926805e9a0fa03e36ab5505767ba7dfe8bee39c490ac';
+assert.equal(sha(original),hash);
+assert.equal(sha(trial),'66328b971331e3b08bd21a74c57db3fc2c203a4144d106c271b36027ce475a75');
+const probe=probeRequest(original,json('arclab-ids.json'),hash);
+assert.deepEqual(probe,json('line-check.request.json'));
+const first=load('arclab'),last=load('arcfix');
+const result=recheckLines(original,hash,first,trial,last);
+assert.deepEqual([result.removed,result.retained,result.retainedShort,result.affectedNets],[311,37303,32,25]);
+assert.deepEqual([result.before.matched,result.after.matched,result.after.pairs],[228,234,117]);
+assert.ok(result.before.differences.every(d=>d.deltaMil===.1));
+assert.equal(result.unchangedViolations,50);assert.equal(result.ratlines,0);
+const b=parseBoard(original),z=parseBoard(trial);
+const pre=pairScan(b),post=pairScan(z);
+const withoutArc=pairScan({...z,arcs:[]},{name:'DP134'}).pairs[0];
+assert.ok(withoutArc.issues.includes('DISCONNECTED'));
+const selected=post.pairs.filter(p=>['DP50','DP134','DP127'].includes(p.name));
+assert.equal(selected.length,3);
+const curve=selected.find(p=>p.name==='DP134').legs[0];
+assert.deepEqual([curve.parts,curve.looseEnds.length,curve.lengthMil,curve.arcMil],[1,0,4029.050253,7.461275]);
+assert.ok(probe.check.includes('4890cb88160b679d'));
+const nearest=pre.pairs.find(p=>p.name==='DP50').nearest;
+assert.equal(nearest.gapMil,-1.221);assert.equal(nearest.b,'4890cb88160b679d');
+assert.equal(selected.find(p=>p.name==='DP50').nearest.gapMil,3);
+assert.equal(z.arcs.length,8);assert.equal(z.guards.length,280);
+assert.deepEqual(z.guardFailures,[]);
+const guarded=new Set([...z.arcs,...z.guards].map(x=>x.id));
+const unhandled=z.unsupported.filter(u=>!guarded.has(u.id));
+assert.equal(unhandled.length,13);
+const counts=items=>Object.fromEntries(Object.entries(Object.groupBy(items,v=>v.reason)).map(([k,v])=>[k,v.length]));
+const changed=structuredClone(last);
+changed.lines.value.shapes[0][3]+=.01;
+assert.throws(()=>recheckLines(original,hash,first,trial,changed),/直线属性/);
+console.log(JSON.stringify({...result,guards:counts(z.guards),arcs:z.arcs.length,stillUnresolved:counts(unhandled),
+  declaredForReview:z.ignored.length,dp50:{before:nearest.gapMil,after:3},offlinePairHints:post.counts,
+  noRepour:true,pcbOnly:true},null,2));

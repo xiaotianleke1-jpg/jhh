@@ -7,6 +7,13 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 基于 easyeda/easyeda-cli-skill 的扩展工作流。先做离线诊断和改错，再做分组布线。脚本相对本文件所在目录解析，Node.js 22+，无需 npm 依赖。所有板上数值使用 mil。保留原件，不向云端传输工程。
 
+## 圆弧与原生图元对照
+
+1. 差分对显示断线、接触或长度有差异时，先用 `scripts/native-pair-lengths.js.txt` 在已激活的独立 PCB 副本读取原生长度。运行 `node scripts/routemind.mjs pair-lengths board.epcb2 lengths.json`。两点圆弧可读且受保护。中心弧或未知弧停止自动重布。圆弧不计入直线平行覆盖。
+2. 通过 `scripts/native-lines.js.txt` 读取宿主 ID，再运行 `probe-lines board.epcb2 ids.json sha256 out.request.json`。只有直线 ID 集存在差异才需要下一步。将查询 JSON 作为 --args 再运行原生脚本以独立核对缺失对象和全部保留直线。禁止按线长阈值批量删除。
+3. 使用 `reconcile-lines board.epcb2 sha256 lines.json lengths.json inspect.json [out.candidate.epcb2]`，仅预演或输出新的副本。输入和候选各使用一个隔离工程，采集同前缀的 -lines、-lengths、-nets、-drc 和 -format 五份 JSON，分别对应 native-lines、native-pair-lengths、legacy-net、只读 native-check 及完整格式检查。两次原生直线查询传入相同清单。用 `recheck-lines board.epcb2 sha256 before-prefix out.candidate.epcb2 after-prefix [review.html]` 逐项比较，保留 HOLD。
+4. 差分布线和调长使用圆弧、受支持的实心铜、槽孔、特殊焊盘和板框的保守避让范围。不得用这些避让形状推断电气连接，仍要说明未建模、覆铜、重复属性和缺失的封装。无法获得新鲜宿主证据时保留原始记录。
+
 ## 旧板兼容与封装复核
 
 1. 对旧版板图，在独立副本采集完整的 `lceda-pro format validate --file board.epcb2 --max-problems 12000` 输出。激活目标 PCB 后用 `scripts/legacy-net.js.txt` 与只读 `scripts/native-check.js.txt` 导出 PCB 网表和检查结果，保留命令完整 JSON。核实每次加载前后 PCB 的实际文件指纹。避免把带有空引脚键的网表转换为普通 PowerShell 对象。

@@ -1,0 +1,22 @@
+// Read-only cross-check with the PCB editor. Never remove lines via the host.
+const target=await eda.dmt_SelectControl.getCurrentDocumentInfo(),args=__CLI__.args??{};
+if(target?.documentType!==3||!target.uuid||!target.tabId||!target.parentProjectUuid)throw Error('请激活独立 PCB 副本');
+const lines=eda.pcb_PrimitiveLine,ids=await lines.getAllPrimitiveId();
+if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)throw Error('直线标识不一致');
+const verify=async()=>{
+ const t=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+ if(t?.tabId!==target.tabId||t.uuid!==target.uuid||t.parentProjectUuid!==target.parentProjectUuid)throw Error('文档切换');
+};
+if(!args.check){await verify();return {target,ids};}
+const {check,uuid,source}=args;
+if(target.uuid!==uuid||!Array.isArray(check)||!check.length||check.length>2000||!check.every(s=>typeof s==='string'&&s.length))throw Error('核对清单不完整');
+const absent=[];
+for(const id of check){
+ if(!ids.includes(id)&&await lines.get(id)===undefined)absent.push(id);
+}
+await verify();
+const objects=await lines.getAll();
+const shapes=objects.map(x=>[x.getState_PrimitiveId(),x.getState_Net(),x.getState_Layer(),x.getState_StartX(),
+ x.getState_StartY(),x.getState_EndX(),x.getState_EndY(),x.getState_LineWidth(),x.getState_PrimitiveLock()]);
+await verify();
+return {target,source,ids,absent,shapes};

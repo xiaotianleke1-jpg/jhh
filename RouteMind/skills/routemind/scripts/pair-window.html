@@ -62,7 +62,8 @@ function render(){
   if(!visible(s.layer)||!show&&s.otherJob!==undefined)continue;
   const i=nets.indexOf(s.net),color=s.otherJob!==undefined?'#a184db':i===0?'#1c9f98':i===1?'#c98e48':s.kind==='KEEP_OUT'?'#873849':'#375267';
   const line={stroke:color,'stroke-linecap':'round','stroke-width':2*s.r},title=[s.net,s.label,s.layer===null?'跨层':'L'+s.layer,s.id].filter(Boolean).join(' · ');
-  if(s.vertices)add('polygon',{points:points(s.vertices),fill:color},title);
+  if(s.points)add('polyline',{...line,points:points(s.points),fill:'none','stroke-linejoin':'round','data-arc':s.id},title);
+  else if(s.vertices)add('polygon',{points:points(s.vertices),fill:s.kind==='OUTLINE'?'none':color,stroke:color,'stroke-width':2*(s.padding??0)},title);
   else if(s.a[0]===s.b[0]&&s.a[1]===s.b[1])add('circle',{cx:s.a[0],cy:-s.a[1],r:s.r,fill:color},title);
   else add('line',{...line,x1:s.a[0],y1:-s.a[1],x2:s.b[0],y2:-s.b[1]},title);
   if(s.hole)add('circle',{cx:s.a[0],cy:-s.a[1],r:s.hole/2,fill:'#040d15'},title);

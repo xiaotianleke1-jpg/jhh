@@ -1,4 +1,5 @@
 // Read component-local copper without treating library records as board instances.
+import {trackDistance} from './arcs.mjs';
 const valid=n=>Number.isFinite(n);
 const requireData=(ok,msg)=>{if(!ok)throw Error(msg);};
 const xy=(x,y)=>{requireData(valid(x)&&valid(y),'坐标无效');return [x,y];};
@@ -158,26 +159,29 @@ function inside([x,y],vertices){
 export function separation(s,f,lineDistance){
   if(!f.vertices){
     if(f.kind==='OUTLINE')return f.r-s.r-Math.max(...[s.a,s.b].map(([x,y])=>Math.hypot(x-f.a[0],y-f.a[1])));
-    return lineDistance(s.a,s.b,f.a,f.b)-s.r-f.r;
+    return trackDistance(s,f,lineDistance)-s.r-f.r;
   }
   const polygon=f.vertices;
   let gap=Infinity;
-  for(let i=0;i<polygon.length;i++)gap=Math.min(gap,lineDistance(s.a,s.b,polygon[i],polygon[(i+1)%polygon.length]));
+  for(let i=0;i<polygon.length;i++)gap=Math.min(gap,trackDistance(s,{a:polygon[i],b:polygon[(i+1)%polygon.length]},lineDistance));
   const outsideAllowed=f.kind!=='OUTLINE';
   const wrong=[s.a,s.b].some(p=>inside(p,polygon)===outsideAllowed);
-  return (wrong?-gap:gap)-s.r;
+  return (wrong?-gap:gap)-s.r-(f.padding??0);
 }
 
 export function hit(s,f,rules,lineDistance,avoidSame=false){
   // A keep-out is already an exclusion envelope. Extra setback is its own rule.
-  const clearance=f.kind==='KEEP_OUT'?rules.keepoutMarginMil:
+  const clearance=f.guard?Math.max(rules.clearanceMil,rules.keepoutMarginMil,rules.edgeMarginMil):
+    f.kind==='KEEP_OUT'?rules.keepoutMarginMil:
     f.kind==='OUTLINE'?rules.edgeMarginMil:rules.clearanceMil;
   if(f.layer!==null&&!s.via&&f.layer!==s.layer)return;
   if(f.kind==='KEEP_OUT'&&!(s.via?f.via:f.track))return;
   if(!avoidSame&&f.net&&f.net===s.net)return;
   if(f.kind!=='OUTLINE'){
     const r=s.r+clearance;
-    if(Math.max(s.a[0],s.b[0])+r<f.left||Math.min(s.a[0],s.b[0])-r>f.right||
+    if(s.type==='ARC'){
+      if(s.right+clearance<f.left||s.left-clearance>f.right||s.high+clearance<f.low||s.low-clearance>f.high)return;
+    }else if(Math.max(s.a[0],s.b[0])+r<f.left||Math.min(s.a[0],s.b[0])-r>f.right||
        Math.max(s.a[1],s.b[1])+r<f.low||Math.min(s.a[1],s.b[1])-r>f.high)return;
   }
   const gap=separation(s,f,lineDistance);

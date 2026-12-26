@@ -60,8 +60,9 @@ export function findPath(start,end,bounds,step,board,rules,stack){
   const [x0,y0,x1,y1]=bounds;
   const [p,q]=[start.p,end.p];
   const radius=start.s.r+clearance;
-  const margin=rules.keepoutMarginMil;
-  const features=board.features.filter(f=>f.kind==='OUTLINE'||
+  requireValue(!board.guardFailures.length&&!board.arcs.length,'单网自动布线不能跳过未知区域或弧线');
+  const margin=Math.max(rules.keepoutMarginMil,clearance);
+  const features=[...board.features,...board.guards].filter(f=>f.kind==='OUTLINE'||
     (f.left<=x1+margin&&f.right>=x0-margin&&f.low<=y1+margin&&f.high>=y0-margin));
   const inside=([x,y])=>x>=x0+radius&&x<=x1-radius&&y>=y0+radius&&y<=y1-radius;
   requireValue(inside(p)&&inside(q)&&dist(p,q)>0,'端点不在授权区域内或重合');

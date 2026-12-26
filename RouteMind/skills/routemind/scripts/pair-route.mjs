@@ -1,12 +1,13 @@
 // Match two declared nets as a single corridor. No existing copper is changed.
 import {parseBoard,topology,lineDistance,sha} from './copper.mjs';
 import {hit,padRadius} from './features.mjs';
+import {trackDistance} from './arcs.mjs';
 import {pairScan} from './pairs.mjs';
 const check=(c,m)=>{if(!c)throw Error(m)};
 const near=(a,b)=>Math.abs(a-b)<1e-7;
 const round=x=>+x.toFixed(8);
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-const gap=(s,t)=>lineDistance(s.a,s.b,t.a,t.b)-s.r-t.r;
+const gap=(s,t)=>trackDistance(s,t,lineDistance)-s.r-t.r;
 const keys=['sha256','acceptIgnored','acceptDeleted','name','layer','widthMil','gapMil','clearanceMil','maxSkewMil','maxLengthMil','gridMil','bounds','pads','avoid','through'];
 function stack(b,r){
   const v=r.through;
@@ -26,6 +27,7 @@ function stack(b,r){
   return layers;
 }
 function inputs(b,r){
+  check(!b.guardFailures.length&&!b.unsupportedArcNets.size,'存在无法确定范围的铜弧或避让轮廓');
   check(r&&Object.keys(r).every(k=>keys.includes(k))&&r.sha256===b.digest&&r.acceptIgnored===b.ignored.length&&r.acceptDeleted===b.deleted,'核对字段、原板指纹及未覆盖记录');
   const {layer,widthMil:w,gapMil:g,clearanceMil:c,bounds,pads,name}=r;
   check(typeof name==='string'&&name.trim()&&['TOP','BOTTOM','SIGNAL'].includes(b.layers.get(layer))&&!b.lockedLayers.has(layer),'指定已启用、未锁定的信号层和差分对');
@@ -75,7 +77,7 @@ function obstacles(b,r,m,layer){
   const {clearanceMil:c,widthMil:w}=r,[x0,y0,x1,y1]=r.bounds;
   const local=s=>(layer===null||s.layer===layer||s.layer===null)&&
     (s.kind==='OUTLINE'||(s.right>=x0-c&&s.left<=x1+c&&s.high>=y0-c&&s.low<=y1+c));
-  const copper=b.shapes.filter(local),features=b.features.filter(local);
+  const copper=[...b.shapes,...b.arcs].filter(local),features=[...b.features,...b.guards].filter(local);
   for(const [left,low,right,high] of r.avoid??[])features.push({kind:'KEEP_OUT',track:true,via:true,layer,left,low,right,high,
     vertices:[[left,low],[right,low],[right,high],[left,high]]});
   const rules={clearanceMil:c,edgeMarginMil:c,keepoutMarginMil:c};
@@ -246,6 +248,7 @@ export function routePair(source,r){
   const b=parseBoard(source),m=inputs(b,r),obs=m.layers.map(l=>obstacles(b,r,m,l));
   if(r.through)obs.holes=obstacles(b,r,m,null);
   const report={status:'HOLD',sha256:b.digest,name:r.name,ignored:b.ignored.length,deleted:b.deleted,
+    curvedTracks:b.arcs.length,additionalGuards:b.guards.length,
     warning:'限独立试验副本。请重新打开并检查原生飞线、DRC、网表、铺铜与时序。'};
   const {visited,spine}=search(m,r,obs);
   report.visited=visited;

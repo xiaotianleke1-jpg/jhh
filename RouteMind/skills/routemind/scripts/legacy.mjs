@@ -7,7 +7,7 @@ const check=(ok,why)=>{if(!ok)throw Error(why);};
 const text=s=>typeof s==='string'&&s.trim().length>0;
 const key=(...a)=>JSON.stringify(a);
 function insert(m,k,v){check(!m.has(k),'重复记录 '+k);m.set(k,v);}
-function netData(uuid,resp){
+export function netData(uuid,resp){
   const {target:t,netlist:n}=resp?.value||{};
   check(resp?.ok===true&&t?.documentType===3&&t.uuid===uuid&&text(t.parentProjectUuid)&&
     t.parentProjectUuid===n?.projectId&&n.version==='2.0.0'&&n.components&&Object.keys(n.components).length,'PCB 网表或文档不匹配');
@@ -15,7 +15,7 @@ function netData(uuid,resp){
     field=>n[field]&&typeof n[field]==='object'),'缺少网表规则或网络分组');
   return n;
 }
-function formatData(src,b,fmt){
+export function formatData(src,b,fmt){
   const {input,docs,problems,summary}=fmt?.value||{};
   check(fmt?.ok===true&&input?.kind==='file'&&input.bytes===Buffer.byteLength(src)&&input.records===b.rows.filter(s=>s.trim()).length&&
     docs?.some(d=>d.docType==='PCB'&&d.uuid===b.uuid)&&Array.isArray(problems),'格式报告和文件不匹配');
@@ -138,7 +138,7 @@ export function migrateLegacy(src,fmt,nets,expectedSha){
     warning:'仅核对 PCB 宿主当前读法。保留原件，重新打开副本并验证格式、网表、设计规则、覆铜和 DRC。未核对原理图。'}};
 }
 
-function inspected(data,target){
+export function inspected(data,target){
   const h=data?.value,p=h?.before;
   check(data?.ok===true&&h?.action==='inspect'&&!h.after&&text(target.tabId)&&
     ['uuid','documentType','tabId','parentProjectUuid'].every(k=>h.target?.[k]===target[k])&&p?.active==='active'&&

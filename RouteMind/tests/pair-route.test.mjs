@@ -84,3 +84,35 @@ test('native differential recheck rejects stale geometry, changed requests and u
   assert.throws(()=>recheckRoute(src,r,candidate,base,probe(rats)));
   assert.throws(()=>recheckRoute(src,r,candidate,base,probe([],[{name:'New',count:1,list:[{list:[{errorType:'New'}]}]}])));
 });
+test('guarded corridor detours around a copper arc and fill, and refuses an unknown sweep',()=>{
+  const arc={layerId:1,netName:'X',arcType:'DOT',startX:155,startY:65,endX:95,endY:65,angle:180,width:4};
+  const fill={layerId:1,netName:'X',fillStyle:'SOLID',width:.2,path:[[112,84,'L',137,84,137,106,112,106,112,84]]};
+  const settings=(s,opts)=>req(s,{acceptIgnored:1,...opts});
+  for(const obstacle of [row('ARC','bend',arc),row('FILL','solid',fill)]){
+    const src=sample({extra:[obstacle]}),request=settings(src),out=routePair(src,request);
+    assert.ok(out.candidate&&out.report.legs.every(l=>l.lengthMil>200));
+    const html=pairWindow(parseBoard(src),request,out.report);
+    assert.match(html,obstacle.includes('ARC')?/"points":\[\[155,65\]/:/实心铜区/);
+    assert.equal(routePair(src,settings(src,{bounds:[10,77,238,113]})).candidate,null);
+  }
+  const invalid=sample({extra:[row('ARC','bend',{...arc,arcType:'CENT'})]});
+  assert.throws(()=>routePair(invalid,settings(invalid)),/无法确定/);
+});
+test('curved outline, inner copper and slotted footprint pads are conservatively reserved',()=>{
+  const outline=row('POLY','border',{layerId:11,width:1,polyType:'BOARD_OUTLINE',
+    path:[10,0,'L',240,0,'ARC',90,250,10,'L',250,70,0,70,0,10,'ARC',90,10,0]});
+  const text=sample({extra:[outline]});
+  assert.equal(parseBoard(text).guards[0].kind,'OUTLINE');
+  assert.equal(routePair(text,req(text,{acceptIgnored:1})).candidate,null);
+  const inner=row('LAYER','inner',{layerId:15,layerType:'SIGNAL',use:true});
+  const extra=row('FILL','c',{layerId:15,width:.2,path:[['CIRCLE',90,95,12]]});
+  const fp=row('DOCHEAD','lib',{docType:'FOOTPRINT',uuid:'socket'})+'\n'+
+    row('PAD','p',{layerId:12,num:'1',centerX:5,centerY:0,padAngle:30,hole:{holeType:'SLOT',width:7,height:5},
+      defaultPad:{padType:'OVAL',width:12,height:9}})+'\n';
+  const src=fp+sample({extra:[inner,extra,row('ATTR','F',{parentId:'U1',key:'Footprint',value:'socket'}),
+    row('COMPONENT','U1',{layerId:1,x:125,y:90,angle:90})]});
+  const b=parseBoard(src),p=b.guards.find(g=>g.id==='U1/p');
+  assert.equal(p.layer,null);assert.equal(p.r,7.5);assert.deepEqual(p.a,[125,95]);
+  assert.equal(b.guards.find(g=>g.id==='c').layer,15);
+  assert.equal(routePair(src,req(src,{acceptIgnored:1,bounds:[10,77,238,113]})).candidate,null);
+});

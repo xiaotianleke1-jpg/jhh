@@ -34,17 +34,20 @@ export function review(source,input,candidate,evidence,plan,layout){
   }
   const shapes=board=>{
     const segments=lengths(board);
-    return board.shapes.map(s=>({
+    return [...board.shapes,...board.arcs].map(s=>({
+    points:s.points,arcLength:s.arcLength,
     id:s.id,net:s.net,layer:s.layer,a:s.a,b:s.b,r:s.r,hole:s.via?s.value.holeDiameter/2:0,
     outside:segments.get(s.id)?.outside,
     blocked:protectedRoute(board,s,rules)||s.value.locked!==false||!!s.value.partitionId||!!s.value.groupId,
-    changed:c&&b.rows[b.items.get(s.id)?.index]!==c.rows[c.items.get(s.id)?.index]
+    changed:c&&(s.type==='ARC'?!isDeepStrictEqual(b.arcs.find(t=>t.id===s.id),c.arcs.find(t=>t.id===s.id)):
+      b.rows[b.items.get(s.id)?.index]!==c.rows[c.items.get(s.id)?.index])
     }));
   };
   if(plan&&(plan.request.sha256!==b.digest||candidate!==undefined||plan.request.allowRebuild?.length))
     throw Error('预览需要相同原板及未授权的初始任务');
-  const data={id:b.uuid,hash:b.digest,native,plan,layout,trialFeatures:layout?c.features:undefined,
-    base:shapes(b),trial:c?shapes(c):null,features:b.features,
+  const visible=board=>[...board.features,...board.guards.map(g=>({...g,label:g.reason}))];
+  const data={id:b.uuid,hash:b.digest,native,plan,layout,trialFeatures:layout?visible(c):undefined,
+    base:shapes(b),trial:c?shapes(c):null,features:visible(b),
     unsupported:b.unsupported,featureCounts:scan.features,
     issues:scan.issues,ignored:scan.ignored.length,after:c?audit(c,rules).issues.length:null};
   const page=readFileSync(new URL('./review.html',import.meta.url),'utf8');

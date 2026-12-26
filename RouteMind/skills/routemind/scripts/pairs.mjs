@@ -1,10 +1,11 @@
 // Differential pair inventory and geometric screening. Length is accumulated
-// over straight segments, not propagation time or impedance.
+// over straight segments and resolved DOT arcs, not propagation time or impedance.
 import {lineDistance,topology} from './copper.mjs';
+import {trackDistance} from './arcs.mjs';
 const ok=(condition,msg)=>{if(!condition)throw Error(msg);};
 const trim=n=>Number.isFinite(n)?+n.toFixed(6):null;
 const d=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
-const length=s=>d(s.a,s.b);
+const length=s=>s.arcLength??d(s.a,s.b);
 const tol=1e-6;
 function evidence(b){
   const labels=new Map(),pairs=b.pairs.map(p=>({...p,source:'DIFFERENTIAL_PAIR'}));
@@ -41,6 +42,7 @@ function evidence(b){
 // Only count the common projection of two parallel segments. Merge intervals
 // so splitting a line into several records cannot change its coverage.
 function parallel(x,y){
+  if(x.type==='ARC'||y.type==='ARC')return;
   const len=length(x),other=length(y);
   if(!len||!other||x.layer!==y.layer)return;
   const dx=(x.b[0]-x.a[0])/len,dy=(x.b[1]-x.a[1])/len;
@@ -80,7 +82,7 @@ export function pairScan(board,config={}){
   const pairs=evidence(board).filter(p=>name===undefined||p.name===name);
   ok(!name||pairs.length,'找不到已声明的差分对');
   const groups=new Map();
-  for(const s of board.shapes){
+  for(const s of [...board.shapes,...(board.arcs??[])]){
     if(!groups.has(s.net))groups.set(s.net,[]);
     groups.get(s.net).push(s);
   }
@@ -93,7 +95,11 @@ export function pairScan(board,config={}){
       if(!ss.length)issues.push('MISSING_TRACK');
       if(widths.some(w=>w+tol<limits.minWidthMil))issues.push('WIDTH');
       if(ss.some(s=>length(s)<tol))issues.push('ZERO_LENGTH');
-      const info={net,lengthMil:trim(lengthMil),widths,lines:ss.length,vias:sides[i].length-ss.length,
+      const curves=ss.filter(s=>s.type==='ARC');
+      if(board.unsupportedArcNets?.has(net))issues.push('UNKNOWN_ARC');
+      if(curves.length)issues.push('ARC_REVIEW');
+      const info={net,lengthMil:trim(lengthMil),widths,lines:ss.length-curves.length,vias:sides[i].length-ss.length,
+        ...(curves.length?{arcs:curves.length,arcMil:trim(curves.reduce((sum,s)=>sum+length(s),0))}:{}),
         layers:[...new Set(ss.map(s=>s.layer))].sort((a,b)=>a-b)};
       if(net&&ss.length){
         const graph=topology(board,net);
@@ -111,7 +117,7 @@ export function pairScan(board,config={}){
     let nearest,space=Infinity;
     for(const a of sides[0])for(const b of sides[1]){
       if(!a.via&&!b.via&&a.layer!==b.layer)continue;
-      const gap=lineDistance(a.a,a.b,b.a,b.b)-a.r-b.r;
+      const gap=trackDistance(a,b,lineDistance)-a.r-b.r;
       if(gap<space){
         space=gap;nearest={a:a.id,b:b.id,layer:a.layer??b.layer,via:a.via||b.via,gapMil:trim(gap)};
       }
@@ -126,5 +132,5 @@ export function pairScan(board,config={}){
   for(const p of records)for(const k of p.issues)counts[k]=(counts[k]??0)+1;
   return {status:board.ignored.length||board.deleted||!records.length?'INCOMPLETE':records.some(r=>r.issues.length)?'REVIEW':'GEOMETRY_ONLY',
     uuid:board.uuid,sha256:board.digest,ignored:board.ignored.length,deleted:board.deleted,limits,pairs:records,counts,
-    warning:'只统计已解析的走线和过孔。间距为同层线与通孔间最小铜边距，不含焊盘。线长按直线求和，未计弧线、换层距离、铺铜和传播延迟。须核实原生飞线、阻抗、回流和电气约束。'};
+    warning:'含已识别的直线与两点圆弧。间距不含焊盘。圆弧不计入平行覆盖，含弧线的网络仅供复核。未计换层距离、铺铜和传播延迟。须核实原生飞线、阻抗、回流和电气约束。'};
 }

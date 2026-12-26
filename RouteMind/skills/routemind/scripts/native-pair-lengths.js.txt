@@ -1,0 +1,24 @@
+// Read only. Export pair membership and PCB editor network lengths, in mil.
+const getTarget=()=>eda.dmt_SelectControl.getCurrentDocumentInfo();
+const target=await getTarget();
+if(target?.documentType!==3||!target.uuid||!target.tabId||!target.parentProjectUuid)throw Error('请激活独立 PCB 副本');
+const n=JSON.parse(await eda.pcb_Net.getNetlist('JLCEDA'));
+if(n.version!=='2.0.0'||n.projectId!==target.parentProjectUuid||!n.differentialPair)throw Error('工程或网表格式不匹配');
+const verify=async()=>{
+ const now=await getTarget();
+ if(!['uuid','tabId','parentProjectUuid','documentType'].every(k=>now?.[k]===target[k]))throw Error('文档已切换');
+};
+const pairs=[];
+for(const {name,positiveNet,negativeNet} of Object.values(n.differentialPair)){
+ await verify();
+ const legs=[];
+ for(const net of [positiveNet,negativeNet]){
+   if(typeof net!=='string'||!net.length)throw Error('网络无效');
+   const lengthMil=await eda.pcb_Net.getNetLength(net);
+   if(!Number.isFinite(lengthMil)||lengthMil<0)throw Error('无法读取网络长度 '+net);
+   legs.push({net,lengthMil});
+ }
+ pairs.push({name,legs});
+}
+await verify();
+return {target,pairs};

@@ -2,6 +2,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {collectFeatures,hit,separation,padRadius} from './features.mjs';
+import {copperArc,trackDistance} from './arcs.mjs';
+import {routingGuards} from './guards.mjs';
 
 export const sha = text => createHash('sha256').update(text).digest('hex');
 const epsilon = 1e-7;
@@ -133,9 +135,21 @@ export function parseBoard(text) {
       low:Math.min(a[1],b[1])-r,high:Math.max(a[1],b[1])+r}));
   }
   const {features,unsupported}=collectFeatures(docs,layers);
+  // Keep curved copper out of the editable LINE/VIA index. Preserve the
+  // existing unsupported inventory for commands that cannot rewrite arcs.
+  const arcs=[],arcIds=new Set(),unsupportedArcNets=new Set();
+  for(const {type,id,v} of docs.find(d=>d.type==='PCB').records){
+    if(type!=='ARC'||!copper.has(layers.get(v.layerId)))continue;
+    insist(typeof id==='string'&&id&&!items.has(id)&&!arcIds.has(id),'重复圆弧 ID');
+    arcIds.add(id);specialNets.add(v.netName);
+    if(!unsupported.some(u=>u.id===id))unsupported.push({id,reason:'内部信号层圆弧须单独复核'});
+    try{arcs.push(copperArc(id,v));}
+    catch(e){unsupportedArcNets.add(v.netName);unsupported.find(u=>u.id===id).reason=e.message;}
+  }
   insist(shapes.length||features.filter(f=>f.kind==='PAD').length>=2,'没有支持的活跃铜对象或可布线焊盘');
   ignored.push(...unsupported.map(u=>u.id));
-  return {rows,items,shapes,nets,uuid,version,inventory,layers,ignored,lockedLayers,specialNets,pairs,lengthGroups,deleted,digest:sha(text),features,unsupported,routeIndex};
+  return {rows,items,shapes,arcs,unsupportedArcNets,nets,uuid,version,inventory,layers,ignored,lockedLayers,specialNets,pairs,lengthGroups,deleted,digest:sha(text),features,unsupported,routeIndex,
+    ...routingGuards(docs,layers,unsupported)};
 }
 
 export function protectedRoute(board,shape,rules){
@@ -160,6 +174,7 @@ export function lineDistance(a,b,c,d){
   return Math.min(pointDist(a,c,d),pointDist(b,c,d),pointDist(c,a,b),pointDist(d,a,b));
 }
 function gapPair(x,y,limit){
+  if(x.type==='ARC'||y.type==='ARC')return;
   if(!limit || x.via || y.via || x.layer!==y.layer || !x.net || x.net!==y.net ||
       x.r!==y.r || dist(x.a,x.b)===0 || dist(y.a,y.b)===0) return;
   for(const axis of [0,1]){
@@ -190,7 +205,7 @@ function blocked(board,g,rules){
 // Union same-net primitives using actual layer overlap. A through pad can tie
 // separate layers. This model excludes plane/pour connections.
 export function topology(board,net){
-  const tracks=board.shapes.filter(s=>s.net===net);
+  const tracks=board.shapes.filter(s=>s.net===net).concat((board.arcs??[]).filter(s=>s.net===net));
   const pads=board.features.filter(f=>f.net===net);
   const parent=new Map([...tracks,...pads].map(s=>[s,s]));
   function root(s){
@@ -204,13 +219,14 @@ export function topology(board,net){
   const ends=[];
   for(const s of tracks){
     const neighbors=tracks.filter(t=>t!==s&&(t.via||s.via||t.layer===s.layer)&&
-      lineDistance(s.a,s.b,t.a,t.b)<=s.r+t.r+epsilon);
+      trackDistance(s,t,lineDistance)<=s.r+t.r+epsilon);
     const attached=pads.filter(f=>(s.via||f.layer===null||s.layer===f.layer)&&separation(s,f,lineDistance)<=epsilon);
     for(const t of [...neighbors,...attached])join(s,t);
     if(!s.via)for(const end of ['a','b']){
       const p=s[end];
-      if(neighbors.some(t=>pointDist(p,t.a,t.b)<=s.r+t.r+epsilon))continue;
-      if(attached.some(f=>separation({...s,a:p,b:p},f,lineDistance)<=epsilon))continue;
+      const endpoint={a:p,b:p,r:s.r};
+      if(neighbors.some(t=>trackDistance(endpoint,t,lineDistance)<=s.r+t.r+epsilon))continue;
+      if(attached.some(f=>separation(endpoint,f,lineDistance)<=epsilon))continue;
       ends.push([s.id,end]);
     }
   }
@@ -237,7 +253,7 @@ export function padConflicts(board,rules){
 }
 
 export function audit(board,input={}){
-  const rules=validateRules(input), issues=[], shapes=[...board.shapes].sort((a,b)=>a.left-b.left);
+  const rules=validateRules(input), issues=[], shapes=[...board.shapes,...(board.arcs??[])].sort((a,b)=>a.left-b.left);
   issues.push(...padConflicts(board,rules));
   const add=(kind,x,detail)=>issues.push({kind,net:x.net,layer:x.layer,id:x.id,atMil:x.a,...detail});
   const range=Math.max(rules.clearanceMil,rules.maxGapMil);
@@ -267,11 +283,11 @@ export function audit(board,input={}){
       if(x.net && x.net===y.net){
         const g=gapPair(x,y,rules.maxGapMil);
         if(g && g.gap>2*x.r+epsilon&&!shapes.some(z=>z.layer===x.layer&&z.net===x.net&&
-          pointDist(g.p,z.a,z.b)<epsilon&&pointDist(g.q,z.a,z.b)<epsilon))add('GAP_HINT',g.l,{otherId:g.r.id,atMil:g.p,toMil:g.q,
+          trackDistance({a:g.p,b:g.p},z,lineDistance)<epsilon&&trackDistance({a:g.q,b:g.q},z,lineDistance)<epsilon))add('GAP_HINT',g.l,{otherId:g.r.id,atMil:g.p,toMil:g.q,
           centerGapMil:g.gap,blocked:blocked(board,g,rules)});
         continue;
       }
-      const d=lineDistance(x.a,x.b,y.a,y.b)-x.r-y.r;
+      const d=trackDistance(x,y,lineDistance)-x.r-y.r;
       if(d<=epsilon||d+epsilon<rules.clearanceMil)
         add(!x.net||!y.net?'UNKNOWN_NET':d<=epsilon?'CONTACT':'CLEARANCE',x,
          {otherId:y.id,otherNet:y.net,layer:x.layer??y.layer,edgeGapMil:+d.toFixed(7),otherAtMil:y.a});
@@ -289,14 +305,14 @@ export function audit(board,input={}){
       continue;
     }
     if(parts<=1)continue;
-    const [a,b]=ends.map(([id,end])=>({s:board.items.get(id),end}));
+    const [a,b]=ends.map(([id,end])=>({s:board.items.get(id)??tracks.find(s=>s.id===id),end}));
     const first=a?.s??tracks[0];
     add('OPEN_HINT',first,{atMil:a?first[a.end]:first.a,otherId:b?.s.id,toMil:b?.s[b.end],parts,
       ends,net,reason:'有分离的铜对象，须复核铺铜、飞线和原理图'});
   }
   for(const g of rules.matchGroups){
     const traces=g.nets.map(net=>shapes.filter(s=>s.net===net&&!s.via));
-    const lengths=traces.map(a=>a.reduce((sum,s)=>sum+dist(s.a,s.b),0));
+    const lengths=traces.map(a=>a.reduce((sum,s)=>sum+(s.arcLength??dist(s.a,s.b)),0));
     const skew=Math.max(...lengths)-Math.min(...lengths);
     const missing=g.nets.filter((_,i)=>!traces[i].length);
     const result={nets:g.nets,traceMil:lengths,skewMil:missing.length?null:skew,maxSkewMil:g.maxSkewMil,missing};
@@ -321,10 +337,11 @@ export function audit(board,input={}){
     }
   }
   const counts={};for(const x of issues)counts[x.kind]=(counts[x.kind]||0)+1;
-  return {uuid:board.uuid,version:board.version,sha256:board.digest,lines:shapes.filter(x=>!x.via).length,
+  return {uuid:board.uuid,version:board.version,sha256:board.digest,lines:shapes.filter(x=>x.type==='LINE').length,arcs:board.arcs?.length??0,
     vias:shapes.filter(x=>x.via).length,ignored:board.ignored,emptyRecords:board.deleted,counts,issues,
     features:board.features.reduce((m,f)=>{m[f.kind]=(m[f.kind]??0)+1;return m;},{}),unsupported:board.unsupported,
-    connectivity,measurements,status:'OFFLINE_ONLY',warning:'线长为直线总和，含分支，不含弧线、焊盘和换层延迟。孔距不能证明回流连续。仅检查支持的焊盘、区域和板框，未检查覆铜、完整连通性及高速性能。HINT 仅为几何疑点。'};
+    routingGuards:board.guards?.length??0,guardFailures:board.guardFailures??[],
+    connectivity,measurements,status:'OFFLINE_ONLY',warning:'线长包含直线、可识别的两点圆弧和分支，不含焊盘和换层延迟。孔距不能证明回流连续。仅检查支持的焊盘、区域和板框，未检查覆铜、完整连通性及高速性能。HINT 仅为几何疑点。'};
 }
 
 function writeRecord(board,x,fields){
@@ -369,7 +386,9 @@ export function propose(text,input,request){
   insist(!before.counts.PIN_NET,'请先核对引脚与预期网络');
   const f=before.issues.find(x=>x.id===request.id && x.kind===request.kind && x.otherId===request.otherId);
   insist(f && ['THIN','GAP_HINT','VIA_RING'].includes(f.kind),'没有匹配的线宽、孔环或断口疑点');
-  const x=board.items.get(f.id), v=x.value;
+  const x=board.items.get(f.id);
+  insist(x,'圆弧等只读对象不能自动修改');
+  const v=x.value;
   insist(!protectedRoute(board,x,rules),'受保护网络、锁定层或未声明网络');
   insist(v.locked===false && !v.groupId && !v.partitionId && !board.ignored.length,'锁定、分组、分区或未解析对象');
   insist(x.via||dist(x.a,x.b)>epsilon,'零长线不可自动修改');

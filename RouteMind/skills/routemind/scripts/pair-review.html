@@ -8,48 +8,57 @@
 <main><aside><input id="search" aria-label="搜索" placeholder="搜索差分对或网络"><nav></nav></aside><section>
 <h2></h2><div id="stats"></div><div id="bars"></div>
 <svg role="img" aria-label="差分对走线投影"></svg>
-<button id="fit">整对</button> <button id="near">最近间距</button> <button id="edit">改动局部</button>
+<button id="fit">整对</button> <button id="near">最近间距</button> <button id="curve">下一段圆弧</button> <button id="edit">改动局部</button>
+<p id="measure"></p>
 <p id="desc"></p><small id="note"></small></section></main><footer></footer>
 <script>
-const {scan,raw,now,changed,after}=/*DATA*/;
+const {scan,raw,now,changed,removed,after}=/*DATA*/;
 const $=s=>document.querySelector(s),svg=$('svg'),nav=$('nav'),search=$('#search');
-const affected=p=>changed.some(s=>s.net===p.positive||s.net===p.negative);
+const affected=p=>[...changed,...removed].some(s=>s.net===p.positive||s.net===p.negative);
 const pairs=scan.pairs.sort((a,b)=>Number(affected(b))-Number(affected(a))||b.issues.length-a.issues.length);
-$('footer').textContent='未解析 '+scan.ignored+' 条，空记录 '+scan.deleted+' 条。'+scan.warning;
+$('footer').textContent='需额外复核 '+scan.ignored+' 条，空记录 '+scan.deleted+' 条。'+scan.warning;
 $('#count').textContent=pairs.length+' 对 · 长度单位 mil';
-let current;
+let current,curveIndex=-1;
 function draw(mode){
  const p=current;if(!p)return;
  const own=s=>s.net===p.positive||s.net===p.negative;
- const lines=raw.filter(own),edits=changed.filter(own),ids=edits.map(s=>s.id);
- const subset=mode==='near'?lines.filter(s=>[p.nearest?.a,p.nearest?.b].includes(s.id)):mode==='edit'?edits:lines;
+ const lines=raw.filter(own),edits=changed.filter(own),gone=removed.filter(own),ids=[...edits,...gone].map(s=>s.id);
+ const curves=lines.filter(s=>s.points);
+ const curve=mode==='curve'&&curves.length?curves[++curveIndex%curves.length]:null;
+ const subset=curve?[curve]:mode==='near'?lines.filter(s=>[p.nearest?.a,p.nearest?.b].includes(s.id)):mode==='edit'?[...edits,...gone]:lines;
+ $('#measure').textContent=curve?(curveIndex%curves.length+1)+' / '+curves.length+'　'+curve.net+'　L'+curve.layer+'　弧长 '+curve.arcLength.toFixed(6)+' mil　'+curve.id:
+   mode==='edit'&&gone.length?'红色标出候选中移除的 '+gone.length+' 段直线。原板与候选的网络长度见上方。':'';
  const focus=subset.length?subset:lines;
  svg.replaceChildren();
  if(!focus.length)return;
- const xs=focus.flatMap(s=>[s.a[0],s.b[0]]),ys=focus.flatMap(s=>[-s.a[1],-s.b[1]]);
+ const vertices=focus.flatMap(s=>s.points??[s.a,s.b]),xs=vertices.map(p=>p[0]),ys=vertices.map(p=>-p[1]);
  const pad=Math.max(12,...focus.map(s=>s.r*2));
  svg.setAttribute('viewBox',[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)-Math.min(...xs)+2*pad,Math.max(...ys)-Math.min(...ys)+2*pad].join(' '));
  for(const s of [...lines,...edits]){
    const patch=edits.includes(s),old=!patch&&ids.includes(s.id);
-   const el=document.createElementNS(svg.namespaceURI,'line');
-   const color=patch?'#f4f7ff':old?'#f16e88':s.net===p.positive?'#4cd6bd':'#f7c474';
+   const el=document.createElementNS(svg.namespaceURI,s.points?'polyline':'line');
+   const color=s===curve?'#fff':patch?'#f4f7ff':old?'#f16e88':s.net===p.positive?'#4cd6bd':'#f7c474';
+   if(s.points){el.setAttribute('fill','none');el.setAttribute('stroke-linejoin','round');el.setAttribute('points',s.points.map(([x,y])=>[x,-y].join(',')).join(' '));}
    for(const [k,v] of Object.entries({x1:s.a[0],y1:-s.a[1],x2:s.b[0],y2:-s.b[1],stroke:color,'stroke-linecap':'round','stroke-width':patch?s.r*0.5:2*s.r}))el.setAttribute(k,v);
    const title=document.createElementNS(svg.namespaceURI,'title');
    title.textContent=s.net+' · '+(s.layer?'L'+s.layer:'过孔')+' · '+s.id;el.append(title);svg.append(el);
  }
 }
 function select(p){
- current=p;
+ current=p;curveIndex=-1;$('#measure').textContent='';
  for(const btn of nav.children)btn.classList.toggle('active',btn.p===p);
  $('h2').textContent=p?.name??'无匹配差分对';
  $('#bars').replaceChildren();svg.replaceChildren();
  for(const id of ['#stats','#desc','#note'])$(id).textContent='';
  $('#edit').disabled=!p||!affected(p);$('#near').disabled=!p?.nearest;
+ $('#curve').disabled=!p?.legs.some(l=>l.arcs);
  if(!p)return;
  const newer=after.find(s=>s.name===p.name);
  $('#stats').textContent='线长差 '+(p.skewMil??'未知')+(newer?' → '+newer.skewMil:'')+'　最小铜边距 '+(p.nearest?.gapMil??'未知')+(newer?' → '+(newer.nearest?.gapMil??'未知'):'');
- for(const leg of p.legs){const el=document.createElement('span');el.textContent=(leg.net??'?')+' · '+leg.lengthMil+' · '+leg.vias+' 孔';$('#bars').append(el)}
- $('#desc').textContent=p.issues.length?'需复核　'+p.issues.join(' / '):'几何筛查范围内未触发提示';
+ for(const [i,leg] of p.legs.entries()){const el=document.createElement('span');el.textContent=(leg.net??'?')+' · '+leg.lengthMil+(newer&&newer.legs[i].lengthMil!==leg.lengthMil?' → '+newer.legs[i].lengthMil:'')+' · '+leg.vias+' 孔'+(leg.arcs?' · '+leg.arcs+' 段弧':'');$('#bars').append(el)}
+ const names={ARC_REVIEW:'圆弧只读',UNKNOWN_ARC:'未知圆弧',DISCONNECTED:'分段待核对',FREE_END:'未连接线头',ENDPOINT_REVIEW:'焊盘待核实',CONTACT:'铜面接触'};
+ const describe=item=>item.issues.length?item.issues.map(i=>names[i]??i).join(' / '):'未触发提示';
+ $('#desc').textContent=newer?'原板　'+describe(p)+'　→　候选　'+describe(newer):describe(p);
  $('#note').textContent='仅投影当前两网，各层叠加。'+(affected(p)?'红色为原线，白色细线为候选中心线。':'')+'悬停查看图层与对象编号。';
  draw(affected(p)?'edit':'fit')
 }
@@ -62,5 +71,5 @@ function list(){
  }
  select(nav.firstChild?.p)
 }
-search.oninput=list;for(const id of ['fit','near','edit'])$('#'+id).onclick=()=>draw(id);list();
+search.oninput=list;for(const id of ['fit','near','edit','curve'])$('#'+id).onclick=()=>draw(id);list();
 </script></html>
