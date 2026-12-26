@@ -5,11 +5,12 @@ import {readFileSync,writeFileSync,existsSync,realpathSync} from 'node:fs';
 import {resolve,dirname,extname,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseBoard,sha} from './copper.mjs';
+import {camAudit} from './cam.mjs';
 import {nativeBus} from './bus.mjs';
 import {terminalScan} from './terminals.mjs';
 
 const check=(ok,msg)=>{if(!ok)throw Error(msg)};
-export function captureTerminals(session,file,prefix,run=execFileSync,nets){
+export function captureTerminals(session,file,prefix,run=execFileSync,nets,cam=false){
   check(typeof session==='string'&&/^[a-z0-9-]+$/i.test(session)&&file&&prefix,'需要离线会话 ID、板图文件和新报告前缀');
   const board=realpathSync(file),src=readFileSync(board,'utf8'),b=parseBoard(src);
   const scripts={net:'legacy-net',pads:'native-pads',drc:'native-check',lines:'native-lines',lengths:'native-pair-lengths'};
@@ -18,6 +19,7 @@ export function captureTerminals(session,file,prefix,run=execFileSync,nets){
       nets.every(n=>typeof n==='string'&&b.nets.has(n)),'需要总线报告中的网络');
     scripts.bus='native-bus';
   }
+  if(cam)scripts.cam='native-cam';
   const path=k=>resolve(prefix+'-'+k+'.json');
   const keys=['fmt',...Object.keys(scripts)];
   check(keys.every(k=>!existsSync(path(k))),'需要未使用的报告前缀');
@@ -39,12 +41,13 @@ export function captureTerminals(session,file,prefix,run=execFileSync,nets){
   const data={fmt:invoke('format','validate','--file',board,'--max-problems','12000')};
   for(const [key,name] of Object.entries(scripts)){
     const script=fileURLToPath(new URL('./'+name+'.js.txt',import.meta.url));
-    const extra=key==='bus'?['--args',JSON.stringify({nets})]:key==='lines'?['--args',JSON.stringify({full:true,check:[],source:b.digest,uuid:b.uuid})]:[];
+    const extra=key==='cam'?['--args',JSON.stringify({uuid:b.uuid,project:data.net.value.target.parentProjectUuid})]:
+      key==='bus'?['--args',JSON.stringify({nets})]:key==='lines'?['--args',JSON.stringify({full:true,check:[],source:b.digest,uuid:b.uuid})]:[];
     data[key]=invoke('invoke','--session',session,'--code-file',script,...extra,'--timeout','420000');
     check(data[key]?.value?.target?.uuid===b.uuid,'当前图页不符');
   }
   confirm();
-  const report=terminalScan(src,data,true);
+  const report=cam?camAudit(src,data):terminalScan(src,data,true);
   if(nets)report.nativeLengths=Object.fromEntries(nativeBus(b,data.net.value.target,data.bus,nets));
   for(const k of keys)writeFileSync(path(k),JSON.stringify(data[k]),{flag:'wx'});
   return report;

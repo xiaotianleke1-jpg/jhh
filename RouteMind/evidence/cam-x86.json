@@ -1,0 +1,61 @@
+{
+  "sample": "X86-PC after DDR reroute and repour, isolated offline copies",
+  "status": "HOLD",
+  "request": {
+    "sha256": "8e7fa2635657f468d951f31e242fd9269d8c33ed35f0e828f62250ccf3f8473a",
+    "pins": [
+      "F_USB1.1",
+      "F_USB3.1"
+    ]
+  },
+  "candidateSha256": "4be7b974b2793ce63ce61e4ad1bbf828c8e35b0e0bf1c4c4cc83552dcebf14b7",
+  "copies": 3,
+  "matchedFiles": [
+    18,
+    18
+  ],
+  "layersRequiringApertureResolution": [
+    12,
+    12
+  ],
+  "pads": 6521,
+  "holes": {
+    "platedPads": 1093,
+    "slots": 48,
+    "vias": 4542,
+    "nonPlatedPads": 15,
+    "cutouts": 9,
+    "total": 5659
+  },
+  "sharedRecordsChanged": 1,
+  "roundFieldWarnings": [
+    2,
+    0
+  ],
+  "unchangedDrillMm": 0.8,
+  "polygonApiWarnings": 81,
+  "drilledAtWarningCenters": 0,
+  "topBridges": [
+    "PR26",
+    "PR27",
+    "PR29",
+    "PR30",
+    "PR39",
+    "PR40",
+    "PR45",
+    "PR46",
+    "PR51",
+    "PR52",
+    "PR57",
+    "PR58",
+    "PR62",
+    "PR63"
+  ],
+  "nonPlated4mm": [
+    "MH5",
+    "MH7"
+  ],
+  "ratlines": 0,
+  "unchangedDRC": 50,
+  "warning": "两次导出的有效绘图指令、钻孔和飞针数据一致。原有违规未消除，仍需原理图、器件和工艺复核。"
+}

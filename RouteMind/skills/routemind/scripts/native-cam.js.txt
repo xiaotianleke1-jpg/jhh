@@ -1,0 +1,17 @@
+// Return an in-memory manufacturing archive from the active isolated PCB.
+// No file dialog, order, editor save or network calls.
+const target=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+const {uuid,project}=__CLI__.args??{};
+if(!uuid||!project||target?.documentType!==3||!target.tabId||target.uuid!==uuid||target.parentProjectUuid!==project)
+ throw Error('制版检查的工程或 PCB 不符');
+const file=await eda.pcb_ManufactureData.getGerberFile('jhh-review',false,'mm',
+ {integerNumber:4,decimalNumber:5},
+ {metallicDrillingInformation:true,nonMetallicDrillingInformation:true,drillTable:true,flyingProbeTestingFile:true});
+if(!file?.size||file.size>64*1024*1024)throw Error('未生成可核对的制版包');
+const bytes=new Uint8Array(await file.arrayBuffer());
+if(bytes[0]!==80||bytes[1]!==75)throw Error('需要 ZIP 制版包');
+let archive='';
+for(let i=0;i<bytes.length;i+=12288)archive+=btoa(String.fromCharCode(...bytes.subarray(i,i+12288)));
+const current=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if(!['uuid','tabId','parentProjectUuid','documentType'].every(k=>current?.[k]===target[k]))throw Error('工程已切换');
+return {target,size:bytes.length,archive};

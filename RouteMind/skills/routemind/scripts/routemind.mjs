@@ -23,14 +23,32 @@ import {nativeLengths,probeRequest,reconcileLines,recheckLines} from './native-c
 import {padAudit,bindFootprints,recheckBindings,bindingPage} from './pad-proof.mjs';
 import {terminalScan,repairTerminals,recheckTerminals,terminalPage,recheckTerminalPours} from './terminals.mjs';
 import {routeBus,recheckBus,busPage} from './bus.mjs';
+import {camAudit,normalizeRounds,recheckRounds,camPage} from './cam.mjs';
 import {captureTerminals} from './terminal-capture.mjs';
 const read=path=>readFileSync(path,'utf8');
 const json=path=>JSON.parse(read(path).replace(/^\uFEFF/,''));
 const print=obj=>console.log(JSON.stringify(obj,null,2));
 const [cmd,...a]=process.argv.slice(2);
 const capture=(prefix,full=true)=>Object.fromEntries(['net','pads','drc','fmt',...(full?['lines','lengths']:[])].map(k=>[k,json(prefix+'-'+k+'.json')]));
+const camData=p=>({...capture(p),cam:json(p+'-cam.json')});
 try {
-  if(cmd==='capture-bus'&&a.length===4){
+  if(cmd==='capture-cam'&&a.length===3){
+    print(captureTerminals(...a,undefined,undefined,true));process.exitCode=2;
+  }else if(cmd==='cam-audit'&&[2,3].includes(a.length)){
+    const [file,prefix,page]=a;
+    if(page&&!page.endsWith('.html'))throw Error('需要新的 HTML 文件');
+    const src=read(file),data=camData(prefix),report=camAudit(src,data);
+    if(page)writeFileSync(page,camPage(src,data,report),{flag:'wx'});
+    print(report);process.exitCode=2;
+  }else if(cmd==='normalize-rounds'&&a.length===4){
+    const [file,prefix,req,out]=a;
+    if(!out.endsWith('.candidate.epcb2'))throw Error('需要新的 .candidate.epcb2 文件');
+    const {candidate,report}=normalizeRounds(read(file),camData(prefix),json(req));
+    writeFileSync(out,candidate,{flag:'wx'});print(report);process.exitCode=2;
+  }else if(cmd==='recheck-rounds'&&a.length===5){
+    const [file,prefix,req,next,last]=a;
+    print(recheckRounds(read(file),camData(prefix),json(req),read(next),camData(last)));process.exitCode=2;
+  }else if(cmd==='capture-bus'&&a.length===4){
     print(captureTerminals(a[0],a[1],a[2],undefined,json(a[3]).jobs.map(j=>j.net)));process.exitCode=2;
   }else if(cmd==='route-bus'&&[3,4,5].includes(a.length)){
     const [file,prefix,request,dest,page]=a,out=dest==='-'?null:dest;
@@ -285,6 +303,10 @@ try {
     console.log('routemind.mjs migrate-legacy board.epcb2 format.json pcb-net.json sha256 [out.candidate.epcb2]');
     console.log('routemind.mjs footprints board.epcb2 pcb-net.json inspect.json [out.html]');
     console.log('routemind.mjs pair-lengths board.epcb2 lengths.json');
+    console.log('routemind.mjs capture-cam session-id board.epcb2 prefix');
+    console.log('routemind.mjs cam-audit board.epcb2 prefix [review.html]');
+    console.log('routemind.mjs normalize-rounds board.epcb2 prefix request.json out.candidate.epcb2');
+    console.log('routemind.mjs recheck-rounds board.epcb2 prefix request.json out.candidate.epcb2 final-prefix');
     console.log('routemind.mjs route-bus board.epcb2 prefix request.json [out.candidate.epcb2|-] [review.html]');
     console.log('routemind.mjs capture-bus session-id board.epcb2 prefix route-report.json');
     console.log('routemind.mjs recheck-bus board.epcb2 prefix request.json candidate.epcb2 trial-prefix saved.epcb2 repour.json isolated.epcb2 final-prefix [review.html]');

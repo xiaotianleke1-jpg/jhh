@@ -28,9 +28,20 @@ svg text{fill:white;text-anchor:middle;dominant-baseline:central;font-family:mon
 #issues{margin:12px 0 6px}#hint{margin:12px 0;padding:10px 12px;background:#fff5df;border-left:4px solid #d69638}
 footer{margin-top:12px;overflow-wrap:anywhere}#detail{overflow-wrap:anywhere}
 @media(max-width:760px){.grid{grid-template-columns:1fr}#list{grid-template-columns:repeat(2,1fr);max-height:132px}section,aside{padding:12px}h1{font-size:20px}}
+#cam{margin-bottom:15px;padding:12px 17px}#cam summary{cursor:pointer;color:#00695f;font-weight:600}
+#cam p,#cam details{margin-top:8px}#cam p,#camPanel,#samples{overflow-wrap:anywhere}
+#camPanel{background:#e1f3ef;color:#084a42;padding:9px 12px;border-radius:6px;margin-top:9px}
+#roundList label{display:block;margin:6px 0}#roundList input{width:auto;margin:5px 8px 5px 0}
+#request:disabled{opacity:.45;cursor:default}#samples{max-height:140px;overflow:auto}
 </style>
 <main>
 <header><div><small>jhh　/　RouteMind　　封装检查</small><h1>封装间距复核　<em>HOLD</em></h1><p id="summary"></p></div><button id="save">导出复核记录</button></header>
+<section id="cam" hidden>
+<details id="more"><summary id="drills"></summary>
+<p id="camStats"></p><p class="muted">规范化会影响同一封装的全部实例。先逐组确认，导出请求后仍需在副本生成候选并重新检查。</p>
+<div id="roundList"></div><button id="request" disabled>导出圆孔规范化请求</button>
+<details><summary id="api"></summary><div id="samples"></div></details>
+</details></section>
 <div class="grid">
 <aside><label>查找位号、封装或网络<input id="search" type="search" placeholder="输入关键词"></label>
 <select id="filter" aria-label="问题类型"><option value="">全部类型</option><option value="BRIDGE_REVIEW">疑似桥接焊盘</option><option value="SLOT_REVIEW">焊盘接触槽边</option><option value="MANUAL">其他问题</option></select>
@@ -38,7 +49,7 @@ footer{margin-top:12px;overflow-wrap:anywhere}#detail{overflow-wrap:anywhere}
 <section><p id="empty" hidden>没有匹配的器件。请检查筛选项或查看未定位记录。</p><div id="detail">
 <div class="title"><h2 id="name"></h2><span id="loc" class="muted"></span></div>
 <figure><figcaption>封装局部坐标 · 顶视图 · 橙色轮廓为当前检查对象</figcaption><svg role="img" aria-label="焊盘与槽孔局部示意图"></svg></figure>
-<div id="legend"></div><div id="issues"></div><p id="measure"></p><p id="hint"></p>
+<div id="legend"></div><div id="issues"></div><p id="measure"></p><p id="camPanel" hidden></p><p id="hint"></p>
 <div class="tools"><label for="memo">人工复核笔记</label><select id="decision" aria-label="复核结论"><option>待复核</option><option>需对照原理图</option><option>需核实工艺</option><option>建议修改封装</option><option>建议保留并记录依据</option></select></div>
 <textarea id="memo" placeholder="写下设计依据或需要确认的问题。关闭页面前请导出记录。"></textarea>
 </div></section></div>
@@ -95,6 +106,12 @@ function show(){
  g.issues.forEach((issue,j)=>button($('issues'),issue.ids.map(id=>label(g.shapes.find(p=>p.local===id))).join(' ↔ ')+'　'+issue.gapMil+' mil',j===issueIndex,()=>{issueIndex=j;show()}));
  const i=g.issues[issueIndex];draw(g,i);
  $('measure').textContent='原生间距 '+i.gapMil+' mil，规则 '+i.rule+' 要求至少 '+i.limitMil+' mil。'+(i.overlap?'矩形重叠深度 '+i.overlap+' mil。':i.rimVertex===0?'轮廓顶点在槽边。':'');
+ const witness=data.cam?.cases.find(t=>t.ref===g.ref);
+ $('camPanel').hidden=!witness;
+ if(witness){
+  $('camPanel').textContent=witness.pads?'顶层光绘中，两个有编号的焊盘与中间铜片分别重叠 '+witness.overlaps.map(n=>n.toFixed(3)).join('、')+' mil。按铜形两网相连，需确认是否有意短接。':
+    witness.diameter?'非金属化钻孔文件中有直径 '+(witness.diameter*.0254).toFixed(3)+' mm 的孔。请核对孔边留铜与接地意图。':'未能自动确认光绘形状。';
+ }
  $('hint').textContent=({BRIDGE_REVIEW:'中间无编号焊盘接触两个不同网络。请核对跳线的默认连接状态、原理图和装配要求。删除中间铜形可能断路。',SLOT_REVIEW:'焊盘轮廓接触槽边。请核实孔壁是否金属化、接地要求和板厂槽边工艺。',MANUAL:'请结合封装库、原理图和工艺要求核实间距。'})[g.kind];
 }
 function filter(){
@@ -111,9 +128,37 @@ function filter(){
 $('memo').oninput=$('decision').onchange=()=>notes.set(current.id,{decision:$('decision').value,memo:$('memo').value});
 $('search').oninput=$('filter').onchange=filter;
 $('save').onclick=()=>{
- const result={status:'HOLD',source:data.source,uuid:data.uuid,unresolved:data.unresolved,records:data.items.map(g=>({id:g.id,ref:g.ref,fp:g.fp,issues:g.issues,decision:'待复核',...notes.get(g.id)}))};
+ const result={camArchive:data.cam?.archive,status:'HOLD',source:data.source,uuid:data.uuid,unresolved:data.unresolved,records:data.items.map(g=>({id:g.id,ref:g.ref,fp:g.fp,issues:g.issues,decision:'待复核',...notes.get(g.id)}))};
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
  a.download='footprints-'+data.source.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
 };
+if(data.cam){
+ const {holes:h,rounds,polygons,pads}=data.cam;
+ $('cam').hidden=false;$('more').open=rounds.length>0;
+ $('drills').textContent='制版文件核对　'+pads+' 个焊盘 · '+h.total+' 处钻孔 · '+rounds.length+' 个圆孔字段异常';
+ $('camStats').textContent='金属化焊盘孔 '+h.platedPads+' 个（含 '+h.slots+' 个槽孔），过孔 '+h.vias+' 个，非金属化焊盘孔 '+h.nonPlatedPads+' 个，圆形挖空 '+h.cutouts+' 个。';
+ $('api').textContent='接口报告圆孔但飞针孔径为零、中心没有钻孔的多边形焊盘　'+polygons.length;
+ $('samples').textContent=polygons.map(p=>p.id).join('，');
+ const selected=new Set();
+ const groups=new Map();
+ for(const p of rounds){
+  const key=JSON.stringify([p.fp,p.local]);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(p);
+ }
+ for(const [key,list] of groups){
+  const p=list[0],label=document.createElement('label'),box=document.createElement('input');
+  box.type='checkbox';box.onchange=()=>{if(box.checked)selected.add(key);else selected.delete(key);$('request').disabled=!selected.size};
+  label.append(box,list.map(t=>t.id).join(' / ')+'　文件 '+p.width+' × '+p.height+' mil　实际导出直径 '+(p.diameter*.0254).toFixed(3)+' mm');
+  $('roundList').append(label);
+ }
+ $('request').onclick=()=>{
+  if(!selected.size)return;
+  const req={sha256:data.source,pins:[...selected].flatMap(k=>groups.get(k).map(p=>p.id))};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(req,null,2)],{type:'application/json'}));
+  a.download='rounds-'+data.source.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+ };
+ $('caution').textContent=data.cam.warning+' 导出文件不会修改 PCB。';
+}
 filter();
 </script></html>

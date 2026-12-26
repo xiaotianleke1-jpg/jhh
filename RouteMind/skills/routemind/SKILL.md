@@ -7,6 +7,12 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 基于 easyeda/easyeda-cli-skill 的扩展工作流。先做离线诊断和改错，再做分组布线。脚本相对本文件所在目录解析，Node.js 22+，无需 npm 依赖。所有板上数值使用 mil。保留原件，不向云端传输工程。
 
+## 封装间距、钻孔及制版资料
+
+1. 对照项目 CAM.md，只在已经核对过的无头离线副本中执行 `node scripts/routemind.mjs capture-cam session-id board.epcb2 prefix`。输出包含完整制版包、板图几何与工程资料，留在本地实验目录。用 `cam-audit board.epcb2 prefix review.html` 生成页面。解释原生 DRC、顶层跨网铜片、非金属化孔及接口与钻孔文件的差异，不把几何相连推断成设计错误。
+2. 仅对用户或试验明确选定的引脚组，使用页面导出的 JSON 调用 `normalize-rounds board.epcb2 prefix request.json out.candidate.epcb2`。核对所有共享封装实例。不能从这一步推断器件所需的实际钻头规格。
+3. 在另一个全新工程重开候选，使用不同前缀重新 capture-cam。执行 `recheck-rounds board.epcb2 prefix request.json out.candidate.epcb2 next-prefix`。一旦制版绘图、钻孔、原生检查或网表发生额外变化，报告差异并拒绝替换。通过也保持 HOLD。不得自动切断桥接、增加间距豁免或下单。
+
 ## 从顶层焊盘到连接器的成组布线
 
 1. 先按下节 capture-terminals 采集输入。仅处理两个位号之间、原生飞线与两端断路报告对应、尚无走线的点对点普通网络。拒绝特殊网络、成对网络及已声明等长组。确认扇出节距、孔径、内层、约束区、线宽间距及平面长度窗口。请求格式及命令见项目 BUS.md，不得照搬实验板参数作为时序要求。
