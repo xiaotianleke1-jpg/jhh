@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {captureEvidence} from './terminal-capture.mjs';
 import {parseBoard,sha} from './copper.mjs';
 import {inspected} from './legacy.mjs';
+import {schematicSource,copySchematic} from './schematic-source.mjs';
 
 const check=(v,m)=>{if(!v)throw Error(m)};
 const read=p=>readFileSync(p,'utf8');
@@ -30,8 +31,10 @@ export function project(input){
  check(JSON.parse(meta.replace(/^\uFEFF/,'')).format==='folder','仅支持 folder 格式目录工程');
  const b=parseBoard(src);
  check(sha(readFileSync(board))===b.digest,'不支持该板图编码');
- return {src,meta,b,name:basename(board),unchanged(){
+ const root=dirname(manifest),schematic=schematicSource(root,src);
+ return {src,meta,b,schematic,name:basename(board),unchanged(){
   check(sha(readFileSync(board))===b.digest&&read(manifest)===meta,'原始文件已变化，请重新检查');
+  check(schematicSource(root,src)?.digest===schematic?.digest,'原理图已变化，请重新检查');
  }};
 }
 export function workspace(out){
@@ -40,17 +43,20 @@ export function workspace(out){
  write(join(root,'.gitignore'),'*\n');
  return root;
 }
-export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true){
- return sessionCopy(root,meta,src,nets,run,cam,false);
+export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true,sch){
+ return sessionCopy(root,meta,src,nets,run,cam,false,sch);
 }
-export function repourCopy(root,meta,src,run=execFileSync){
- return sessionCopy(root,meta,src,undefined,run,false,true);
+export function repourCopy(root,meta,src,run=execFileSync,sch){
+ return sessionCopy(root,meta,src,undefined,run,false,true,sch);
 }
-function sessionCopy(root,meta,src,nets,run,cam,repour){
+function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
  const b=parseBoard(src);
  mkdirSync(root);
  const dir=realpathSync(root),folder=join(dir,'pcb'),file=join(folder,'PCB.epcb2'),path=join(dir,'Review.eprj3');
  mkdirSync(folder);write(path,meta);write(file,src);
+ copySchematic(dir,sch);
+ const checkPages=()=>check(schematicSource(dir,src)?.digest===sch?.digest,'副本原理图发生变化');
+ checkPages();
  const cli=(...args)=>{
   const raw=run('lceda-pro',args,{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024,timeout:repour?580000:300000});
   const r=JSON.parse(raw);
@@ -98,12 +104,24 @@ function sessionCopy(root,meta,src,nets,run,cam,repour){
   }else{
    capture=captureEvidence(id,file,join(dir,'host'),run,nets,cam,true);
    inspected(capture.data.drc,tab);
+   if(sch){
+    const code=fileURLToPath(new URL('./native-netlists.js.txt',import.meta.url));
+    const pageUuid=(sch.pages.find(p=>p.parts.length)||sch.pages[0]).uuid;
+    const request={pageUuid,project:tab.parentProjectUuid,pcbUuid:b.uuid,ascii:true};
+    owned(id);checkPages();
+    try{
+     const value=cli('invoke','--session',id,'--code-file',code,'--args',JSON.stringify(request),'--timeout','260000');
+     check(typeof value?.ascii==='string'&&!/[^\x20-\x7e]/.test(value.ascii),'双网表传输不完整');
+     capture.data.pair={ok:true,value:JSON.parse(value.ascii)};
+    }catch(e){capture.missing.pair=e.message.slice(0,240)}
+   }
    check(capture.src===src,'打开后副本已变化');
   }
  }finally{
   owned(id);
   cli('session','close','--session',id,'--destroy');
  }
+ checkPages();
  if(repour){
   const saved=read(file);
   check(saved!==src&&parseBoard(saved).uuid===b.uuid,'重铺副本未落盘或板图改变');

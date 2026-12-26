@@ -1,0 +1,37 @@
+{
+  "status": "HOLD",
+  "source": "99a14067462a28cfc9f0ff59a5f963504896e97e383977be589ba01b4a3b8994",
+  "candidate": "766bf29d00bf17184a472ab1dacaf52877cc266305b7aa33ac933756298d385f",
+  "pages": 21,
+  "components": 233,
+  "pins": 711,
+  "pads": 718,
+  "shared": 7,
+  "nc": 25,
+  "channelDifferences": [
+    233,
+    0
+  ],
+  "drc": [
+    1,
+    0
+  ],
+  "ratlines": [
+    0,
+    0
+  ],
+  "matchedFiles": 17,
+  "lines": 1402,
+  "diskOnly": 1,
+  "format": {
+    "error": 16,
+    "warning": 0,
+    "info": 1
+  },
+  "wrongPin": {
+    "issues": 1,
+    "drc": 4,
+    "ratlines": 1,
+    "blocked": true
+  }
+}

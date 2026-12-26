@@ -37,7 +37,7 @@ section,article{padding:14px}h1{font-size:22px}article b{font-size:23px}input{wi
 <div class="row"><h2>原板问题明细 <small id="num"></small></h2><input type="search" id="search" aria-label="筛选" placeholder="搜索网络、位号、规则"></div>
 <nav id="tabs"></nav><div id="grid"></div>
 </section>
-<footer><p>本地单板副本 · 未修改原工程 · <span id="pourstate">未重铺，</span>未验证原理图、时序与电气性能。检查结果不用于直接投产。</p><p id="hash"></p></footer>
+<footer><p>本地单板副本 · 未修改原工程 · <span id="pourstate">未重铺，</span><span id="scope">未验证原理图、时序与电气性能。</span>检查结果不用于直接投产。</p><p id="hash"></p></footer>
 </main>
 <script>
 'use strict';
@@ -47,7 +47,7 @@ $('name').textContent=r.name+' · 板图复核';
 $('meta').textContent=r.nets+' 条网络　/　'+r.pairs+' 组差分对　/　'+(t?'原板 → 复检副本':'原板检查');
 $('hash').textContent='原板 SHA-256　'+r.source;
 for(const [title,value] of [['原生 DRC 问题',r.drc+(t?' → '+t.drc:'')],['飞线',r.ratlines+(t?' → '+t.ratlines:'')],
- ['已定位差分断路 · 原板',r.counts?.OPEN??'未核实'],['已核对内存组',r.memory?.groups??'未核实']]){
+ r.schematic?['原理图引脚',r.schematic.pins]:['已定位差分断路 · 原板',r.counts?.OPEN??'未核实'],r.schematic?['通道差异',r.schematic.channels+(t?.schematic?' → '+t.schematic.channels:'')]:['已核对内存组',r.memory?.groups??'未核实']]){
  const card=el($('metrics'),'article');el(card,'small',title);el(card,'b',value);
 }
 const bus=r.bus;
@@ -59,6 +59,19 @@ $('result').textContent=r.failed?'保留原板，按下方提示核对异常。'
 $('why').textContent=[r.cam?'已核对 '+r.cam.holes+' 处钻孔，'+r.cam.cases+' 组局部间距待复核。':'',
  r.memory?.outliers.length?'内存组 '+r.memory.outliers.join('、')+' 与同通道偏差较大，请对照时序要求。':'',
  t?.poured?'请复核 poured 副本，trial 是重铺前的中间文件。':t?'试验目录 trial，详见 recheck.json。':''].join(' ');
+if(r.schematic||r.schematicUnavailable){
+ const s=r.schematic;
+ if(s){
+  $('scope').textContent='已核对原理图与 PCB 网表，未验证电路功能、时序与电气性能。';
+  el($('plan'),'p',s.pages+' 张原理图　'+s.components+' 个器件　'+s.pins+' 个引脚　'+s.pads+' 个器件焊盘　'+s.issues+' 项映射差异');
+ }
+ if(!r.failed&&(r.schematicUnavailable||s.issues||s.channels)){
+  $('title').textContent=r.schematicUnavailable?'原理图核对未完成':s.issues?'原理图与 PCB 存在差异':t?.type==='channels'?'通道修正已复检':s.channels+' 个器件的通道标识不一致';
+  $('result').textContent=t?.type==='channels'?t.warning:r.schematicUnavailable||s.issues?'请先核对图页和器件引脚，试修已暂停。':r.actions.some(a=>a.type==='channels')?'可在独立副本试修通道标识，保留器件、布局和走线。':'通道差异尚未解决，请核对网表与检查条件。';
+ }
+ if(t?.type==='channels')el($('plan'),'p','已比对 '+t.files+' 份制版输出和 '+t.lines+' 条原生走线。另有 '+t.diskOnly+' 条短线仅在文件中核对。');
+}
+if(r.format?.error)el($('plan'),'p','原板仍有 '+r.format.error+' 项格式错误，详见 source/host-fmt.json。');
 if(bus){
  for(const [i,g] of (bus.banks??[bus]).entries()){
   const spread=t?.banks?.[i]?.spreadMil??(t?t.spreadMil:g.spreadMil);

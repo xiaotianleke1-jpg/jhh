@@ -27,4 +27,7 @@ const pcb=JSON.parse(await eda.pcb_Net.getNetlist('JLCEDA'));
 const end=await current();
 if(end?.tabId!==pcbDoc.tabId||pcb?.projectId!==project||schematic?.projectId!==project)
   throw Error('网表来源不一致');
-return {pcbUuid,pageUuid,project,pageCount:pages.length,schematic,pcb};
+const result={pcbUuid,pageUuid,project,pageCount:pages.length,schematic,pcb,target:end,
+  pages:pages.map(p=>({uuid:p.uuid,parent:p.parentSchematicUuid}))};
+// Keep CLI streaming chunks ASCII-only even when a component has a long CJK description.
+return __CLI__.args.ascii?{ascii:JSON.stringify(result).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}:result;

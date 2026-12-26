@@ -4,4 +4,6 @@ if(target?.documentType!==3||!target.uuid||!target.parentProjectUuid)throw Error
 const netlist=JSON.parse(await eda.pcb_Net.getNetlist('JLCEDA'));
 const end=await eda.dmt_SelectControl.getCurrentDocumentInfo();
 if(end?.uuid!==target.uuid||end.tabId!==target.tabId||target.parentProjectUuid!==netlist.projectId)throw Error('工程切换或网表项目不匹配');
-return {target,netlist};
+const result={target,netlist};
+return typeof __CLI__!=='undefined'&&__CLI__.args?.ascii?
+ {ascii:JSON.stringify(result).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}:result;

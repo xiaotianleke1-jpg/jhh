@@ -13,6 +13,8 @@ import {identifyBuses,planBundle,verifyBundle} from './bus-agent.mjs';
 import {busPage} from './bus.mjs';
 import {pairScan} from './pairs.mjs';
 import {sha} from './copper.mjs';
+import {isDeepStrictEqual as equal} from 'node:util';
+import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
 
 const check=(v,m)=>{if(!v)throw Error(m)};
 const message=e=>String(e.message).slice(0,320);
@@ -32,7 +34,7 @@ function summarize(drc,b){
 }
 export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,log=()=>{}}={}){
  check(!repour||trial||request,'重铺需要同时指定试修或请求');
- const {src,b,meta,name,unchanged}=project(input);
+ const {src,b,meta,name,unchanged,schematic}=project(input);
  check(!request||request.sha256===b.digest,'修复请求与当前板图指纹不符');
  const dir=workspace(out),save=(f,s)=>write(join(dir,f),s);
  log('本地结果目录 '+dir);
@@ -44,12 +46,32 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  const page=(file,title,html)=>{save(file,html);report.pages.push({file,title})};
  const map=[...b.nets.keys()].some(n=>/^M_(DATA_|DQS_)/.test(n))?attempt('识别内存网络',()=>laneMap(src)):undefined;
  log('读取独立副本，等待嘉立创原生检查');
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,map&&laneNets(map));
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,map&&laneNets(map),undefined,true,schematic);
  unchanged();
  Object.assign(report,summarize(data.drc,b));
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
+ let original,channels;
+ if(schematic){
+  log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
+  original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
+  if(original){
+   report.schematic=original.summary;
+   if(original.issues.length)report.notes.push({title:'已阻止试修',reason:'请核对原理图、器件属性与焊盘映射的差异。'});
+   else if(original.channels.length){
+    channels=attempt('通道修正条件',()=>channelPlan(src,data,schematic));
+    if(channels){
+     save('channels.json',channels.request);
+     report.actions.push({type:'channels',items:original.channels.map(c=>c.ref)});
+    }
+   }
+   page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request));
+  }else report.schematicUnavailable=true;
+ }
+ const compareTrial=(board,captured)=>{
+  if(schematic)checkLink(board,captured,schematic,original,data);
+ };
  log('核对原生走线、焊盘、制版输出与内存网络');
  const cam=data.cam&&attempt('钻孔与制版文件',()=>camAudit(src,data));
  const targets=new Set(data.drc.value.before.ratlines.flatMap(t=>[t.startId,t.endId]));
@@ -100,7 +122,30 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(askedBus&&!bundle){
+  if(channels&&(!request||equal(request,channels.request))){
+   try{
+    unchanged();
+    const {candidate}=channels;
+    save('selected.json',channels.request);
+    log('仅修正 PCB 通道标识，重新打开完整工程核对网表、DRC 和制版输出');
+    const last=inspect(join(dir,'trial'),meta,candidate,undefined,undefined,true,schematic).data;
+    for(const [k,v] of Object.entries(last))save('trial/host-'+k+'.json',JSON.stringify(v));
+    const {after,verified:v}=verifyChannels(src,data,schematic,candidate,last);
+    unchanged();
+    save('recheck.json',v);
+    page('schematic-checked.html','复检后的引脚对照',schematicPage(after));
+    report.trial={type:'channels',items:original.channels.map(c=>c.ref),hash:v.candidateSha256,
+     drc:v.drc.at(-1),ratlines:v.ratlines.at(-1),files:v.matchedFiles,lines:v.lines,
+     diskOnly:v.diskOnly.length,schematic:v.after,warning:v.warning};
+    if(repour)report.notes.push({title:'未重铺',reason:'通道标识修正保留全部铜图元和铺铜缓存。'});
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'通道复检未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(request?.action==='channels'||schematic&&(!original||original.issues.length||original.channels.length)){
+   failure=Error('原理图、网表或通道请求未通过核对，未执行试修');
+   report.failed=true;report.notes.push({title:'已阻止修改',reason:failure.message});
+  }else if(askedBus&&!bundle){
    failure=Error('总线请求与当前未布网络或板内规则不匹配，未改板');
    report.failed=true;report.notes.push({title:'总线请求已拒绝',reason:failure.message});
   }else if(bundle&&!repour){
@@ -113,7 +158,8 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     save('selected.json',req);
     log('在独立副本中核对新走线、全部过孔和同组网络');
     const capture=(tag,board)=>{
-     const item=inspect(join(dir,tag),meta,board,all,undefined,false);
+     const item=inspect(join(dir,tag),meta,board,all,undefined,false,schematic);
+     compareTrial(board,item.data);
      check(item.data.bus,'缺少原生总线复核结果');
      for(const [k,v] of Object.entries(item.data))save(tag+'/host-'+k+'.json',JSON.stringify(v));
      return item.data;
@@ -122,7 +168,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     check(summarize(check1.drc,b).ratlines===0,'试布副本仍有飞线');
     unchanged();
     log('重铺独立总线副本并隔离缓存');
-    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate);
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
     save('rebuild/repour.json',raw);
     const {candidate:isolated}=isolatePours(candidate,saved,raw,true);
     unchanged();
@@ -151,7 +197,8 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     if(!pins&&request)page('selected.html','查看本次选定的补线',terminalPage(src,data,req,preview,plots?.contacts));
     save('selected.json',req);
     log('已生成试验方案，正在另开离线副本复检');
-    const final=inspect(join(dir,'trial'),meta,candidate,undefined,undefined,pins||!!plots);
+    const final=inspect(join(dir,'trial'),meta,candidate,undefined,undefined,pins||!!plots,schematic);
+    compareTrial(candidate,final.data);
     for(const [key,value] of Object.entries(final.data))save('trial/host-'+key+'.json',JSON.stringify(value));
     const result=pins?recheckRounds(src,data,req,candidate,final.data):recheckTerminals(src,data,req,candidate,final.data);
     if(!pins&&plots){
@@ -168,12 +215,13 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
       report.notes.push({title:'已跳过重铺',reason:'需要已核对制版文件且无剩余飞线的补线副本。'});
      }else{
       log('重铺独立副本，核对保存结果并隔离缓存');
-      const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate);
+      const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
       save('rebuild/repour.json',raw);
       const {candidate:isolated}=isolatePours(candidate,saved,raw,true);
       unchanged();
       log('重新打开保留原库的重铺副本，检查飞线、规则和制版文件');
-      const reopened=inspect(join(dir,'poured'),meta,isolated,undefined,undefined,true);
+      const reopened=inspect(join(dir,'poured'),meta,isolated,undefined,undefined,true,schematic);
+      compareTrial(isolated,reopened.data);
       for(const [key,value] of Object.entries(reopened.data))save('poured/host-'+key+'.json',JSON.stringify(value));
       const checkup=recheckTerminalPours(candidate,final.data,saved,raw,isolated,reopened.data,true);
       const afterPlots=verifyPlots(plots,isolated,reopened.data,{...result,candidateSha256:sha(isolated)});
