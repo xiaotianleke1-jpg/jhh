@@ -1,0 +1,88 @@
+{
+  "status": "HOLD",
+  "source": "3e4aaaefbfb1c251daafc596bbfcebf66edcb0c6cb4ff8ab40b3f9a45e7f5b68",
+  "candidate": "d9eae97c60e84aa402934a82986afbc652607a6acb673083dbc2709fd245f956",
+  "basis": {
+    "group": "A/0",
+    "strobeMil": 2965.047926,
+    "offsetMil": 302.236603,
+    "madMil": 6.009719,
+    "assignment": "UNDECLARED",
+    "peers": [
+      {
+        "id": "A/1",
+        "offsetMil": 316.530642
+      },
+      {
+        "id": "A/2",
+        "offsetMil": 296.226884
+      },
+      {
+        "id": "A/3",
+        "offsetMil": 325.759059
+      },
+      {
+        "id": "A/4",
+        "offsetMil": 302.236603
+      },
+      {
+        "id": "A/5",
+        "offsetMil": 298.786833
+      },
+      {
+        "id": "A/6",
+        "offsetMil": 295.148817
+      },
+      {
+        "id": "A/7",
+        "offsetMil": 302.877029
+      }
+    ],
+    "samples": 56,
+    "targetMil": 3267.284529
+  },
+  "spec": {
+    "layer": 15,
+    "widthMil": 3.5,
+    "pitchMil": 31.5,
+    "diameterMil": 18,
+    "holeMil": 10,
+    "toleranceMil": 6
+  },
+  "lines": 370,
+  "vias": 8,
+  "actual": {
+    "M_DATA_A6": 3266.021481,
+    "M_DATA_A7": 3263.256979,
+    "M_DATA_A4": 3268.002145,
+    "M_DATA_A5": 3267.700196,
+    "M_DATA_A0": 3267.555535,
+    "M_DATA_A1": 3267.57783,
+    "M_DATA_A3": 3266.986993,
+    "M_DATA_A2": 3266.482375
+  },
+  "spreadMil": 4.745166,
+  "initialSpreadMil": 446.440692,
+  "offsetMil": 302.223338,
+  "unchangedLengths": 152,
+  "ratlines": [
+    8,
+    0,
+    0,
+    0
+  ],
+  "drc": [
+    66,
+    126,
+    50,
+    50
+  ],
+  "stale": 76,
+  "outlines": 94,
+  "updated": 94,
+  "gaps": {
+    "betweenNetsMil": 4.169953,
+    "toExistingMil": 4.044269
+  },
+  "limitation": "单组受控实验，数据与选通分组按名称推断。几何参考不能验证时序、阻抗、回流路径或实板性能。"
+}

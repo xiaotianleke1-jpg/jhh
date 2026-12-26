@@ -48,9 +48,9 @@ export function compareLanes(groups){
    screenMil:round(limit),finding:Math.abs(delta)>limit?'OUTLIER':'REVIEW'};
  });
 }
-function measure(proof,data,map){
+function measure(proof,data,map,unrouted=new Set()){
  const {state:{target,b,rows}}=proof,nets=laneNets(map);
- const lengths=nativeBus(b,target,data.bus,nets);
+ const lengths=nativeBus(b,target,data.bus,nets,unrouted);
  const byNet=Object.groupBy(b.shapes,t=>t.net),ends=Object.groupBy(rows,p=>p.net);
  const index=boardRules(b),regions=[];
  for(const [id,v] of index.regions){
@@ -59,7 +59,7 @@ function measure(proof,data,map){
   if(sel?.ruleKeyValue?.SAFE)regions.push({id,safeRule:sel.ruleKeyValue.SAFE});
  }
  const groups=map.lanes.map(l=>{
-  const members=[...l.data,...l.strobe].map(net=>{
+  const members=[...l.data,...l.strobe].filter(n=>!unrouted.has(n)).map(net=>{
    const pads=ends[net]??[],tracks=byNet[net]??[],vias=tracks.filter(t=>t.via);
    const a=pads.find(p=>p.layer===1&&!p.hole),z=pads.find(p=>p.layer===12&&p.plated);
    const graph=topology(b,net);
@@ -76,18 +76,24 @@ function measure(proof,data,map){
   });
   const {from,to,layer}=members[0];
   check(members.every(t=>t.from===from&&t.to===to&&t.layer===layer),'同组器件或内层不一致 '+key(l));
-  const [p,n]=members.slice(8),ref=(p.lengthMil+n.lengthMil)/2;
-  const lens=members.slice(0,8).map(t=>t.lengthMil);
+  const [p,n]=members.slice(-2),ref=(p.lengthMil+n.lengthMil)/2;
+  const lens=members.slice(0,-2).map(t=>t.lengthMil);
   const declared=Object.values(proof.netlist.differentialPair).filter(pair=>[pair.positiveNet,pair.negativeNet].some(s=>l.strobe.includes(s)));
   const assignment=!declared.length?'UNDECLARED':declared.length!==1||![declared[0].positiveNet,declared[0].negativeNet].every(s=>l.strobe.includes(s))?
    'CONFLICT':declared[0].positiveNet===p.net?'AS_LISTED':'REVERSED';
   return {channel:l.channel,index:l.index,id:key(l),from,to,layer,assignment,strobeMil:round(ref),
-   strobeDiffMil:round(Math.abs(p.lengthMil-n.lengthMil)),offsetMil:round(median(lens)-ref),
-   spreadMil:round(Math.max(...lens)-Math.min(...lens)),members:members.map(t=>({...t,deltaMil:round(t.lengthMil-ref)}))};
+   strobeDiffMil:round(Math.abs(p.lengthMil-n.lengthMil)),offsetMil:lens.length?round(median(lens)-ref):null,
+   spreadMil:lens.length?round(Math.max(...lens)-Math.min(...lens)):null,members:members.map(t=>({...t,deltaMil:round(t.lengthMil-ref)}))};
  });
  return {lengths,report:{status:'HOLD',source:b.digest,mapping:sha(JSON.stringify(map.lanes)),nets:nets.length,
-  ratlines:proof.rats.length,drc:proof.errors.length,ignored:b.ignored.length,deleted:b.deleted,regions,groups:compareLanes(groups),
+  ratlines:proof.rats.length,drc:proof.errors.length,ignored:b.ignored.length,deleted:b.deleted,regions,groups:unrouted.size?groups:compareLanes(groups),
   warning:'分组须对照引脚表。只比较平面长度，未计封装、传播速度、过孔、回流和控制器时序。统计异常不等于电气错误。'}};
+}
+// Only used for planning. Never publish a normal length audit for a partly routed group.
+export function laneInputs(proof,data,map,unrouted){
+ const names=new Set(map.lanes.flatMap(g=>g.data));
+ check(unrouted.size>0&&[...unrouted].every(n=>names.has(n)),'只可排除已核实的未布数据网络');
+ return measure(proof,data,map,unrouted);
 }
 export function laneAudit(src,data,map){return measure(readEvidence(src,data,true),data,map).report}
 

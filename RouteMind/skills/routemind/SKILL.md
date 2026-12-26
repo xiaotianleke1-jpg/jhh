@@ -15,6 +15,12 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 若用户希望进一步重铺检查，组合使用 `--trial --repour` 或 `--request "补线.json" --repour`。仅在外层补线制版验证通过、无飞线后，才会另开独立工作副本重铺保存。核实 `report.json` 中的 `trial.poured` 和 `poured/verified.json`，仅将保留原库的 poured 副本列作重铺结果。对缺少该字段、失败或跳过重铺的结果，说明原因。对用户原工程不要运行保存脚本。
 
+## 未布的内存总线
+
+对已布器件的目录工程，优先运行 `node scripts/agent.mjs "工程.eprj3"`。若报告有 bus 字段，查看组名、同通道参考数、选通均长、估算目标和人工避让区。自动计划要求飞线集中在一个字节组的数据线上，其他内存组有可核对的原生读数。缺少依据时保留问题，不编造板级参数。组名依据网络命名推断，使用前核对引脚表。
+
+用户要求在副本中完成自动布线与重铺时运行 `node scripts/agent.mjs "工程.eprj3" --trial --repour`。已从页面导出修改请求时用 `--request "bus-request.json" --repour`。只允许在原板上调整目标、容差和避让区。确认 report.json 的 trial.type 为 bus 且含 trial.poured，核对四个阶段的飞线与 DRC、剩余问题、原生线长极差和未改网络数。trial 目录使用旧铺铜，优先展示 poured 复核副本及 bus-checked.html。禁止把同组长度统计当作时序设计约束或制造签核。
+
 ## 已布内存组的局部补长
 
 1. 详见项目 LANES.md。先用 `node scripts/routemind.mjs lane-map board.epcb2` 推测分组。逐组对照引脚表核实 8 条数据线、正负选通信号和起止器件。不得依据名称修正极性。对不能确认的分组，只报告疑点。

@@ -255,7 +255,7 @@ export function routeBus(src,data,r){
 }
 
 // The same native snapshots must agree across four independent projects.
-export function nativeBus(b,target,data,nets){
+export function nativeBus(b,target,data,nets,unrouted=new Set()){
   const v=data?.value;
   check(data?.ok===true&&['tabId','uuid','parentProjectUuid','documentType'].every(k=>target[k]&&v?.target?.[k]===target[k]),
     '过孔报告工程或图页不匹配');
@@ -269,11 +269,11 @@ export function nativeBus(b,target,data,nets){
     remain.delete(id);
   }
   check(Array.isArray(v.lengths)&&v.lengths.length===nets.length&&nets.every(n=>
-    v.lengths.some(j=>j.net===n&&positive(j.length))),'原生长度记录不全');
+    v.lengths.some(j=>j.net===n&&(unrouted.has(n)?j.length===0&&!b.shapes.some(t=>t.net===n)&&!b.arcs.some(t=>t.net===n):positive(j.length)))),'原生长度记录不全');
   return new Map(v.lengths.map(j=>[j.net,j.length]));
 }
-export function recheckBus(src,data,r,candidate,trial,saved,repour,isolated,last){
-  return verifyBusStages(plan(src,data,r),r,candidate,trial,saved,repour,isolated,last);
+export function recheckBus(src,data,r,candidate,trial,saved,repour,isolated,last,reference){
+  return verifyBusStages(plan(src,data,r),r,candidate,trial,saved,repour,isolated,last,reference);
 }
 export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolated,last,reference){
   const {proof:a,candidate:computed,report}=planResult;

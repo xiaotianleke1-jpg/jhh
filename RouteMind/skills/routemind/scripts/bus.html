@@ -18,6 +18,8 @@ i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px
 #caption{color:#9bd2dc;background:#102939;padding:8px 15px;font-size:13px}
 #status{width:94%;margin:auto;color:#594723;background:#fff6de;border:1px solid #f5deb0;border-radius:9px;padding:12px 16px}
 @media(max-width:860px){main{grid-template-columns:100%}header b{font-size:16px}canvas{height:45vh}aside{padding:11px}nav,footer{justify-content:start}}
+#settings{border-top:1px solid #d9e2e6;margin-top:12px;font-size:13px}#settings label{display:flex;align-items:center;justify-content:space-between;margin:5px 0}
+#settings input{max-width:45%;font:inherit;padding:5px;border:1px solid #9aadb6;border-radius:5px}#pending{color:#9b4e1b}
 </style>
 <header><b>jhh　/　总线复核</b><span id="title"></span><em>HOLD　待工程复核</em></header>
 <main><section>
@@ -29,7 +31,10 @@ i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px
 <aside><div class="row"><h2>平面线长</h2><button id="all">显示全部</button></div>
 <p id="spread"></p>
 <div class="columns"><span>网络</span><span>初布 / mil</span><span id="result"></span></div>
-<div id="list"></div><div id="detail"></div><small id="limits"></small></aside></main>
+<div id="list"></div><div id="detail"></div><small id="limits"></small><div id="settings" hidden>
+<p id="basis"></p><label>目标长度 / mil <input id="target" type="number" min="0.001" step="any"></label>
+<label>容差 / mil <input id="tolerance" type="number" min="0.001" step="any"></label>
+<p id="pending" role="status"></p></div></aside></main>
 <div id="status"></div>
 <script>
 const {r,report:d,context}=/*DATA*/;
@@ -43,6 +48,19 @@ txt('#spread','组内极差　'+fmt(d.initialSpreadMil)+' → '+fmt(d.nativeSpre
 txt('#limits','目标 '+r.targetMil+' ± '+r.toleranceMil+' mil　·　线宽 '+r.widthMil+' mil　·　层 ID '+r.layer);
 txt('#result',d.actual?'原生 / mil':'候选 / mil');
 txt('#status',(d.drc?'飞线 '+d.ratlines.join(' → ')+'　DRC '+d.drc.join(' → ')+'（输入、初布后、重铺后、重开）　':'')+d.warning);
+function updateRequest(){
+ const targetMil=$('#target').valueAsNumber,toleranceMil=$('#tolerance').valueAsNumber;
+ const valid=targetMil>toleranceMil&&toleranceMil>0&&Number.isFinite(targetMil);
+ const changed=boxes.length>fixed||targetMil!==r.targetMil||toleranceMil!==r.toleranceMil;
+ $('#save').disabled=!valid||!changed;
+ txt('#pending',!valid?'请填写有效的正数，容差需小于目标。':changed?'尚未重算。导出后在 jhh 中重新运行，图中仍为原方案。':'框选避让区或调整目标可导出请求。');
+}
+$('#target').value=r.targetMil;$('#tolerance').value=r.toleranceMil;
+if(d.basis){
+ $('#settings').hidden=false;
+ txt('#basis',d.basis.group+' 组　选通均长 '+fmt(d.basis.strobeMil)+' + '+d.basis.peers.length+' 组偏移中位数 '+fmt(d.basis.offsetMil)+' = '+fmt(d.basis.targetMil)+' mil。仅为几何参考。');
+ $('#target').oninput=$('#tolerance').oninput=updateRequest;
+}
 const buttons=jobs.map((j,i)=>{
  const b=document.createElement('button');
  for(const v of [j.net,fmt(j.initialMil),fmt(d.actual?.[j.net]??j.lengthMil)]){
@@ -86,7 +104,7 @@ function render(){
  const j=jobs[chosen];
  txt('#detail',j?j.from+' → '+j.to+'　过孔 ('+j.at.join(', ')+') mil　距目标 '+fmt(j.lengthMil-r.targetMil)+' mil':'点击网络高亮走线，查看起止引脚和过孔位置。');
  txt('#caption',draw?'拖动绘制跨层避让框。导出请求后需基于原输入重新布线。':'滚轮缩放 · 拖拽平移 · 点击视图复位　|　局部示意，省略铺铜、圆弧与部分焊盘');
- txt('#count',boxes.length+' 个避让区');$('#undo').disabled=boxes.length<=fixed;$('#save').disabled=boxes.length<=fixed;
+ txt('#count',boxes.length+' 个避让区');$('#undo').disabled=boxes.length<=fixed;updateRequest();
  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));$('#draw').setAttribute('aria-pressed',draw);c.style.cursor=draw?'crosshair':'grab';
 }
 const point=e=>[(e.offsetX-x)/k,(y-e.offsetY)/k];
@@ -101,7 +119,7 @@ $('#draw').onclick=()=>{draw=!draw;render()};
 $('#undo').onclick=()=>{if(boxes.length>fixed)boxes.pop();render()};
 $('#save').onclick=()=>{
  const a=document.createElement('a');a.download='bus-request.json';
- a.href=URL.createObjectURL(new Blob([JSON.stringify({...r,avoid:boxes},null,2)],{type:'application/json'}));
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({...r,avoid:boxes,targetMil:$('#target').valueAsNumber,toleranceMil:$('#tolerance').valueAsNumber},null,2)],{type:'application/json'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 };
 new ResizeObserver(fit).observe(c);fit();
