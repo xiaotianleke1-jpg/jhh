@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 安装孔接地复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;color:#183436;background:#f2f6f5}
+main{max-width:1000px;margin:auto;padding:20px}h1,h2,p{margin:5px 0}h1{font-size:clamp(22px,4vw,33px)}h2{font-size:19px}
+section,article{background:#fff;border:1px solid #cddbd9;padding:16px;border-radius:10px;overflow-wrap:anywhere}
+section{margin:14px 0}article:has(:checked){border-color:#077763;background:#effbf5}
+#rows,#numbers{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+#numbers{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}#numbers b{display:block;font-size:23px}b,small{color:#23675e}
+#alert{background:#fff1d5;padding:12px;color:#684918}label{display:block;cursor:pointer;margin:8px 0}
+input{width:19px;height:19px;margin:0 8px 2px 0;vertical-align:middle;accent-color:#086d5e}
+button{font:inherit;background:#09675c;border:1px solid #09675c;border-radius:6px;padding:7px 14px;cursor:pointer;color:white}
+button:disabled{background:#dae6e3;color:#486261;border-color:transparent;cursor:default}
+#progress{background:#d6ece6;color:#204f4a;padding:7px 12px;position:sticky;top:0}
+figure{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px;background:#f0f4f4;text-align:center;
+ margin:10px 0;padding:8px;font-size:14px;border-radius:6px}figure span{align-self:center}figure b{font-size:18px}footer{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:510px){main{padding:12px}section,article{padding:12px}}
+</style><main>
+<b>jhh　/　原理图与实物焊盘　 ·　待人工复核</b>
+<h1 id="title"></h1><p id="sheet"></p>
+<section><div id="numbers"></div><p id="measure"></p></section>
+<p id="alert"></p>
+<section><h2>核对实体接地点</h2><p>原符号的 16 个无源引脚分别接地，实物封装只有 4 个接地焊盘。试修会为选中的器件创建四脚本地符号，保留左、下、右、上各一条接地连接，按顶视方向对应实际焊盘。每处去除 22 段多余分支和 2 个地符。</p>
+<p>请根据原图纸和实物确认四处接地足够，不需要另加焊盘。示意图仅显示编号方位，坐标以原图页为准。未选器件继续使用原符号。</p></section>
+<p id="progress" aria-live="polite"></p><div id="rows"></div>
+<section id="choose"><h2>地符引用与试修范围</h2>
+<label id="markLabel"><input id="marks" type="checkbox" autocomplete="off"><span id="markText"></span></label>
+<p id="scope"></p>
+<label><input id="confirm" type="checkbox" autocomplete="off">已核实所选范围，允许在独立副本中修订原理图。</label>
+<button id="save" disabled>导出试修请求</button>
+<p>将下载的 JSON 拖到 jhh.cmd，选择刚才检查的完整工程。只改图纸，无需重铺。</p></section>
+<section id="result" hidden><h2>独立副本复查</h2><p id="done"></p><p id="board"></p></section>
+<section><h2>图页中保留的问题</h2><p id="later"></p><details><summary>未找到导线组的线段及首段起点</summary><div id="groups"></div></details></section>
+<footer id="stamp"></footer></main>
+<script>
+const {view:v,verified:z}=/*DATA*/,q=id=>document.getElementById(id),t=v.template,a=v.before,b=z?.after??a;
+const add=(p,tag,text)=>{const n=document.createElement(tag);n.textContent=text;p.append(n);return n};
+q('title').textContent=z?'安装孔原理图复检结果':'逐孔核对接地符号';
+q('sheet').textContent=v.page;
+q('alert').textContent=v.warning;
+for(const [name,key] of [['双网表引脚差异','pinDiff'],['原理图错误','drc'],['图页格式错误','format'],['PCB 错误','pcb']]){
+ const box=add(q('numbers'),'div',name);add(box,'b',z?a[key]+' → '+b[key]:String(a[key]));
+}
+q('measure').textContent='原理图警告 '+b.warnings+' 条，通道差异 '+b.channels+' 处。原理图检查可能将多处实例合并成一项。';
+q('later').textContent='此页还保留 '+b.legacy+' 项旧格式封装字段问题、'+b.orphan+' 段缺少导线组的线段、'+b.ground+' 个未解析的接地部件引用。';
+for(const g of v.orphans)add(q('groups'),'p',g.group+'　'+g.count+' 段　起点 ('+g.start.join(', ')+')');
+const entries=v.items.map(o=>{
+ const p=add(q('rows'),'article','');add(p,'h2',o.ref+'　·　GND');add(p,'small','图页位置 ('+o.center.join(', ')+')');
+ const fig=add(p,'figure','');fig.setAttribute('aria-label','从封装顶面看焊盘编号');
+ for(const k of [null,3,null,0,'center',2,null,1,null]){
+  const cell=add(fig,'span',k==='center'?'安装孔':k==null?'':['左 ','下 ','右 ','上 '][k]);
+  if(typeof k==='number')add(cell,'b',o.order[k]);
+ }
+ const detail=add(p,'details','');add(detail,'summary','查看 PCB 焊盘坐标');
+ for(const pad of o.pads)add(detail,'p',pad.num+' 脚　'+pad.xy.map(n=>n.toFixed(4)).join(', ')+' mil');
+ let box;
+ if(z)add(p,'b',z.refs.includes(o.ref)?'已重开核实四个接地引脚':'未选中，保留原符号');
+ else{
+  const label=add(p,'label','');box=add(label,'input','');box.type='checkbox';box.checked=false;box.autocomplete='off';
+  label.append('试修 '+o.ref+' 的接地引脚');box.onchange=changed;
+ }
+ return {box,o};
+});
+q('choose').hidden=!!z;q('result').hidden=!z;
+if(z){
+ q('done').textContent='本次核实 '+z.refs.length+' 个安装孔，移除 '+z.removedFlags+' 个冗余地符，另修订 '+z.correctedMarks+' 个地符部件引用。';
+ q('board').textContent='原 PCB 文件逐字节保留。对照 '+z.components+' 个器件、'+z.pads+' 个焊盘、'+z.drills+' 处钻孔和 '+z.files+' 份制版文件。飞线 '+z.ratlines+' 条。';
+}
+q('stamp').textContent='图纸指纹　'+(z?.schematic??t.schematic);
+q('markLabel').hidden=!t.groundMarks.length;
+q('markText').textContent='同时修正本页 GND_POWER.1 引用，保留地符按实际器件绑定改为 GND.1。此选择覆盖本页其他相同引用。';
+const chosen=()=>t.mounts.filter((m,i)=>entries[i].box?.checked);
+function update(){
+ const count=z?z.refs.length:chosen().length,flags=q('marks').checked;
+ q('progress').textContent=(z?'已修订 ':'已选择 ')+count+' / '+entries.length+' 个安装孔';
+ q('scope').textContent='移除 '+(count*2)+' 个底部地符。'+(flags?'另外修正所有保留的同类地符引用。':'其余地符引用不变。');
+ q('save').disabled=!!z||!q('confirm').checked||(!count&&!flags);
+}
+function changed(){q('confirm').checked=false;update()}
+q('marks').checked=false;q('marks').onchange=changed;q('confirm').onchange=update;changed();
+q('save').onclick=()=>{
+ update();if(q('save').disabled)return;
+ const command={...t,mounts:chosen(),groundMarks:q('marks').checked?t.groundMarks:[]};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(command,null,2)],{type:'application/json'}));
+ const link=add(document.body,'a','');link.href=url;link.download='jhh-ground-symbols.json';link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+</script></html>

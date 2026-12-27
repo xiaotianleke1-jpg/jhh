@@ -111,9 +111,20 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
    inspected(capture.data.drc,tab);
    if(sch){
     const code=fileURLToPath(new URL('./native-netlists.js.txt',import.meta.url));
-    const pageUuid=(sch.pages.find(p=>!p.deleted&&p.parts.length)||sch.pages.find(p=>!p.deleted))?.uuid;
+    const ground=sch.groundPage&&sch.pages.find(p=>!p.deleted&&p.uuid===sch.groundPage);
+    const pageUuid=(ground||sch.pages.find(p=>!p.deleted&&p.parts.length)||sch.pages.find(p=>!p.deleted))?.uuid;
     check(pageUuid,'没有可读取的原理图页');
     const request={pageUuid,project:tab.parentProjectUuid,pcbUuid:b.uuid,ascii:true};
+    if(ground){
+     const page=sch.files.find(f=>f.name===ground.name);
+     check(page,'缺少安装孔图页');
+     request.checkSheet=true;
+     const doc=join(dir,'sch',sch.folder,page.name);
+     try{
+      const format=cli('format','validate','--file',doc,'--max-problems','12000');
+      capture.data.sheet={pageUuid,hash:sha(page.text),project:request.project,format};
+     }catch(e){capture.missing.sheet=e.message.slice(0,240)}
+    }
     owned(id);checkPages();
     try{
      const value=cli('invoke','--session',id,'--code-file',code,'--args',JSON.stringify(request),'--timeout',String(timeout));

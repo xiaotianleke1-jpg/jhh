@@ -12,6 +12,8 @@ import {camAudit,camPage,normalizeRounds,recheckRounds} from './cam.mjs';
 import {mountPlan,mountPreview,mountPage,verifyMount} from './mounting.mjs';
 import {senseAudit,sensePage} from './sense.mjs';
 import {linkPage} from './sense-link.mjs';
+import {groundPage} from './ground-source.mjs';
+import {groundPlan,groundReview} from './ground-symbols.mjs';
 import {tiePlan,tiePage,checkTieRebuild} from './ties.mjs';
 import {headerPlan} from './header-plan.mjs';
 import {verifyHeaders} from './header-verify.mjs';
@@ -87,7 +89,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  log('读取独立副本，等待嘉立创原生检查');
  const witness=viaProbeNets(b)??(schematic&&b.shapes.some(t=>t.via&&t.net)?
   [b.shapes.find(t=>t.via&&t.net).net]:undefined);
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,schematic);
+ const groundRequest=request?.action==='repair-ground-symbols';
+ const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,
+  sheetId?{...schematic,groundPage:sheetId}:schematic);
  unchanged();
  Object.assign(report,summarize(data.drc,b));
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
@@ -306,6 +311,16 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }
   });
  }
+ let ground;
+ if(sheetId&&data.sheet&&data.pair&&cam&&!report.ratlines){
+  ground=attempt('安装孔图页接地核对',()=>groundPlan(src,data,schematic,request));
+  if(ground){
+   const {view}=ground;
+   page('ground-symbols.html','逐孔核对接地引脚和实物焊盘',groundReview(view));
+   report.groundSymbols={count:view.items.length,...view.before};
+   report.actions.push({type:'repair-ground-symbols',items:view.items.map(t=>t.ref)});
+  }
+ }
  const tieRequest=request?.action==='convert-sense-ties';
  let ties;
  if(!draftStep&&schematic&&data.pair&&report.sense?.bridges&&(tieRequest||!request&&!trial)){
@@ -452,6 +467,28 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }else if(placement.retry){
     report.notes.push(placement.retry.met?{title:'达到指定范围',reason:'没有超出容差的数据线，无需修改。'}:{title:'长度目标需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
    }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换走线。请在预览中逐线确认后再执行。'});
+  }else if(groundRequest){
+   try{
+    check(ground?.candidate,'请使用安装孔复核页中按当前板图和原理图导出的请求');
+    save('selected.json',request);unchanged();
+    log('重开原理图试修副本，逐项检查电气连接、实物焊盘、原生告警及制版文件');
+    const dest=join(dir,'trial');
+    const last=inspect(dest,meta,src,map?laneNets(map):witness,undefined,true,ground.candidate);
+    for(const [k,v] of Object.entries(last.data))save('trial/host-'+k+'.json',JSON.stringify(v));
+    unchanged();
+    const disk=project(dest);
+    check(disk.meta===meta,'工程清单改变');
+    const v=ground.verify(disk.src,disk.schematic,last.data);
+    disk.unchanged();
+    page('ground-checked.html','比较原理图检查和余下差异',groundReview(ground.view,v));
+    const after=senseAudit(src,last.data,disk.schematic);
+    page('ground-pins.html','查看更新后的双网表引脚对照',linkPage(after));
+    save('recheck.json',v);
+    report.trial={type:request.action,items:v.refs,hash:v.hash,drc:v.after.pcb,ratlines:0,groundSymbols:v,warning:v.warning};
+    if(repour)report.notes.push({title:'保留铺铜',reason:'本次仅改原理图，PCB 及其铺铜逐字节保留。'});
+   }catch(e){
+    failure=e;report.failed=true;report.notes.push({title:'安装孔图页修复未通过，请勿使用试验文件',reason:message(e)});
+   }
   }else if(tieRequest){
    try{
     check(repour&&ties?.candidate,'需要当前完整工程导出的逐处确认请求，并启用重铺复检');

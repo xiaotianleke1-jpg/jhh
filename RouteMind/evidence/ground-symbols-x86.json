@@ -1,0 +1,73 @@
+{
+  "case": "X86-PC experimental ground symbols on an isolated four-layer design",
+  "all": {
+    "selected": 6,
+    "unchangedInstances": 0,
+    "pinDifferences": [
+      88,
+      16
+    ],
+    "sheetPinToPadErrors": [
+      5,
+      2
+    ],
+    "unchangedWarnings": 151,
+    "pageFormatErrors": [
+      112,
+      80
+    ],
+    "remainingLegacyFields": 52,
+    "unresolvedSegments": 28,
+    "removedGroundFlags": 12,
+    "correctedGroundReferences": 20,
+    "pcbErrors": [
+      1,
+      1
+    ],
+    "channelDifferences": 14,
+    "components": 1066,
+    "pads": 6507,
+    "drills": 5659,
+    "unchangedFiles": 18,
+    "lines": 37148,
+    "memoryLengths": 160,
+    "ratlines": 0,
+    "boardBytesEqual": true,
+    "status": "HOLD"
+  },
+  "single": {
+    "selected": 1,
+    "unchangedInstances": 5,
+    "pinDifferences": [
+      88,
+      76
+    ],
+    "sheetPinToPadErrors": [
+      5,
+      5
+    ],
+    "unchangedWarnings": 151,
+    "pageFormatErrors": [
+      112,
+      110
+    ],
+    "remainingLegacyFields": 52,
+    "unresolvedSegments": 28,
+    "removedGroundFlags": 2,
+    "correctedGroundReferences": 0,
+    "pcbErrors": [
+      1,
+      1
+    ],
+    "channelDifferences": 14,
+    "components": 1066,
+    "pads": 6507,
+    "drills": 5659,
+    "unchangedFiles": 18,
+    "lines": 37148,
+    "memoryLengths": 160,
+    "ratlines": 0,
+    "boardBytesEqual": true,
+    "status": "HOLD"
+  }
+}

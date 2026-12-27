@@ -15,9 +15,14 @@ async function focus(tab,uuid,type){
   if(target?.parentProjectUuid!==project||target.uuid!==uuid||target.documentType!==type||target.tabId!==tab)
     throw Error('活动图页不匹配');
 }
-let schematic;
+let schematic,schDrc;
 try{
   await focus(await editor.openDocument(pageUuid),pageUuid,1);
+  if(__CLI__.args.checkSheet){
+    await eda.sch_Document.waitForAllDocsConsistent();
+    schDrc=await eda.sch_Drc.check(true,false,true);
+    if(!Array.isArray(schDrc))throw Error('没有返回原理图检查明细');
+  }
   schematic=JSON.parse(await eda.sch_Netlist.getNetlist('JLCEDA'));
   if((await current())?.uuid!==pageUuid)throw Error('读取期间原理图页变化');
 }finally{
@@ -27,7 +32,7 @@ const pcb=JSON.parse(await eda.pcb_Net.getNetlist('JLCEDA'));
 const end=await current();
 if(end?.tabId!==pcbDoc.tabId||pcb?.projectId!==project||schematic?.projectId!==project)
   throw Error('网表来源不一致');
-const result={pcbUuid,pageUuid,project,pageCount:pages.length,schematic,pcb,target:end,
+const result={pcbUuid,pageUuid,project,schDrc,pageCount:pages.length,schematic,pcb,target:end,
   pages:pages.map(p=>({uuid:p.uuid,parent:p.parentSchematicUuid}))};
 // Keep CLI streaming chunks ASCII-only even when a component has a long CJK description.
 return __CLI__.args.ascii?{ascii:JSON.stringify(result).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}:result;

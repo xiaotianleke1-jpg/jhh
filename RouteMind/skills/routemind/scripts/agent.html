@@ -348,6 +348,13 @@ if(r.ties&&!r.failed&&(!t||t.ties)){
   r.ties.count+' 处跨网铜桥共用 '+r.ties.footprints+' 种封装。请在复核页逐一确认，再导出试修请求。';
  $('why').textContent=v?'请复核 poured 副本。'+v.warning:'普通试修不改铜桥，不能根据间距报错直接切断采样连接。';
 }
+if(r.groundSymbols&&!r.failed&&(!t||t.groundSymbols)){
+ const a=r.groundSymbols,v=t?.groundSymbols;
+ $('title').textContent=v?'安装孔原理图已复检':'请核对安装孔接地符号';
+ $('result').textContent=v?'引脚差异 '+a.pinDiff+' → '+v.after.pinDiff+'，原理图错误 '+a.drc+' → '+v.after.drc+'。PCB 错误仍有 '+v.after.pcb+' 项。':
+  a.count+' 个安装孔的引脚与实体接地焊盘不对应，另有 '+a.ground+' 个地符引用待核对。';
+ $('why').textContent=v?'打开 trial 工程和更新后的双网表对照。'+v.warning:'打开「逐孔核对接地引脚和实物焊盘」，选择要修订的图纸实例。普通试修不会改动图纸。';
+}
 $('search').oninput=render;render();
 </script>
 </html>
