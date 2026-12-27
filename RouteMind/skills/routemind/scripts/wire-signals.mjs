@@ -96,7 +96,7 @@ export function returnGuards(regions,pads){
  }
  return list.sort((a,b)=>a.at[0]-b.at[0]||a.at[1]-b.at[1]);
 }
-function context(src,data,sch,review,zones=[],bank=false){
+function context(src,data,sch,review,zones=[],bank=false,two=false){
  const {b,audit}=review;
  const {rows,rats}=audit.status;
  const nets=[...new Set(rats.map(t=>t.net))];
@@ -119,9 +119,11 @@ function context(src,data,sch,review,zones=[],bank=false){
    eq(design.netRule[net]?.ruleMap,{TrackPhysics:''}),'网络有专用规则 '+net);
   const supported=p=>p.layer===1||bank&&p.layer===null&&host.get(p.componentId)?.pads.some(t=>
    t.id===id(p)&&t.layer===12&&t.plated===true&&t.hole?.[0]==='ROUND'&&t.net===net);
-  check((!bank||!tracks.length&&pads.length===3)&&pads.length>=3&&pads.length<=8&&new Set(pads.map(p=>p.label)).size===pads.length&&
+  const size=two?!tracks.length&&pads.length===2:(!bank||!tracks.length&&pads.length===3)&&pads.length>=3&&pads.length<=8;
+  check(size&&new Set(pads.map(p=>p.label)).size===pads.length&&
    pads.every(p=>p.mapped&&p.kind==='PAD'&&supported(p)&&host.get(p.componentId)?.locked===false)&&
-   b.features.filter(f=>f.net===net).length===pads.length,bank?'需要未布线的三端信号网和可识别的焊盘 '+net:'需要唯一、未锁定的顶层贴片焊盘 '+net);
+   b.features.filter(f=>f.net===net).length===pads.length,two?'需要两端均为顶层贴片且未布线的信号 '+net:
+    bank?'需要未布线的三端信号网和可识别的焊盘 '+net:'需要唯一、未锁定的顶层贴片焊盘 '+net);
   return {net,pads,holes:[],old:[],unwired:true,...(tracks.length?leadGroup(group,rows,rats,net):openGroup(pads,rows,rats,net,bank))};
  });
  if(jobs.some(j=>j.seed)){
@@ -158,10 +160,13 @@ function context(src,data,sch,review,zones=[],bank=false){
  check(b.layers.get(1)==='TOP'&&b.layers.get(2)==='BOTTOM'&&layers.every(i=>!b.lockedLayers.has(i)),'铜层锁定或缺失');
  const widthList=[...new Set([rule.stroDef,8,6,Math.max(5,rule.stroMin)])].filter(v=>v>=5&&v>=rule.stroMin&&
   v<=Math.min(rule.stroDef,rule.stroMax,diameter-4,16));
- const {order,parts}=bank?{order:nets,parts:[]}:pinOrder(jobs);
+ const {order,parts}=bank||two?{order:nets,parts:[]}:pinOrder(jobs);
  const fences=signalFences(zones,layers,jobs.flatMap(t=>t.pads.map(p=>p.center)));
  const guards=returnGuards(review.regions,jobs.flatMap(t=>t.pads));
  return {b,audit,sch,unwired:true,order,parts,jobs,diameter,hole,layers,widthList,rule,fences,zones,guards};
+}
+export function twoPinContext(src,data,sch,review){
+ return context(src,data,sch,review,[],false,true);
 }
 export function seriesContext(src,data,sch,review){
  return context(src,data,sch,review,[],true);

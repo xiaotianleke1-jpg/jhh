@@ -1,0 +1,160 @@
+{
+  "upstream": "zhoushoujianwork/easyeda-agent",
+  "commit": "add9e801a3351d8d56f85c3bb6a3749bca8f22c3",
+  "solver": "jhh-multi-v1",
+  "comparison": {
+    "control": "Original pcbsolve.Solve rejects non-two-layer boards. The upstream low-level layer router is reused.",
+    "fixtures": [
+      {
+        "layers": 4,
+        "states": 13174,
+        "signals": 2,
+        "paths": [
+          [
+            1,
+            16,
+            1
+          ],
+          [
+            1,
+            16,
+            1
+          ]
+        ],
+        "throughVias": 4
+      },
+      {
+        "layers": 6,
+        "states": 43948,
+        "signals": 2,
+        "paths": [
+          [
+            1,
+            15,
+            18,
+            1
+          ],
+          [
+            1,
+            15,
+            18,
+            1
+          ]
+        ],
+        "throughVias": 6
+      }
+    ],
+    "corruptedCandidatesRejected": 22
+  },
+  "host": "JLCEDA Pro 4.1.140.8cc86230",
+  "case": "FOC840 offline copy, 233 components and 4 copper layers. Controlled removal of the four ENCB_3V segments and both vias. Only this connection was solved.",
+  "stages": [
+    "input",
+    "beforeRepour",
+    "afterRepour",
+    "reopened"
+  ],
+  "cases": [
+    {
+      "states": 912,
+      "layers": [
+        1,
+        16,
+        2
+      ],
+      "gridMil": 4,
+      "widthMil": 8,
+      "signals": [
+        {
+          "net": "ENCB_3V",
+          "pads": 2,
+          "newMil": 262.4306,
+          "vias": 0
+        }
+      ],
+      "addedLines": 7,
+      "newVias": 0,
+      "drc": [
+        2,
+        0,
+        0,
+        0
+      ],
+      "ratlines": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "protectedGroups": 49,
+      "minimumZoneClearanceMil": [],
+      "drills": [
+        612,
+        612
+      ],
+      "viaFlashes": 2340,
+      "tracks": [
+        1457,
+        1464
+      ],
+      "pins": 711,
+      "probeRows": 741,
+      "sourceOnly": 1,
+      "decision": "HOLD"
+    },
+    {
+      "states": 4321,
+      "layers": [
+        1,
+        16,
+        2
+      ],
+      "gridMil": 5,
+      "widthMil": 8,
+      "signals": [
+        {
+          "net": "ENCB_3V",
+          "pads": 2,
+          "newMil": 255.8031,
+          "vias": 2
+        }
+      ],
+      "addedLines": 6,
+      "newVias": 2,
+      "drc": [
+        2,
+        4,
+        0,
+        0
+      ],
+      "ratlines": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "protectedGroups": 49,
+      "minimumZoneClearanceMil": [
+        31.1444
+      ],
+      "drills": [
+        612,
+        614
+      ],
+      "viaFlashes": 2348,
+      "tracks": [
+        1457,
+        1463
+      ],
+      "pins": 711,
+      "probeRows": 741,
+      "sourceOnly": 1,
+      "decision": "HOLD"
+    }
+  ],
+  "limits": [
+    "One pre-existing SWCLK segment only visible in raw board data",
+    "No electrical sign-off or hardware tests",
+    "Six-layer check used synthetic geometry only"
+  ]
+}

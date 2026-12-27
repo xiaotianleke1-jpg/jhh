@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>jhh · 多层走线复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101821;color:#e8eef5;font:15px/1.65 system-ui,"Microsoft Yahei",sans-serif}main{max-width:1360px;margin:auto;padding:26px}header,nav,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+header{justify-content:space-between;margin-bottom:16px}h1{font-size:24px;letter-spacing:.03em;margin:0}strong{color:#74e8c1}small,p,label{color:#b1c0ce}p{margin:8px 0}small{font-size:13px}button,select{background:#1f2f40;border:1px solid #37475b;border-radius:7px;color:#e8eef5;font:inherit;padding:6px 12px;cursor:pointer;max-width:100%}button:hover,select:hover{border-color:#8dddd2}button[aria-pressed=true],#save{background:#8de1cb;border-color:transparent;color:#0c282b;font-weight:650}
+article{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:18px;margin:16px 0}aside,section{border:1px solid #304153;border-radius:12px;min-width:0;overflow:hidden}
+aside{padding:18px;background:#162331}section{display:flex;flex-direction:column;background:#0b131d}.tools{padding:12px;background:#15212d}svg{width:100%;height:clamp(360px,59vh,720px);display:block;touch-action:none;cursor:crosshair}
+h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabular-nums;line-height:2}hr{border:0;border-top:1px solid #354858;margin:16px 0}#info,#status{white-space:pre-line;overflow-wrap:anywhere}#status{color:#f6c875}#where{margin-left:auto;font:13px monospace}#legend{display:flex;flex-wrap:wrap;gap:15px;padding:10px 14px}b{font-weight:550}#hint{color:#ffd284}
+@media(max-width:830px){main{padding:12px}article{grid-template-columns:1fr}h1{font-size:21px}svg{height:46vh}}
+</style>
+<main>
+<header><h1><strong>jhh</strong>　多层走线复核</h1><small>离线几何视图 · 尺寸单位 mil · 待人工复核</small></header>
+<nav id="tabs"></nav>
+<article><section>
+<div class="tools"><select id="layer" aria-label="查看铜层"></select><select id="net" aria-label="查看网络"></select>
+<label><input id="old" type="checkbox" checked>周围障碍</label><label><input id="air" type="checkbox">端点连线</label><small id="where"></small></div>
+<svg id="board" xmlns="http://www.w3.org/2000/svg" aria-label="走线、通孔与避让区域"></svg>
+<div id="legend"></div></section>
+<aside><h2 id="title"></h2><div id="stat"></div><p id="info"></p><p id="status"></p>
+<div id="edit"><hr><h2>调整避让范围</h2>
+<p>选择目标层，在图上拖出矩形。橙框只约束下一次试算，原走线仍显示在图中。</p>
+<select id="target" aria-label="避让层"></select>
+<p id="hint"></p>
+<nav><button id="undo">撤销一框</button><button id="save">导出条件</button></nav></div>
+</aside></article>
+<small>本图只展示求解窗口内的固定走线、通孔、端点及障碍近似范围。未绘出动态铺铜。请在嘉立创 EDA 中复核电流、回流、串扰及制板工艺。</small>
+</main>
+<script>
+'use strict'
+const cases=/*CASES*/
+const $=k=>document.getElementById(k),svg=$('board'),palette=['#ff987e','#6ad8bd','#d3a1fb','#89de88','#ffc06a','#70bdff']
+let c,zones,start,preview
+const label=l=>l===1?'顶层':l===2?'底层':'内层 '+l
+const color=l=>l===2?palette.at(-1):palette[c.layers.indexOf(l)]
+const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,title])=>new Option(title,value)))
+function select(i){
+ c=cases[i];zones=structuredClone(c.config?.zones??[]);start=preview=null
+ Array.from($('tabs').children).forEach((b,n)=>b.setAttribute('aria-pressed',n===i))
+ options('layer',[[0,'全部铜层'],...c.layers.map(l=>[l,label(l)])])
+ options('net',[['','全部网络'],...c.routes.map(r=>[r.routes[0].net,r.routes[0].net])])
+ $('edit').hidden=!c.config
+ options('target',[[0,'所有层避让'],...(c.config?.layers??[]).map(l=>[l,label(l)+'避让'])])
+ if(c.config)$('target').value='1'
+ $('title').textContent=c.layers.length+' 层 · '+c.routes.length+' 条网络'
+ const m=c.metrics,s=c.status
+ $('stat').textContent=m.routeLength.toFixed(2)+' mil　'+m.newVias+' 个通孔'
+ $('info').textContent=c.routes.map(r=>r.routes[0].net+'　'+r.routes.map(t=>label(t.layer)).join(' → ')).join('\n')
+ $('status').textContent=s?['DRC 错误　'+s.drc[0]+' → '+s.drc.at(-1),'飞线　'+s.ratlines[0]+' → '+s.ratlines.at(-1),
+  '保留 '+s.groups+' 组铜区连接',s.gaps?.length?'避让间距　'+s.gaps.map(d=>d===null?'未经过':d.toFixed(2)).join(' / ')+' mil':'',
+  s.diskOnly?'另有 '+s.diskOnly+' 段仅源文件可见，需核对':''].filter(Boolean).join('\n'):'仅通过求解器检查，未做原生 DRC'
+ $('legend').replaceChildren(...[...c.layers.map(l=>[label(l),color(l)]),['通孔','#fff2bf'],['避让框','#ffb34e']].map(([name,col])=>{
+   const b=document.createElement('b');b.style.color=col;b.textContent='● '+name;return b}))
+ draw()
+}
+function node(tag,attrs,tip){
+ const n=document.createElementNS(svg.namespaceURI,tag)
+ for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v)
+ if(tip){const title=document.createElementNS(svg.namespaceURI,'title');title.textContent=tip;n.append(title)}
+ svg.append(n);return n
+}
+function zone(z){
+ const [l,x,y,X,Y]=z
+ return node('rect',{x,y:-Y,width:X-x,height:Y-y,fill:'#ffae452d',stroke:'#ffb34e','stroke-width':1.4,'stroke-dasharray':'4 2'},l?label(l):'全部层')
+}
+function draw(){
+ svg.replaceChildren()
+ const layer=+$('layer').value,net=$('net').value,visible=l=>!layer||!l||l===12||l===layer
+ const active=c.routes.filter(r=>!net||r.routes[0].net===net)
+ const points=active.flatMap(r=>r.routes.flatMap(t=>t.points)),xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+ const lo=Math.min(...xs),hi=Math.max(...xs),top=Math.max(...ys),bottom=Math.min(...ys),pad=Math.max(45,.12*Math.max(hi-lo,top-bottom))
+ svg.setAttribute('viewBox',[lo-pad,-top-pad,hi-lo+2*pad,top-bottom+2*pad].join(' '))
+ const coords=ps=>ps.map(([x,y])=>[x,-y].join(',')).join(' ')
+ const track=(t,col)=>node('polyline',{points:coords(t.points),fill:'none',stroke:col,'stroke-width':t.width,'stroke-linejoin':'round','stroke-linecap':'round'},t.net+' · '+label(t.layer)+' · '+t.width+' mil')
+ const via=(v,col)=>node('circle',{cx:v.at[0],cy:-v.at[1],r:(v.diameter+v.drill)/4,fill:'#09131f',stroke:col,'stroke-width':(v.diameter-v.drill)/2},v.net+' · 通孔 '+v.drill+' mil')
+ if($('old').checked){
+   for(const g of c.regions)if(visible(g.layer)&&g.points&&!g.id.startsWith('manual-'))
+    node('polygon',{points:coords(g.points),fill:'#374657',stroke:'#617286','stroke-width':.35})
+   for(const t of c.tracks)if(visible(t.layer))track(t,'#4b6076')
+   for(const v of c.vias)via(v,'#59687a')
+ }
+ for(const p of c.pads)if(visible(p.layer))node('rect',{x:p.center[0]-p.width/2,y:-p.center[1]-p.height/2,width:p.width,height:p.height,fill:'#d9af6c',rx:1},p.net)
+ for(const r of active){
+   if($('air').checked)node('polyline',{points:coords([r.routes[0].points[0],r.routes.at(-1).points.at(-1)]),stroke:'#fff','stroke-width':1,'stroke-dasharray':'3 4'})
+   for(const t of r.routes)if(visible(t.layer))track(t,color(t.layer))
+   for(const v of r.vias??[])via(v,'#fff2bf')
+ }
+ for(const z of zones)if(visible(z[0]))zone(z)
+ $('hint').textContent='已设 '+zones.length+' / 8 个避让框'
+}
+const point=e=>{const v=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());return [v.x,-v.y].map(n=>+n.toFixed(2))}
+const box=([x,y],[X,Y])=>[+$('target').value,Math.min(x,X),Math.min(y,Y),Math.max(x,X),Math.max(y,Y)]
+svg.onpointerdown=e=>{if(c.config&&e.button===0&&zones.length<8){start=point(e);svg.setPointerCapture(e.pointerId)}}
+svg.onpointermove=e=>{const p=point(e);$('where').textContent=p.join(' , ');if(start){preview?.remove();preview=zone(box(start,p))}}
+svg.onpointercancel=()=>{start=preview=null;draw()}
+svg.onpointerup=e=>{
+ if(!start)return
+ const z=box(start,point(e)),xs=c.pads.map(p=>p.center[0]),ys=c.pads.map(p=>p.center[1])
+ start=preview=null
+ if(z[3]-z[1]<3||z[4]-z[2]<3||z[1]<Math.min(...xs)-145||z[3]>Math.max(...xs)+145||z[2]<Math.min(...ys)-145||z[4]>Math.max(...ys)+145){
+   draw();$('hint').textContent='边长至少 3 mil，范围限于端点外 145 mil';return
+ }
+ zones.push(z);draw()
+}
+$('undo').onclick=()=>{zones.pop();draw()}
+$('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({...c.config,zones,source:c.source},null,2)],{type:'application/json'}))
+ a.download='jhh-constraints.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+for(const k of ['net','layer','old','air'])$(k).onchange=draw
+cases.forEach((item,i)=>{
+ const b=document.createElement('button');b.textContent='方案 '+(i+1)+'　'+item.metrics.newVias+' 孔';b.onclick=()=>select(i);$('tabs').append(b)
+})
+select(0)
+</script></html>

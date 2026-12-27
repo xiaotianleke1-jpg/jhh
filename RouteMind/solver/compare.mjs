@@ -1,0 +1,105 @@
+// Integration tests use real binaries built from the same source tree.
+import {strict as assert} from 'node:assert'
+import {readFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {sample} from './sample.mjs'
+import {solve,invoke} from './run.mjs'
+
+const root=process.argv[2]
+if(!root)throw Error('node compare.mjs <build-dir>')
+const bin=n=>join(root,n+(process.platform==='win32'?'.exe':''))
+const baseline=bin('baseline'),ext=bin('jhhsolver')
+const trial=(job,expected='pass')=>{
+  const report=solve(ext,job)
+  assert.equal(report.status,expected,report.reason)
+  if(expected!=='pass')assert.equal(report.checked,0)
+  return report
+}
+const fixture=name=>Object.fromEntries(['board','request'].map(k=>[k,JSON.parse(readFileSync(
+  join(root,'baseline-src','pkg/pcbsolve/testdata',name,k+'.json'),'utf8'))]))
+const original=fixture('two-layer-via')
+assert.deepEqual(trial(original),solve(baseline,original))
+console.log('Original two-layer fixture unchanged')
+const duck=fixture('public-board-easyduck')
+assert.deepEqual(trial(duck),solve(baseline,duck))
+console.log('EasyDuck upstream fixture unchanged',duck.board.components.length,'components',duck.board.tracks.length,'tracks')
+for(const count of [4,6]){
+  const job=sample(count),raw=solve(baseline,job)
+  assert.equal(raw.status,'fail')
+  assert.match(raw.reason,/two-layer/)
+  const result=trial(job),c=result.candidates[0]
+  assert.deepEqual(trial(job),result)
+  assert.equal(result.checked,1)
+  assert.equal(c.routes.length,2)
+  assert.equal(c.metrics.newVias,count)
+  for(const route of c.routes){
+    assert.deepEqual(route.routes.map(t=>t.layer),count===4?[1,16,1]:[1,15,18,1])
+    route.vias.forEach((v,i)=>{
+      assert.equal(v.fromLayer,1)
+      assert.equal(v.toLayer,2)
+      assert.deepEqual(route.routes[i].points.at(-1),v.at)
+      assert.deepEqual(route.routes[i+1].points[0],v.at)
+    })
+  }
+  for(const edit of [
+    t=>t.vias.pop(),t=>t.vias.push(t.vias[0]),t=>t.vias[0].toLayer=16,
+    t=>t.vias[0].drill+=1,t=>t.vias[0].at[0]+=5,t=>t.routes[0].layer=2,
+    t=>t.routes[0].width=1,t=>t.routes[0].net='other',t=>t.routes[0].points=[],
+    t=>t.routes[1].layer=2,t=>t.routes[0].points[0][0]+=1
+  ]){
+    const candidate=structuredClone(c)
+    edit(candidate.routes[0])
+    delete candidate.reservations
+    assert.equal(invoke(ext,{...job,candidate}).status,'fail')
+  }
+  const tight=structuredClone(job)
+  tight.request.routing.demands[0].maxVias--
+  trial(tight,'incomplete')
+  job.request.maxStates=3
+  const capped=trial(job,'incomplete')
+  assert.ok(capped.exhausted&&capped.states<=3&&!capped.searchComplete)
+  console.log(count+' layers',result.states,'states',c.metrics.newVias,'through vias, 11 corruptions rejected')
+}
+
+const movable=fixture('route-feedback-two-net')
+movable.board.stackup=sample().board.stackup
+const placed=trial(movable)
+assert.equal(placed.candidates[0].metrics.totalDistance,60)
+assert.equal(placed.candidates[0].metrics.movedGroups,1)
+assert.ok(placed.attemptCount>1)
+console.log('Four-layer layout feedback moves one group by 60 mil')
+
+const job=sample()
+const candidate=trial(job).candidates[0]
+const at=candidate.routes[0].vias[0].at
+job.board.tracks.push({primitiveId:'unrouted-layer',net:'other',layer:15,width:4,points:[at,[at[0]+1,at[1]]]})
+candidate.board=job.board
+assert.match(invoke(ext,{...job,candidate}).reason,/via 0 site violates clearance/)
+assert.notDeepEqual(trial(job).candidates[0].routes[0].vias[0].at,at)
+const blocked=sample()
+blocked.board.regions=[{id:'no-drill',kind:'rule',rules:['no-vias'],layer:15,points:blocked.board.outline.points}]
+trial(blocked,'incomplete')
+for(const edit of [
+  b=>b.stackup.copper.reverse(),
+  b=>b.stackup.copper[2].id=15,
+  b=>b.stackup.copper.pop(),
+  b=>b.stackup.copper[2].planeNet='GND',
+  b=>b.regions=[{id:'x',kind:'rule',layer:15,rules:['unknown'],points:b.outline.points}],
+  b=>b.vias=[{primitiveId:'v',net:'Z',at:[50,50],diameter:16,drill:8,fromLayer:1,toLayer:16}]
+]){
+  const bad=sample()
+  edit(bad.board)
+  trial(bad,'fail')
+}
+const ref=sample()
+ref.board.stackup.copper[1]={id:15,name:'REF',role:'plane',planeNet:'GND'}
+ref.board.tracks=[]
+trial(ref,'fail')
+const plane={id:'ref',kind:'copper',layer:15,net:'GND',contours:[ref.board.outline.points]}
+ref.board.regions=[plane]
+trial(ref,'fail')
+for(const d of ref.request.routing.demands) Object.assign(d,{layers:[1],referenceLayer:15,maxVias:0})
+trial(ref)
+plane.contours.push([[112,5],[120,5],[120,215],[112,215]])
+trial(ref,'incomplete')
+console.log('Hidden obstacles, no-via zones, stack order and reference plane gaps checked')

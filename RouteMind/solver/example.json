@@ -1,0 +1,8 @@
+{
+  "width": 8,
+  "step": 4,
+  "detour": 32,
+  "layers": [1, 16, 2],
+  "maxVias": 2,
+  "zones": []
+}
