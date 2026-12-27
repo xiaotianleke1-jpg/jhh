@@ -190,6 +190,15 @@ if(r.packages&&!r.failed&&(!t||t.packages)){
  if(m)el($('plan'),'small','修正 '+m.corrected.length+' 个过孔网络，补齐 '+m.settings+' 个字段，核对 '+m.drills+' 个钻孔及 '+m.flashes+' 次过孔曝光。');
  else if(a.fields)el($('plan'),'small','可单独确认 '+a.fields+' 个缺失字段，保留原有映射。');
 }
+if(r.lockCount&&!r.failed&&(!t||t.lockedVias)){
+ const m=t?.lockedVias;
+ if(m){
+  $('title').textContent=m.locked+' 个过孔已原位锁定 · 定版副本';
+  $('result').textContent=m.warning;
+  $('why').textContent='仅复核 poured 副本。继续编辑请回到原工程。';
+  el($('plan'),'p','格式错误 '+m.format.join(' → ')+'，保留 '+m.info+' 条信息提示。'+m.files+' 份制版输出核对一致。');
+ }else el($('plan'),'p','可选定版试验 · 将 '+r.lockCount+' 个封装过孔锁定在板上。需要继续移件时请保留封装原状。');
+}
 if(r.localPins){
  const p=r.localPins;
  el($('plan'),'p','只读比对 '+p.active+' 张有效图页，'+p.aliases+' 对自动网络端点相同，'+p.differences+' 条引脚记录待查。');

@@ -24,6 +24,7 @@ import {viaOptions,movePage,planMoves} from './via-move.mjs';
 import {verifyMoves,verifyTrees} from './via-verify.mjs';
 import {viaProbeNets,packagePlan,packagePage,verifyPackage} from './package-links.mjs';
 import {floatingPlan,verifyFloating} from './floating-vias.mjs';
+import {lockPlan,verifyLocked,lockPage} from './lock-vias.mjs';
 import {wireOptions,wirePlan,verifySignals} from './wire-signals.mjs';
 import {reviewCopper,planePlan,verifyPlane} from './plane.mjs';
 import {copperPage} from './copper-page.mjs';
@@ -69,7 +70,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
- let original,channels,padPreview,trees,copper,stitch,signals,packages;
+ let original,channels,padPreview,trees,copper,stitch,signals,packages,lock;
  if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
@@ -99,13 +100,21 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     }
    }
    if(!packages&&!original.issues.length&&!original.channels.length&&data.cam&&viaProbeNets(b)&&!map&&
-      (viaConflict||!report.drc&&!report.ratlines)&&(!request||request.action==='package-links')){
+      (viaConflict||!report.drc&&!report.ratlines)&&(!request||['package-links','lock-board-vias'].includes(request.action))){
     packages=attempt('封装过孔与显示属性',()=>packagePlan(src,data,schematic));
     if(packages){
      const {view:{summary},request:q}=packages;
      report.packages=summary;
      if(summary.changes||summary.fields)report.actions.push({type:q.action,items:q.changes.map(t=>t.label),fields:summary.fields});
      page('package-links.html','核对封装过孔与显示字段',packagePage(packages));
+     if(!summary.changes&&summary.references&&summary.references===summary.embedded&&(!request||request.action==='lock-board-vias')){
+      lock=attempt('定版副本锁孔',()=>lockPlan(src,data,schematic));
+      if(lock){
+       report.lockCount=lock.request.links.length;
+       report.actions.push({type:lock.request.action,items:lock.request.links.map(t=>t.label)});
+       page('lock-vias.html','定版副本 · 把封装孔原位锁在板上',lockPage(lock));
+      }
+     }
     }
    }
    const pendingNets=[...new Set(report.opens.map(r=>r.net))];
@@ -289,6 +298,32 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
    }catch(e){
     failure=e;report.failed=true;
     report.notes.push({title:label+'未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(request?.action==='lock-board-vias'){
+   try{
+    check(repour&&lock&&equal(lock.request,request),'定版锁孔需逐项确认并指定 --repour');
+    unchanged();save('selected.json',request);
+    const {candidate,schematic:local}=lock;
+    log('在副本中同步封装定义，锁定对应过孔并重铺');
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,local);
+    save('rebuild/repour.json',raw);unchanged();
+    const isolated=isolatePours(candidate,saved,raw,true,true).candidate;
+    log('独立重开核对孔位、原理图、光绘及钻孔输出');
+    const final=join(dir,'poured');
+    const last=inspect(final,meta,isolated,viaProbeNets(b),undefined,true,local).data;
+    for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
+    const reopened=project(final);
+    check(reopened.src===isolated,'锁孔副本板图已改变');
+    const {verified:v,scan,review}=verifyLocked(src,data,schematic,request,saved,raw,isolated,last,reopened.schematic);
+    reopened.unchanged();unchanged();
+    save('poured/verified.json',v);save('recheck.json',v);
+    page('lock-checked.html','查看定版锁孔复检结果',lockPage(lock,v));
+    page('copper-checked.html','定版副本铜区',copperPage(review));
+    report.trial={type:request.action,items:request.links.map(t=>t.label),hash:v.hash,schematic:scan.summary,
+     lockedVias:v,drc:0,ratlines:0,warning:v.warning,poured:v.poured};
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'定版锁孔复检未通过，请勿使用试验文件',reason:message(e)});
    }
   }else if(['package-links','restore-via-nets'].includes(request?.action)){
    try{

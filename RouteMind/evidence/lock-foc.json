@@ -1,0 +1,59 @@
+{
+  "sample": "FOC840 / detached locked ground vias",
+  "status": "HOLD",
+  "source": "d70cc21df69443b8197234e632fbc8b6d107bd864470b293e10269f3720733c7",
+  "candidate": "8ff237389d901a5a06ec3cb123a01aff34acad0befe97be1a0fb9e25b4cf24e7",
+  "hash": "f75e78c62745580b6aaa6bd09b7c78261effc19bcf1568ac4a55e47b1991ae85",
+  "sheetSource": "ec2ac5c5f51efd854810f6f53e7fd68b344575e3ef581675e74a750fd0381fbc",
+  "sheetResult": "7e4425529635cd5739621a687ba614a8b930da7c834ba0227716dfd57d67ebf0",
+  "locked": 12,
+  "settings": 4,
+  "pages": 3,
+  "embedded": [
+    12,
+    0
+  ],
+  "boardVias": [
+    575,
+    587
+  ],
+  "format": [
+    16,
+    0
+  ],
+  "info": 1,
+  "drills": 614,
+  "vias": 587,
+  "layers": 4,
+  "flashes": 2348,
+  "tracks": 1437,
+  "diskOnly": 1,
+  "pads": 718,
+  "pins": 711,
+  "probeRows": 741,
+  "files": 17,
+  "drc": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "ratlines": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "poured": {
+    "changed": 49,
+    "outlines": 49,
+    "hash": "f75e78c62745580b6aaa6bd09b7c78261effc19bcf1568ac4a55e47b1991ae85",
+    "drc": 0,
+    "ratlines": 0
+  },
+  "rejected": {
+    "namedEmptyVias": 12,
+    "namedDRC": 36,
+    "pcbOnlyVias": 599
+  }
+}

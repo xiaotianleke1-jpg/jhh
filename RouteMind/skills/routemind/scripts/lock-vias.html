@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>jhh · 定版锁孔复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px;max-width:1130px;background:#f2f5f6;color:#17323c;font:15px/1.6 system-ui;overflow-wrap:anywhere}
+h1{font-size:25px;margin:6px 0}h2{margin:0 0 10px;font-size:18px}main{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin:16px 0}
+section,aside{border-radius:14px;background:white;padding:18px;min-width:0}nav{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;border:1px solid #bccace;border-radius:8px;padding:8px 14px;background:white;color:inherit;cursor:pointer}
+button[aria-pressed=true],#save{background:#056863;color:white;border-color:transparent}#save:disabled{background:#597380;cursor:default}
+svg{display:block;width:100%;max-height:390px;background:#102933;border-radius:12px;margin:14px 0}
+small{color:#506775}label{display:block;padding:10px 0;border-top:1px solid #dde6ea}input{margin:0 10px 0 0}
+#alert{background:#fff2db;color:#733809;border-left:4px solid #e39535;padding:12px 16px}
+#save{margin-top:10px;width:100%}#proof{background:#e4f4ef;color:#155548;padding:16px;border-radius:10px}
+@media(max-width:740px){body{padding:12px}main{grid-template-columns:1fr}}
+</style>
+<header>jhh　/　封装兼容性　·　HOLD<h1 id="title">定版副本 · 原位锁定过孔</h1><p id="summary"></p></header>
+<div id="alert">转换后过孔不随器件移动。保留原工程用于编辑，更新封装或移动器件可能产生重复孔或断路。此副本仅供固定布局复核。</div>
+<main><section><nav id="tabs"></nav><svg id="map" role="img" aria-label="贴片焊盘与过孔位置"></svg><b id="land"></b>
+<p id="numbers"></p><small>尺寸与板图坐标单位均为 mil。青色圆环表示过孔，黄色编号为原封装内编号。</small></section>
+<aside><h2 id="caption">核对同一封装的所有使用位置</h2><div id="details"></div>
+<div id="proof" hidden></div><div id="confirm"></div><button disabled id="save">导出定版锁孔请求</button><p id="help"></p></aside></main>
+<script>
+const {request:r,groups,summary:s,verified:v}=/*DATA*/;
+const $=id=>document.getElementById(id),map=$('map');
+function el(root,tag,text){const node=document.createElement(tag);node.textContent=text;root.append(node);return node}
+$('summary').textContent=groups.length+' 个焊盘　·　'+r.links.length+' 个过孔　·　原板 '+s.format+' 项格式错误　·　'+s.drills+' 个钻孔';
+el($('details'),'p','同步修改 PCB 和 '+r.pages.join('、')+' 的内嵌封装。逻辑引脚、连接关系与库源文件保持不变。');
+el($('details'),'p','补齐 '+r.fields.length+' 个缺失字段'+(r.fields.length?'，包括 '+r.fields.map(f=>f.label).join('、'):'')+'。');
+function show(i){
+ const g=groups[i],[w,h]=g.size;
+ [...$('tabs').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ map.replaceChildren();map.setAttribute('viewBox',[-w/2-10,-h/2-10,w+20,h+20].join(' '));
+ function draw(tag,attrs){const t=document.createElementNS(map.namespaceURI,tag);for(const [k,val] of Object.entries(attrs))t.setAttribute(k,val);map.append(t);return t}
+ draw('rect',{x:-w/2,y:-h/2,width:w,height:h,fill:'#294959',stroke:'#76a7b6','stroke-width':.5});
+ $('numbers').replaceChildren();
+ $('land').textContent=g.land+' · '+g.net+' · '+g.pages.join(' / ');
+ for(const t of r.links.filter(t=>t.land===g.land)){
+  const x=t.xy[0]-g.center[0],y=g.center[1]-t.xy[1];
+  for(const [rad,color] of [[t.width/2,'#65d4bc'],[t.hole/2,'#102933']])draw('circle',{cx:x,cy:y,r:rad,fill:color});
+  draw('text',{x,y:y+1.1,'font-size':3.4,'text-anchor':'middle',fill:'#ffdf87'}).textContent=t.local;
+  el($('numbers'),'div',t.local+'　'+t.xy.map(n=>+n.toFixed(4)).join(', ')+'　 孔径 '+t.hole+'　外径 '+t.width);
+  el($('numbers'),'small','板级编号 '+t.id);
+ }
+}
+const boxes=[];
+function consent(msg,id,fn){
+ const label=el($('confirm'),'label',''),box=el(label,'input','');
+ box.type='checkbox';box.id=id;label.append(msg);boxes.push(box);
+ box.onchange=()=>{fn?.();$('save').disabled=!boxes.every(b=>b.checked)};
+}
+groups.forEach((g,i)=>{
+ el($('tabs'),'button',g.land).onclick=()=>show(i);
+ if(!v)consent('已核对 '+g.land+' 的 '+g.holes.length+' 个 '+g.net+' 过孔','land-'+i,()=>show(i));
+});
+if(v){
+ $('title').textContent='定版副本已复检 · 仍需工程复核';
+ $('caption').textContent='独立重开结果';$('save').hidden=true;
+ $('proof').hidden=false;
+ for(const text of ['格式错误 '+v.format.join(' → ')+'，另有 '+v.info+' 项信息提示','飞线 '+v.ratlines.join(' → '),'DRC '+v.drc.join(' → '),
+ '板级孔 '+v.boardVias.join(' → ')+'，封装孔 '+v.embedded.join(' → '),v.files+' 份制版输出核对一致',v.pins+' 个逻辑引脚 · '+v.flashes+' 次过孔曝光'])el($('proof'),'div',text);
+ $('help').textContent=v.warning;
+}else{
+ consent('我已确认布局固定，接受锁定孔不随器件移动，并同意仅在副本中同步上述内嵌封装和字段。','agree');
+ $('help').textContent='使用 --request lock-board-vias.json --repour 重铺并复检。若未通过，弃用试验副本。';
+ $('save').onclick=()=>{
+  if(!boxes.every(b=>b.checked))return;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));
+  a.download='lock-board-vias.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ };
+}
+show(0);
+</script></html>
