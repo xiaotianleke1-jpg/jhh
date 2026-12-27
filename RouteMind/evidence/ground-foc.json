@@ -1,0 +1,94 @@
+{
+  "status": "HOLD",
+  "source": "07e075dc97ea69414a872fb78251768c8cb7ed351d162f7fbcae79661410fd0a",
+  "candidate": "1f7d87cc0461984bc066343e2dd1e253aa4c1a9f4dbd0980d737fcfb619e3017",
+  "lengthMil": 24,
+  "protectedGroups": 49,
+  "targetVias": [
+    86,
+    87
+  ],
+  "drills": [
+    613,
+    614
+  ],
+  "vias": 587,
+  "flashes": 2348,
+  "layers": 4,
+  "tracks": [
+    1417,
+    1418
+  ],
+  "drc": [
+    2,
+    2,
+    0,
+    0
+  ],
+  "ratlines": [
+    1,
+    0,
+    0,
+    0
+  ],
+  "repoured": 49,
+  "outlines": 49,
+  "pins": 711,
+  "format": {
+    "error": 16,
+    "warning": 0,
+    "info": 1
+  },
+  "diskOnly": 1,
+  "probeRows": 741,
+  "addedLines": 1,
+  "addedVias": 1,
+  "changedFiles": 8,
+  "embedded": 12,
+  "footprints": 3,
+  "pads": 718,
+  "layersBefore": [
+    {
+      "layer": 1,
+      "regions": 35,
+      "witnessed": 33
+    },
+    {
+      "layer": 2,
+      "regions": 8,
+      "witnessed": 8
+    },
+    {
+      "layer": 15,
+      "regions": 1,
+      "witnessed": 1
+    },
+    {
+      "layer": 16,
+      "regions": 12,
+      "witnessed": 11
+    }
+  ],
+  "layersAfter": [
+    {
+      "layer": 1,
+      "regions": 35,
+      "witnessed": 33
+    },
+    {
+      "layer": 2,
+      "regions": 8,
+      "witnessed": 8
+    },
+    {
+      "layer": 15,
+      "regions": 1,
+      "witnessed": 1
+    },
+    {
+      "layer": 16,
+      "regions": 12,
+      "witnessed": 11
+    }
+  ]
+}

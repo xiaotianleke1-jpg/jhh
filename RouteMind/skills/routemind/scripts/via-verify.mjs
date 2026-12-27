@@ -57,7 +57,7 @@ export function plotCheck(b,data,geo,audit){
 // separately against plated/via drill output and each copper flash.
 export const sameDiameter=(d,read)=>Number.isFinite(d)&&Number.isFinite(read)&&d>0&&read>0&&
  (Math.abs(read-d)<1e-6||Math.abs(read-Math.round(d*5)/5)<1e-6);
-function hostVias(b,last,audit,nets){
+export function hostVias(b,last,audit,nets){
  const {target}=last.net.value,v=last.bus?.value;
  check(last.bus?.ok===true&&['documentType','uuid','parentProjectUuid','tabId'].every(k=>target[k]&&target[k]===v?.target?.[k]),'原生过孔报告图页不符');
  const map=new Map(b.shapes.filter(t=>t.via).map(t=>[t.id,[t.net,...t.a,2*t.r,t.value.holeDiameter,t.value.locked]]));

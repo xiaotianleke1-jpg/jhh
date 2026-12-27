@@ -17,6 +17,8 @@ import {isDeepStrictEqual as equal} from 'node:util';
 import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
 import {viaOptions,movePage,planMoves} from './via-move.mjs';
 import {verifyMoves,verifyTrees} from './via-verify.mjs';
+import {reviewCopper,planePlan,verifyPlane} from './plane.mjs';
+import {copperPage} from './copper-page.mjs';
 import {treeOptions,treePlan,treePage} from './tree-route.mjs';
 import {drillPlan,verifyDrills,drillAudit,drillPage} from './drill-audit.mjs';
 import {padPlan,verifyPads,verifyPadPours} from './pad-restore.mjs';
@@ -57,7 +59,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
- let original,channels,padPreview,trees;
+ let original,channels,padPreview,trees,copper,stitch;
  if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
@@ -75,6 +77,17 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     if(channels){
      save('channels.json',channels.request);
      report.actions.push({type:'channels',items:original.channels.map(c=>c.ref)});
+    }
+   }
+   if(!original.issues.length&&!original.channels.length&&data.cam&&
+      (b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
+    if(report.ratlines===1&&report.drc===2)
+     stitch=attempt('地网补孔条件',()=>planePlan(src,data,schematic));
+    copper=stitch?.review??attempt('铜层、封装过孔与钻孔',()=>reviewCopper(src,data,schematic));
+    if(copper){
+     report.copper=copper.report;
+     if(stitch)report.actions.push({type:'stitch-plane',items:[stitch.request.net,stitch.request.land]});
+     page('copper.html',stitch?'查看地网断路和补孔':'查看铜区和封装过孔',copperPage(copper,stitch));
     }
    }
    if(!original.issues.length&&!original.channels.length&&!report.drc&&!report.ratlines){
@@ -111,10 +124,14 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
   if(schematic)checkLink(board,captured,schematic,original,data);
  };
  log('核对原生走线、焊盘、制版输出与内存网络');
- const cam=data.cam&&attempt('钻孔与制版文件',()=>camAudit(src,data));
+ // A footprint VIA is not a physical pin. Keep the legacy repair
+ // pipeline closed and use the verified footprint-aware report instead.
+ const embedded=!!copper?.report.embedded;
+ const cam=embedded||!data.cam?undefined:attempt('钻孔与制版文件',()=>camAudit(src,data));
  const targets=new Set(data.drc.value.before.ratlines.flatMap(t=>[t.startId,t.endId]));
  const plots=cam&&targets.size?attempt('补线制版证据',()=>plotEvidence(src,data,targets,cam)):undefined;
- const plan=attempt('差分线头',()=>suggestTerminals(src,data,plots));
+ const plan=embedded?undefined:attempt('差分线头',()=>suggestTerminals(src,data,plots));
+ if(embedded&&report.pairs)report.notes.push({title:'差分线头未试修',reason:'封装含过孔，通用差分补线未覆盖此封装。请人工核对。'});
  if(plan){
   const {counts,loose}=plan.report;
   Object.assign(report,{counts,loose,blocked:plan.blocked});
@@ -160,28 +177,30 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(request?.action==='move-vias'||request?.action==='route-trees'){
-   const tree=request.action==='route-trees',label=tree?'整网重布':'移孔';
+  if(['move-vias','route-trees','stitch-plane'].includes(request?.action)){
+   const tree=request.action==='route-trees',plane=request.action==='stitch-plane',label=plane?'地网补孔':tree?'整网重布':'移孔';
    try{
     check(repour,label+'需允许在独立工程中重铺并重开复检');
     unchanged();
     if(tree)check(trees?.plans.some(p=>equal(p.request,request)),'整网请求不在本次试算方案内');
-    const {candidate}=tree?treePlan(src,data,schematic,request.routes.map(t=>t.net),request):planMoves(src,data,schematic,request);
+    if(plane)check(stitch&&equal(stitch.request,request),'地网断口或补孔请求与本次检查不符');
+    const {candidate}=plane?planePlan(src,data,schematic,request):tree?treePlan(src,data,schematic,request.routes.map(t=>t.net),request):planMoves(src,data,schematic,request);
     save('selected.json',request);
-    log(tree?'仅重布选定整组信号网络，在独立工程重铺':'移开选定过孔、连接两侧走线并在独立工程重铺');
+    log(plane?'补入地网支线和过孔，在独立工程重铺':tree?'仅重布选定整组信号网络，在独立工程重铺':'移开选定过孔、连接两侧走线并在独立工程重铺');
     const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
     save('rebuild/repour.json',raw);unchanged();
     const isolated=isolatePours(candidate,saved,raw,true,true).candidate;
-    const nets=[...new Set((tree?request.routes:request.moves).map(m=>m.net))];
+    const nets=plane?[request.net]:[...new Set((tree?request.routes:request.moves).map(m=>m.net))];
     log('独立重开，核对过孔、网表、实测平面线长与各层光绘');
     const last=inspect(join(dir,'poured'),meta,isolated,nets,undefined,true,schematic).data;
     for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
     unchanged();
-    const verify=tree?verifyTrees:verifyMoves;
-    const {verified:v,after,audit}=verify(src,data,schematic,request,candidate,saved,raw,isolated,last);
-    page('drills-checked.html',label+'后的孔位复检',drillPage(audit));
+    const verify=plane?verifyPlane:tree?verifyTrees:verifyMoves;
+    const {verified:v,after,audit,review}=verify(src,data,schematic,request,candidate,saved,raw,isolated,last);
+    if(plane)page('copper-checked.html','查看补孔后的铜区',copperPage(review,null,v));
+    else page('drills-checked.html',label+'后的孔位复检',drillPage(audit));
     save('poured/verified.json',v);save('recheck.json',v);
-    report.trial={type:request.action,items:v.items,hash:v.hash,schematic:after.summary,[tree?'trees':'moves']:v,drc:0,ratlines:0,
+    report.trial={type:request.action,items:v.items,hash:v.hash,schematic:after.summary,[plane?'plane':tree?'trees':'moves']:v,drc:0,ratlines:0,
      warning:v.warning,poured:{hash:v.hash,changed:v.repoured,outlines:v.outlines,drc:0,ratlines:0}};
    }catch(e){
     failure=e;report.failed=true;

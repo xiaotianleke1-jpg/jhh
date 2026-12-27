@@ -108,11 +108,11 @@ export function verifyFlashes(lands,flashes,metal,np,onPad,embedded){
  check(!expected.length,'光绘与钻孔未确认全部交叠');
  return {flashes:used.size,intersections:count};
 }
-function boardEvidence(src,data,sch){
+function boardEvidence(src,data,sch,readOnly=false){
  const scan=schematicCheck(src,data,sch),b=parseBoard(src);
  check(!scan.issues.length&&!scan.channels.length&&!b.ignored.length&&!b.guardFailures.length,'先核对原理图、通道与未建模图元');
  const geo=captureGeometry(src,data,scan.summary),status=inspected(data.drc,data.net.value.target);
- check(!status.rows.length&&!status.rats.length&&data.drc.value.before.passed,'先复核 DRC 或飞线');
+ if(!readOnly)check(!status.rows.length&&!status.rats.length&&data.drc.value.before.passed,'先复核 DRC 或飞线');
  const {targets,mounts,origin,virtual}=classify(b);
  // Validate the zero-hole interpretation using the host, the probe table,
  // and actual drills before exposing a proposal. Never save this projection.
@@ -200,7 +200,13 @@ function boardEvidence(src,data,sch){
  for(const label of labels)check(sites.filter(p=>p.label===label).length===1,'多焊盘编号不能唯一定位 '+label);
  const details={exposure,focus,embedded,onPad,offsets,aliases,boardVias,mounts:np.length,through:through.length,total:metal.length+np.length,
   pads:sites.length,probeRows:probe.pins.rows.length,viaFindings:dangling.length,format:geo.format};
- return {scan,geo,details,groups:[...groups.values()],virtual};
+ return {scan,geo,details,groups:[...groups.values()],virtual,status,origin};
+}
+// For inspection with existing DRC errors. No virtual PCB, alternate pad
+// state or executable repair request leaves this boundary.
+export function reviewDrills(src,data,sch){
+ const {details,geo,status,origin,groups,scan}=boardEvidence(src,data,sch,true);
+ return {details,geo,status,origin,definitions:groups.flatMap(g=>g.pads).length,summary:scan.summary};
 }
 export function drillAudit(src,data,sch){
  const {details,groups}=boardEvidence(src,data,sch);

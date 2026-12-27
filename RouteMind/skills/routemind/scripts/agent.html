@@ -98,7 +98,23 @@ if(r.drills){
  }
  el($('plan'),'p','独立孔位核对　'+d.count+' 处钻孔，含 '+d.embedded+' 个封装过孔。另有 '+d.touch+' 处板级过孔与贴片焊盘相交，其中 '+d.edges+' 处孔边超出焊盘。');
  if(done)el($('plan'),'small',t.files+' 份制版输出一致，复核 '+t.probeRows+' 条飞针记录。原有格式错误保留。');
- el($('plan'),'small','下方通用检查提示针对原板。孔位专项核对保留封装过孔映射，不能据此放行自动布线。');
+ el($('plan'),'small','原板孔位专项核对保留封装过孔映射，不能据此放行自动布线。');
+}
+if(r.copper){
+ const c=r.copper;
+ el($('plan'),'p','原板光绘复核　'+c.plots.layers+' 层 · '+c.plots.tracks+' 段线 · '+c.plots.viaFlashes+' 次过孔曝光 · '+c.pins+' 条飞针记录');
+ for(const g of c.groups)el($('plan'),'small',g.ref+'　'+g.mappings+' 条映射 = '+g.pads+' 个焊盘 + '+g.holes.length+' 个封装过孔');
+ if(c.embedded)el($('plan'),'small','含封装过孔的板图使用专项检查。通用铜桥和差分线头检查未运行。');
+ if(!r.failed&&r.actions.some(a=>a.type==='stitch-plane')&&(!t||t.plane)){
+  $('title').textContent=t?'地网补孔已复检':'地网断路 · 可试算补孔';
+  $('result').textContent=t?t.items.join('、')+'。'+t.warning:'打开「查看地网断路和补孔」，核对底层铜区与顶层补线，再导出请求。';
+  $('why').textContent=t?'请复核 poured 副本。rebuild 仅为重铺中间文件。':'仅检查或普通试修均不会加孔。';
+  if(t){
+   const p=t.plane;
+   el($('plan'),'p','新增顶层支线 '+p.lengthMil+' mil　目标铜区过孔 '+p.targetVias.join(' → ')+'　全板钻孔 '+p.drills.join(' → '));
+   el($('plan'),'small','DRC '+p.drc.join(' → ')+'。原有多孔铜区中有 '+p.protectedGroups+' 个通过过孔分组复核。');
+  }
+ }
 }
 if(r.moveCount&&!r.failed&&(!t||t.moves)){
  $('title').textContent=t?'信号过孔移位已复检':'有 '+r.moveCount+' 处局部移孔方案';

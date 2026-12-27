@@ -1,0 +1,146 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>jhh · 铜区和封装过孔</title>
+<style>
+*{box-sizing:border-box}body{background:#eef2f2;color:#133436;font:15px/1.6 system-ui;margin:0 auto;max-width:1290px;padding:22px;overflow-wrap:anywhere}
+header,.bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:24px;margin:4px 0}h2{font-size:18px;margin:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;margin-top:18px}
+section,aside{padding:15px;background:white;border-radius:12px;min-width:0}button,select{cursor:pointer;padding:9px;border:1px solid #c7d4d2;border-radius:7px;color:inherit;background:white;font:inherit;max-width:100%}
+[aria-pressed=true],#save{background:#08605e;color:white}#save:disabled{background:#69817f;cursor:default}#save{width:100%;margin:10px 0}
+canvas{background:#102433;width:100%;height:clamp(320px,55vh,620px);margin:12px 0 0;display:block;touch-action:none;cursor:crosshair;border-radius:8px}
+#readout{display:block;background:#173446;color:#e5faf4;padding:8px;font:13px/1.55 monospace}#stats{color:#3a5957}
+#decision{background:#e7f7f3;border-left:4px solid #138775;padding:12px;margin-bottom:15px}
+#groups button{width:100%;margin-top:8px;text-align:left}small{display:block}#warn{color:#95430d}p{margin:8px 0}
+@media(max-width:830px){body{padding:10px}main{grid-template-columns:1fr}section,aside{padding:10px}}
+</style>
+<header><div>jhh　/　RouteMind　·　HOLD<h1 id="title">铜区与封装过孔</h1></div><select id="jump" aria-label="定位器件或网络"></select></header>
+<div id="stats"></div>
+<main><section>
+<div class="bar" id="layers"></div>
+<canvas id="map" aria-label="可缩放和平移的铜区、过孔和走线图"></canvas>
+<output id="readout"></output>
+<div class="bar"><button id="plus">放大</button><button id="minus">缩小</button><button id="home">回到定位点</button>
+<label><input id="lines" type="checkbox" checked>走线与焊盘</label>
+<label id="overlay" hidden><input id="show" type="checkbox" checked>叠加补孔</label></div>
+<p id="legend"></p>
+<small>拖动平移，滚轮缩放，移动指针查看板图坐标。填充轮廓来自光绘文件，走线和焊盘来自板图。仅以轮廓内部过孔的网络归属标色，忽略铜区边缘描线。不能据图判断所有导通关系。</small>
+</section><aside>
+<div id="decision" hidden><h2 id="name"></h2><div id="explain"></div>
+<div id="review" hidden><label><input type="checkbox" id="accept"> 已核对网络、孔位与内层影响，同意在副本重铺复检</label>
+<button id="save" disabled>导出补孔请求</button></div></div>
+<h2>封装映射</h2><div id="groups"></div><p id="detail"></p>
+<small id="warn"></small>
+</aside></main>
+<script>
+const {report,layers,traces,pads,points,request:q,verified:v,origin,rat}=/*DATA*/;
+const $=id=>document.getElementById(id),map=$('map'),ctx=map.getContext('2d');
+function add(p,k,text){const el=document.createElement(k);el.textContent=text;p.append(el);return el}
+const title=l=>l===1?'顶层':l===2?'底层':'内层 '+(l-14);
+let layer=1,point,center,span,drag;
+const dim=()=>[map.clientWidth,map.clientHeight],scale=()=>Math.min(...dim())/span;
+const controls=new Map(),refs=new Map();
+const copper=layers.map(l=>({id:l.id,areas:l.areas.map(a=>{
+ const path=new Path2D();for(const [x,y] of a.path)path.lineTo(x,y);
+ path.closePath();return {...a,path};
+})}));
+function circle([x,y],r,color){
+ ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();
+}
+function line(p,r,color){
+ ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=2*r;ctx.lineCap='round';
+ ctx.moveTo(...p.a);ctx.lineTo(...p.b);ctx.stroke();
+}
+function draw(){
+ if(!point)return;
+ const [w,h]=dim(),s=scale(),d=devicePixelRatio||1;
+ map.width=Math.round(w*d);map.height=Math.round(h*d);
+ ctx.setTransform(d*s,0,0,-d*s,d*(w/2-s*center[0]),d*(h/2+s*center[1]));
+ for(const {path,net} of copper.find(l=>l.id===layer).areas){
+  ctx.fillStyle=net===point.net?'#1f8076':net?'#485768':'#283e50';ctx.fill(path,'evenodd');
+ }
+ const active=t=>t.layer===layer||t.layer===null;
+ const color=t=>t.net===point.net?'#76e6bb':'#8ea3b5';
+ if($('lines').checked){
+  for(const t of traces)if(active(t)&&!t.h)line(t,t.r,color(t));
+  for(const p of pads)if(!p.fp&&active(p)){
+   if(p.vertices){ctx.fillStyle=color(p);ctx.beginPath();for(const a of p.vertices)ctx.lineTo(...a);ctx.closePath();ctx.fill()}
+   else line(p,p.r,color(p));
+  }
+ }
+ for(const t of traces)if(t.h){circle(t.a,t.r,color(t));circle(t.a,t.h/2,'#102433')}
+ for(const f of pads)if(f.fp){circle(f.a,f.r,'#ffd57e');circle(f.a,f.fp/2,'#102433')}
+ if(q){
+  ctx.setLineDash([7,5]);line({a:[rat.start.x,rat.start.y],b:[rat.end.x,rat.end.y]},1.4,'#ff8288');ctx.setLineDash([]);
+ }
+ const branch=q??v?.branch;
+ if(branch&&$('show').checked){
+  if(layer===1)line({a:branch.from,b:branch.to},branch.width/2,'#ffae53');
+  circle(branch.to,branch.diameter/2,'#ffae53');circle(branch.to,branch.hole/2,'#102433');
+  ctx.beginPath();ctx.arc(...branch.to,branch.diameter/2+5,0,2*Math.PI);ctx.lineWidth=1.5;ctx.strokeStyle='#fff';ctx.stroke();
+ }
+ for(const [l,b] of controls)b.setAttribute('aria-pressed',l===layer);
+ for(const [r,b] of refs)b.setAttribute('aria-pressed',point.ref===r);
+ $('legend').textContent='绿色　'+point.net+'　灰蓝　其他铜区或未归属区域　浅黄　封装过孔'+(q?'　红虚线　原飞线　橙色　候选':v?'　橙色　复检通过的新增图元':'');
+ locate(center);
+}
+function locate(p){
+ const nearest=[...pads,...traces].filter(t=>!t.layer||t.layer===layer).map(t=>{
+  const [a,b]=t.a,dx=t.b[0]-a,dy=t.b[1]-b,k=Math.max(0,Math.min(1,((p[0]-a)*dx+(p[1]-b)*dy)/(dx*dx+dy*dy||1)));
+  return {t,d:Math.hypot(p[0]-a-k*dx,p[1]-b-k*dy)};
+ }).sort((a,b)=>a.d-b.d)[0];
+ const t=nearest?.t;
+ $('readout').textContent=title(layer)+'　X '+p[0].toFixed(2)+'　Y '+p[1].toFixed(2)+' mil'+(t&&nearest.d<25?'　附近 '+(t.label||(t.h?'过孔':'走线'))+' '+t.net:'');
+}
+function choose(i){
+ $('jump').selectedIndex=i;point=points[i];center=point.center.slice();span=point.span;layer=point.ref?1:2;
+ const g=report.groups.find(t=>t.ref===point.ref);
+ $('detail').textContent=g?g.holes.map(t=>t.land+'　钻孔 '+t.hole+' mil　'+t.net).join(' / '):'点击器件查看封装内的过孔。';
+ draw();
+}
+for(const l of layers){
+ const b=add($('layers'),'button',title(l.id));controls.set(l.id,b);b.onclick=()=>{layer=l.id;draw()};
+}
+for(const [i,p] of points.entries())$('jump').add(new Option(p.name,i));
+for(const g of report.groups){
+ const b=add($('groups'),'button',g.ref+'　'+g.pads+' 焊盘 + '+g.holes.length+' 过孔');
+ add(b,'small',g.mappings+' 条映射 · '+g.holes[0].land);refs.set(g.ref,b);b.onclick=()=>choose(points.findIndex(p=>p.ref===g.ref));
+}
+if(!report.groups.length)add($('groups'),'p','无封装过孔');
+$('stats').textContent=report.plots.layers+' 层铜图　'+report.plots.tracks+' 段走线　'+report.holes+' 个钻孔　'+report.pads+' 个焊盘　'+report.pins+' 条飞针记录';
+$('warn').textContent='格式错误 '+report.format+' 项，另有 '+report.diskOnly+' 条仅在磁盘核对的走线。仍需审查工艺、回流和电气性能。';
+if(q||v){
+ $('decision').hidden=false;$('title').textContent=v?'地网补孔已复检':'地网断路 · 补孔试算';
+ $('name').textContent=v?v.items.join(' · '):q.net+' · '+q.land;
+ const box=$('explain');
+ if(q){
+  add(box,'p','底层目标铜区内有 '+q.witnesses.length+' 个同网过孔。新增顶层支线 '+q.lengthMil+' mil，宽 '+q.width+' mil。');
+  add(box,'p','孔位 '+q.to.join(', ')+' mil。外径 '+q.diameter+'，孔径 '+q.hole+' mil。');
+  add(box,'small','全层通孔会改变内层避让。导出后用同一工程执行 --request 和 --repour。');
+  $('overlay').hidden=false;$('review').hidden=false;
+ }else{
+  $('overlay').hidden=false;
+  add(box,'p','飞线 '+v.ratlines.join(' → ')+'　DRC '+v.drc.join(' → '));
+  add(box,'p','目标铜区过孔 '+v.targetVias.join(' → ')+'。复核 '+v.protectedGroups+' 个多孔铜区。');
+ }
+}
+$('jump').onchange=()=>choose($('jump').selectedIndex);
+$('home').onclick=()=>choose($('jump').selectedIndex);
+const zoom=m=>{span=Math.min(9000,Math.max(80,span*m));draw()};
+$('plus').onclick=()=>zoom(.65);$('minus').onclick=()=>zoom(1.5);
+$('lines').onchange=$('show').onchange=draw;
+map.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0 ? .8 : 1.25)};
+map.onpointerdown=e=>{drag=[e.clientX,e.clientY,...center];map.setPointerCapture(e.pointerId)};
+map.onpointerup=map.onpointercancel=map.onlostpointercapture=()=>drag=null;
+map.onpointermove=e=>{
+ if(drag){center=[drag[2]-(e.clientX-drag[0])/scale(),drag[3]+(e.clientY-drag[1])/scale()];draw()}
+ else locate([center[0]+(e.offsetX-map.clientWidth/2)/scale(),center[1]-(e.offsetY-map.clientHeight/2)/scale()]);
+};
+$('accept').onchange=()=>$('save').disabled=!$('accept').checked;
+$('save').onclick=()=>{
+ if(!q||!$('accept').checked)return;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}));
+ a.download='stitch-plane.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+window.onresize=draw;choose(0);
+</script></html>
