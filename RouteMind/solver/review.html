@@ -12,14 +12,16 @@ h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabul
 </style>
 <main>
 <header><h1><strong>jhh</strong>　多层走线复核</h1><small>离线几何视图 · 尺寸单位 mil · 待人工复核</small></header>
-<nav id="tabs"></nav>
+<nav id="tabs"></nav><p id="diff"></p>
 <article><section>
 <div class="tools"><select id="layer" aria-label="查看铜层"></select><select id="net" aria-label="查看网络"></select>
 <label><input id="old" type="checkbox" checked>周围障碍</label><label><input id="air" type="checkbox">端点连线</label><small id="where"></small></div>
 <svg id="board" xmlns="http://www.w3.org/2000/svg" aria-label="走线、通孔与避让区域"></svg>
 <div id="legend"></div></section>
 <aside><h2 id="title"></h2><div id="stat"></div><p id="info"></p><p id="status"></p>
-<div id="edit"><hr><h2>调整避让范围</h2>
+<div id="edit"><div id="pinLayer"><hr><h2>指定续布层</h2>
+<p>为已有通孔之间的连接选层。导出后在下一轮试算生效。</p><div id="pins"></div></div>
+<hr><h2>调整避让范围</h2>
 <p>选择目标层，在图上拖出矩形。橙框只约束下一次试算，原走线仍显示在图中。</p>
 <select id="target" aria-label="避让层"></select>
 <p id="hint"></p>
@@ -31,26 +33,47 @@ h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabul
 'use strict'
 const cases=/*CASES*/
 const $=k=>document.getElementById(k),svg=$('board'),palette=['#ff987e','#6ad8bd','#d3a1fb','#89de88','#ffc06a','#70bdff']
-let c,zones,start,preview
+const edits=cases.map(item=>({zones:structuredClone(item.config?.zones??[]),restrictions:new Map(item.config?.netLayers??[])}))
+let c,zones,start,preview,restrictions
 const label=l=>l===1?'顶层':l===2?'底层':'内层 '+l
 const color=l=>l===2?palette.at(-1):palette[c.layers.indexOf(l)]
 const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,title])=>new Option(title,value)))
 function select(i){
- c=cases[i];zones=structuredClone(c.config?.zones??[]);start=preview=null
+ c=cases[i];zones=edits[i].zones;start=preview=null
  Array.from($('tabs').children).forEach((b,n)=>b.setAttribute('aria-pressed',n===i))
  options('layer',[[0,'全部铜层'],...c.layers.map(l=>[l,label(l)])])
  options('net',[['','全部网络'],...c.routes.map(r=>[r.routes[0].net,r.routes[0].net])])
  $('edit').hidden=!c.config
+ restrictions=edits[i].restrictions
+ $('pinLayer').hidden=!c.viaPairs.length
+ $('pins').replaceChildren()
+ for(const net of c.viaPairs){
+   const row=document.createElement('label'),picker=document.createElement('select')
+   row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;overflow-wrap:anywhere'
+   row.textContent=net
+   picker.setAttribute('aria-label',net+' 续布层')
+   picker.add(new Option('自动选层',''))
+   for(const l of c.config.layers)if(l!==1)picker.add(new Option(label(l),l))
+   const prev=restrictions.get(net)
+   if(prev?.length>1)picker.add(new Option('自定顺序',prev.join(',')))
+   picker.value=prev?.join(',')??''
+   picker.onchange=()=>picker.value?restrictions.set(net,picker.value.split(',').map(Number)):restrictions.delete(net)
+   row.append(picker);$('pins').append(row)
+ }
  options('target',[[0,'所有层避让'],...(c.config?.layers??[]).map(l=>[l,label(l)+'避让'])])
  if(c.config)$('target').value='1'
  $('title').textContent=c.layers.length+' 层 · '+c.routes.length+' 条网络'
- const m=c.metrics,s=c.status
- $('stat').textContent=m.routeLength.toFixed(2)+' mil　'+m.newVias+' 个通孔'
- $('info').textContent=c.routes.map(r=>r.routes[0].net+'　'+r.routes.map(t=>label(t.layer)).join(' → ')).join('\n')
+ const s=c.status,paths=r=>r.routes.map(t=>label(t.layer)).join(' → ')
+ const changed=c.routes.flatMap(r=>{
+  const name=r.routes[0].net,other=cases[0].routes.find(p=>p.routes[0].net===name)
+  return other&&paths(other)!==paths(r)?[name+' 从 '+paths(other)+' 改到 '+paths(r)]:[]
+ })
+ $('diff').textContent=changed.length?'与方案 1 相比，'+changed.join('，'):i?'与方案 1 没有同名网络的层序变化。请核对线段位置和长度。':''
+ $('diff').hidden=!i
  $('status').textContent=s?['DRC 错误　'+s.drc[0]+' → '+s.drc.at(-1),'飞线　'+s.ratlines[0]+' → '+s.ratlines.at(-1),
   '保留 '+s.groups+' 组铜区连接',s.gaps?.length?'避让间距　'+s.gaps.map(d=>d===null?'未经过':d.toFixed(2)).join(' / ')+' mil':'',
   s.diskOnly?'另有 '+s.diskOnly+' 段仅源文件可见，需核对':''].filter(Boolean).join('\n'):'仅通过求解器检查，未做原生 DRC'
- $('legend').replaceChildren(...[...c.layers.map(l=>[label(l),color(l)]),['通孔','#fff2bf'],['避让框','#ffb34e']].map(([name,col])=>{
+ $('legend').replaceChildren(...[...c.layers.map(l=>[label(l),color(l)]),['新增孔','#fff2bf'],['原线与孔','#65dedf'],['避让框','#ffb34e']].map(([name,col])=>{
    const b=document.createElement('b');b.style.color=col;b.textContent='● '+name;return b}))
  draw()
 }
@@ -68,7 +91,14 @@ function draw(){
  svg.replaceChildren()
  const layer=+$('layer').value,net=$('net').value,visible=l=>!layer||!l||l===12||l===layer
  const active=c.routes.filter(r=>!net||r.routes[0].net===net)
- const points=active.flatMap(r=>r.routes.flatMap(t=>t.points)),xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+ const kept=c.kept.filter(t=>!net||t.net===net),holes=kept.filter(t=>t.via).length
+ const points=active.flatMap(r=>r.routes.flatMap(t=>t.points)).concat(kept.flatMap(t=>t.via?[t.at]:t.points))
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+ const length=active.flatMap(r=>r.routes).reduce((sum,t)=>sum+t.points.slice(1).reduce((n,p,i)=>
+    n+Math.hypot(p[0]-t.points[i][0],p[1]-t.points[i][1]),0),0)
+ $('stat').textContent='新增 '+length.toFixed(2)+' mil · '+active.flatMap(r=>r.vias??[]).length+' 孔'
+ $('info').textContent=(kept.length?'保留 '+(kept.length-holes)+' 段线和 '+holes+' 个孔\n':'')+
+  active.map(r=>r.routes[0].net+'　'+r.routes.map(t=>label(t.layer)).join(' → ')).join('\n')
  const lo=Math.min(...xs),hi=Math.max(...xs),top=Math.max(...ys),bottom=Math.min(...ys),pad=Math.max(45,.12*Math.max(hi-lo,top-bottom))
  svg.setAttribute('viewBox',[lo-pad,-top-pad,hi-lo+2*pad,top-bottom+2*pad].join(' '))
  const coords=ps=>ps.map(([x,y])=>[x,-y].join(',')).join(' ')
@@ -81,11 +111,13 @@ function draw(){
    for(const v of c.vias)via(v,'#59687a')
  }
  for(const p of c.pads)if(visible(p.layer))node('rect',{x:p.center[0]-p.width/2,y:-p.center[1]-p.height/2,width:p.width,height:p.height,fill:'#d9af6c',rx:1},p.net)
+ for(const t of kept)if(!t.via&&visible(t.layer))track(t,'#65dedf')
  for(const r of active){
    if($('air').checked)node('polyline',{points:coords([r.routes[0].points[0],r.routes.at(-1).points.at(-1)]),stroke:'#fff','stroke-width':1,'stroke-dasharray':'3 4'})
    for(const t of r.routes)if(visible(t.layer))track(t,color(t.layer))
    for(const v of r.vias??[])via(v,'#fff2bf')
  }
+ for(const t of kept)if(t.via)via(t,'#65dedf')
  for(const z of zones)if(visible(z[0]))zone(z)
  $('hint').textContent='已设 '+zones.length+' / 8 个避让框'
 }
@@ -106,12 +138,14 @@ svg.onpointerup=e=>{
 $('undo').onclick=()=>{zones.pop();draw()}
 $('save').onclick=()=>{
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify({...c.config,zones,source:c.source},null,2)],{type:'application/json'}))
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({...c.config,zones,netLayers:[...restrictions],source:c.source},null,2)],{type:'application/json'}))
  a.download='jhh-constraints.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 for(const k of ['net','layer','old','air'])$(k).onchange=draw
 cases.forEach((item,i)=>{
- const b=document.createElement('button');b.textContent='方案 '+(i+1)+'　'+item.metrics.newVias+' 孔';b.onclick=()=>select(i);$('tabs').append(b)
+ const mode=item.config?.netLayers?.length?'指定布线层':item.config?.zones?.length?'设有避让框':''
+ const b=document.createElement('button');b.textContent=['方案 '+(i+1),mode,item.metrics.newVias+' 个新孔'].filter(Boolean).join('　')
+ b.onclick=()=>select(i);$('tabs').append(b)
 })
 select(0)
 </script></html>

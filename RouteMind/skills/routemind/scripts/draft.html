@@ -240,6 +240,10 @@ function render(){
   add(path,'p','两种网格仅估算铺铜轮廓。请在下方联动改线页查看示例路径，并复核电流、回流及线长。','minor');
  }
  const box=add(risk,'div',undefined,'warn');
+ if(s.engine==='jhh-multi-v2'){
+  add(box,'strong','新增 '+s.addedLines+' 段走线和 '+s.addedVias+' 个孔，保留 '+(s.retained?.lines??0)+' 段线和 '+(s.retained?.vias??0)+' 个孔');
+  for(const r of s.paths)add(box,'p',r.net+' · 新线所在层 '+r.layers.join('、')+' · 保留 '+r.kept+' 个图元'+(r.viaRule?' · 沿用原孔径规则':''));
+ }
  if(s.after.unresolved.length)add(box,'p','孔边仍伸出焊盘  ·  '+s.after.unresolved.join('、'));
  if(s.after.contacts)add(box,'p','仍有 '+s.after.contacts+' 处孔盘接触。请核对焊接工艺和过孔处理。');
  if(s.diskOnly||s.format?.error||s.format?.info)add(box,'p','仅板图文件记录的线段 '+(s.diskOnly||0)+' 条  ·  格式错误 '+(s.format?.error||0)+' 项  ·  提示 '+(s.format?.info||0)+' 项');

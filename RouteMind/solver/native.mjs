@@ -4,7 +4,7 @@ import {mkdirSync} from 'node:fs'
 import {project,workspace,inspectCopy,repourCopy,write,json} from '../skills/routemind/scripts/agent-host.mjs'
 import {isolatePours} from '../skills/routemind/scripts/pair-pours.mjs'
 import {reviewCopper} from '../skills/routemind/scripts/plane.mjs'
-import {planMulti,verifyMulti} from './bridge.mjs'
+import {planMulti,verifyMulti,validateConfig} from './bridge.mjs'
 import {reviewPage,snapshot} from './review.mjs'
 
 const [exe,input,output,...paths]=process.argv.slice(2)
@@ -13,13 +13,7 @@ if(!exe||!input||!output||!paths.length||paths.length>4)
 const original=project(input)
 const {src,meta,schematic:sch,b}=original
 if(!sch)throw Error('需要完整的原理图和 PCB 目录工程')
-const configs=paths.map(path=>{
-  const config=json(path)
-  if(config.source!==undefined&&config.source!==b.digest)throw Error('避让条件来自另一个板图版本')
-  if(Object.keys(config).some(k=>!['source','width','step','detour','layers','maxVias','zones'].includes(k)))
-    throw Error('含未支持的布线参数')
-  return config
-})
+const configs=paths.map(path=>validateConfig(json(path),b.digest))
 const dir=workspace(output),cases=[]
 function inspect(path,text,nets){
   const {data,missing}=inspectCopy(path,meta,text,nets,undefined,true,sch)
@@ -28,7 +22,8 @@ function inspect(path,text,nets){
   return data
 }
 try{
-  const data=inspect(join(dir,'source'),src)
+  const witness=b.shapes.find(t=>t.via&&t.net)?.net
+  const data=inspect(join(dir,'source'),src,witness?[witness]:undefined)
   const review=reviewCopper(src,data,sch)
   for(const [i,config] of configs.entries()){
     original.unchanged()

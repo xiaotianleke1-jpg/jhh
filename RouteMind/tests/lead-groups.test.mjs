@@ -35,6 +35,19 @@ test('reject ambiguous exits, orphan copper, wrong drill, changed rat and DRC id
   const v=sample();change(v);assert.throws(v.run,undefined,String(change));
  }
 });
+test('distinguish a native track-end witness from the connected via used to route',()=>{
+ const {g,rows,rats,run}=sample()
+ rows[1]={...structuredClone(rows[0]),objs:['C']}
+ rows[1].explanation.errData.obj1='C'
+ rats[0].endId='C'
+ rats[1].startId='C'
+ assert.throws(run,/断路对象/)
+ const bridge=()=>leadGroup(g,rows,rats,'DATA',true)
+ assert.equal(bridge().ports[1].id,'B')
+ rats[0].end.y=5
+ rats[0].length=Math.hypot(10,5)
+ assert.throws(bridge,/飞线/)
+})
 const box=(l=16)=>[l,0,0,20,20],regions=z=>signalFences(z,[1,2,16],[[0,0],[10,20]]);
 test('manual fence includes trace radius, filters layers and always checks plated holes',()=>{
  const trace={layer:16,a:[-10,5],b:[50,5],r:3},z=regions([box()]);

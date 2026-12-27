@@ -33,7 +33,12 @@ export function chooseDraft(report,choices,connectOnly=false){
    const best=series.plans.slice().sort((a,b)=>a.vias-b.vias||a.mil-b.mil)[0];
    if(best)return select(best.request,'比较 '+series.plans.length+' 组排列，先选过孔较少、再选总走线较短的方案。');
   }
-  if(signals?.plans.length)return select(signals.plans[0].request,'按现有规则优先采用带避让与逐网线宽约束的首个可行方案。');
+  if(signals?.plans.length){
+   const q=signals.plans[0].request;
+   if(q.engine==='jhh-multi-v2')return select(q,report.multi?.manual?'按人工限定的铜层和避让范围，保留已有出线与通孔。':
+    '比较 '+signals.plans.length+' 组多层路径，优先减少新增孔，再比较线宽、线长和弯折。');
+   return select(q,'按现有规则优先采用带避让与逐网线宽约束的首个可行方案。');
+  }
   return halt('未找到完整的布局布线候选。');
  }
  if(connectOnly)return halt('已核对连接，按所选范围跳过移孔。','scope');
@@ -89,7 +94,15 @@ export function validatePass(report,input,output,request,verified,seen,prior){
    equal(v.overlaps,[report.drills.touch,after.contacts])&&after.edges<report.drills.edges&&
    request.moves.length===v.moved&&report.drills.edges-after.edges===v.moved,'孔边问题没有按计划减少');
  }else check(report.ratlines>0&&!prior,'未消除原有飞线或重复布局');
- return {action:t.type,title:labels[t.type],reason:d.reason,source:input,hash:output,schematic:s,after,
+ const joint=request.engine==='jhh-multi-v2';
+ if(joint){
+  const held=request.routes.flatMap(r=>r.preserved??[]);
+  check(v.engine===request.engine&&request.jobHash===v.jobHash&&request.routes.length===v.routes.length&&
+   equal(request.gaps,v.zoneGaps)&&held.length===(v.retained?.lines??0)+(v.retained?.vias??0)&&
+   equal(request.routes.map(r=>r.net),v.items),'多层布线复检证据与选定方案不符');
+ }
+ return {action:t.type,title:joint?'多层续布两端信号':labels[t.type],reason:d.reason,source:input,hash:output,schematic:s,after,
+  ...(joint?{engine:v.engine,retained:v.retained,zoneGaps:v.zoneGaps,paths:v.paths}:{}),
   before:{drc:report.drc,ratlines:report.ratlines,edges:report.drills?.edges,contacts:report.drills?.touch},
   items:t.items,drc:v.drc,ratlines:v.ratlines,format:v.format,diskOnly:v.diskOnly,warning:v.warning,
   vias:v.vias,protectedGroups:v.protectedGroups,repoured:t.poured.changed,
@@ -148,7 +161,7 @@ export function runDraft(input,options,step){
    report.pending=folder;
    log(prefix+'检查独立副本');
    const {report:r}=step(source,{out:dest,inspect,rebuild,repour:true,log:t=>log(prefix+t),
-    connectOnly},true);
+    connectOnly,solver:options.solver,constraints:options.constraints},true);
    intact();
    check(r.source===current.b.digest,'检查期间输入已变化');
    if(!report.start)report.start={drc:r.drc,ratlines:r.ratlines,drills:r.drills,schematic:r.schematic,format:r.format,notes:r.notes};

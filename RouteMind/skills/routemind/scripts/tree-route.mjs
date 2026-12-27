@@ -80,8 +80,11 @@ export function checkTree(fixed,job,copper){
   }
  }
  const complete=copper.concat(job.seed??[]);
+ // An unchanged, native-witnessed fanout may enter a pad by less than
+ // a full trace radius. Still require its centerline tip strictly inside.
  for(const p of pads)if(p!==job.pin?.land)check(complete.some(t=>!t.via&&t.layer===1&&[t.a,t.b].some(a=>
-   separation({a,b:a,r:0},p,lineDistance)<-t.r)),'走线端点没有进入焊盘 '+p.label);
+   separation({a,b:a,r:0},p,lineDistance)<(job.witnessedLeads&&job.seed?.includes(t)?-1e-4:-t.r))),
+   '走线端点没有进入焊盘 '+p.label);
  connected({...fixed,shapes:fixed.shapes.concat(complete)},net);
 }
 function materialize(r,job){

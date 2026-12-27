@@ -1,5 +1,6 @@
 // Single-board local workflow. A trial is never copied back to the source.
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {project,workspace,inspectCopy,repourCopy,write,json} from './agent-host.mjs';
@@ -54,12 +55,23 @@ function summarize(drc,b){
 }
 export function runAgent(input,options={}){
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
+ if(!options.solver){
+  const bundled=fileURLToPath(new URL('../../../solver/jhhsolver.exe',import.meta.url));
+  if(existsSync(bundled)&&sha(readFileSync(bundled))==='a570bb67769486cf638c90f7c69a702bfdcbba3f15354b164777efa0a4c81cb5')
+   options={...options,solver:bundled};
+ }
+ if(Object.hasOwn(options,'constraints')){
+  check(options.constraints&&options.solver&&!options.request&&!options.trial,'布线条件需要指定多层求解器且不能与单次请求混用');
+  check(!options.draft||options.connectOnly,'带人工条件的连续试算请加 --connect-only，避免执行其他操作');
+ }
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,log=()=>{},connectOnly=false}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,log=()=>{},connectOnly=false,solver,constraints}={},draftStep=false){
  check(!repour||trial||request||draftStep,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
+ const multi=solver?createRequire(import.meta.url)('../../../solver/agent-solver.mjs'):null;
+ if(constraints)multi.validateConfig(constraints,b.digest);
  check(!request||request.sha256===b.digest,'修复请求与当前板图指纹不符');
  const dir=workspace(out),save=(f,s)=>write(join(dir,f),s);
  log('本地结果目录 '+dir);
@@ -147,8 +159,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     report.errors.every(e=>e.type==='Connection Error')&&pendingNets.every(net=>
      b.features.filter(f=>f.net===net&&f.kind==='PAD'&&f.layer===1).length>=3&&
      b.shapes.every(t=>t.net!==net||t.via||t.layer===1));
+   const twoPin=pendingNets.length>=1&&pendingNets.length<=6&&report.ratlines===pendingNets.length&&
+    report.drc===2*report.ratlines&&report.errors.every(e=>e.type==='Connection Error')&&
+    pendingNets.every(net=>b.features.filter(t=>t.net===net&&t.kind==='PAD'&&t.layer===1).length===2);
+   if(twoPin&&!multi)report.notes.push({title:'两端信号待修复',reason:'使用带多层求解器的试用包，或用 --solver 指定本地构建的 jhhsolver。'});
    if(!original.issues.length&&!original.channels.length&&data.cam&&
-      !chip&&!packages?.view.changes.length&&(pendingRow||pendingSignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
+      !chip&&!packages?.view.changes.length&&(pendingRow||pendingSignals||twoPin&&multi||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
     if(report.ratlines===1&&report.drc===2)
      stitch=attempt('地网补孔条件',()=>planePlan(src,data,schematic));
     copper=stitch?.review??attempt('铜层、封装过孔与钻孔',()=>reviewCopper(src,data,schematic));
@@ -164,7 +180,20 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
        page('series.html','对照串联电阻布局与布线',seriesPage(series));
       }
      }
-     if(pendingSignals&&!stitch&&(!request||request.action==='wire-signals')){
+     if(twoPin&&multi&&!stitch&&(!request||request.engine==='jhh-multi-v2')){
+      log('核对原线和已有通孔，联合试算两端网络');
+      signals=attempt('多层联合布线',()=>multi.multiOptions(solver,src,data,schematic,copper,request?.config??constraints));
+      if(signals){
+       const first=signals.plans[0].request;
+       report.signalCount=signals.plans.length;
+       report.leadCount=first.routes.flatMap(t=>t.preserved??[]).length;
+       report.multi={engine:first.engine,failures:signals.failures,manual:!!(constraints||request)};
+       report.actions.push({type:'wire-signals',items:first.routes.map(t=>t.net)});
+       page('signals.html','多层候选与人工避让',multi.multiPage(signals.plans));
+       save('multi-request.json',first);
+      }
+     }
+     if(pendingSignals&&!stitch&&!constraints&&(!request||request.action==='wire-signals')){
       log('识别未布线的多端信号，核对飞线和焊盘并试算线宽');
       signals=attempt('多端信号自动布线',()=>wireOptions(src,data,schematic,copper,request?.zones,request?request.minimums:[]));
       if(signals){
@@ -309,7 +338,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   report.actions.push({type:'rounds',items:rounds.pins});
  }
  if(draftStep){
-  request=chooseStep(report,{chip,series,signals,stitch,escapes},connectOnly);
+  if(constraints&&!report.multi)report.draft={kind:'review',reason:'当前两端断路与给定条件不匹配，未尝试其他修改。'};
+  else request=chooseStep(report,{chip,series,signals,stitch,escapes},connectOnly);
   log(report.draft.reason);
  }
  let failure;
@@ -384,7 +414,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     if(tree)check(trees?.plans.some(p=>equal(p.request,request)),'整网请求不在本次试算方案内');
     if(plane)check(stitch&&equal(stitch.request,request),'地网断口或补孔请求与本次检查不符');
     if(escape)check(escapes&&equal(escapes.request,request),'联合移孔范围、邻线或工程变化，请重新复核');
-    const {candidate}=escape?escapes.plan:signal?wirePlan(src,data,schematic,request):plane?planePlan(src,data,schematic,request):tree?treePlan(src,data,schematic,request.routes.map(t=>t.net),request):planMoves(src,data,schematic,request);
+    const joint=signal&&request.engine==='jhh-multi-v2'?signals.plans.find(p=>equal(p.request,request)):null;
+    const {candidate}=joint??(escape?escapes.plan:signal?wirePlan(src,data,schematic,request):plane?planePlan(src,data,schematic,request):tree?treePlan(src,data,schematic,request.routes.map(t=>t.net),request):planMoves(src,data,schematic,request));
     save('selected.json',request);
     log(signal?'连接全部选定焊盘，在独立副本中重铺':plane?'补入地网支线和过孔，在独立工程重铺':tree?'仅重布选定整组信号网络，在独立工程重铺':'移开选定过孔、连接两侧走线并在独立工程重铺');
     const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
@@ -395,8 +426,9 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     const last=inspect(join(dir,'poured'),meta,isolated,nets,undefined,true,schematic).data;
     for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
     unchanged();
-    const verify=escape?verifyEscapes:signal?verifySignals:plane?verifyPlane:tree?verifyTrees:verifyMoves;
+    const verify=joint?multi.verifyMulti.bind(null,solver):escape?verifyEscapes:signal?verifySignals:plane?verifyPlane:tree?verifyTrees:verifyMoves;
     const {verified:v,after,audit,review,paths}=verify(src,data,schematic,request,candidate,saved,raw,isolated,last);
+    if(joint)page('multi-checked.html','逐网核对原线、续布与避让',multi.multiPage([joint],v));
     if(draftStep)report.afterHoles=holeState(review);
     if(escape){
      if(request.detours.some(t=>t.relief))
@@ -702,7 +734,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const [input,...args]=process.argv.slice(2);
-  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--trial | --request 文件.json | --draft [--connect-only]] [--repour]');
+  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json]');
   const opts={log:console.log};
   while(args.length){
    const k=args.shift();
@@ -711,6 +743,8 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
    else if(k==='--connect-only'&&!opts.connectOnly)opts.connectOnly=true;
    else if(k==='--repour'&&!opts.repour)opts.repour=true;
    else if(k==='--out'&&args.length&&!opts.out)opts.out=args.shift();
+   else if(k==='--solver'&&args.length&&!opts.solver)opts.solver=resolve(args.shift());
+   else if(k==='--constraints'&&args.length&&!Object.hasOwn(opts,'constraints'))opts.constraints=json(args.shift());
    else if(k==='--request'&&args.length&&!opts.request&&!opts.trial){
     opts.request=json(args.shift());
     check(opts.request&&typeof opts.request==='object','需要修改请求');

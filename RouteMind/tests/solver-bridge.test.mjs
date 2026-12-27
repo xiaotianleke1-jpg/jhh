@@ -1,6 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {problem} from '../solver/bridge.mjs'
+import {problem,terminals,validateConfig} from '../solver/bridge.mjs'
+import {profiles,searchProfiles} from '../solver/agent-solver.mjs'
+import {retainedViaRule} from '../skills/routemind/scripts/wire-signals.mjs'
 import {sample} from '../solver/sample.mjs'
 import {reviewPage,snapshot} from '../solver/review.mjs'
 
@@ -58,4 +60,69 @@ test('the two generated examples require different inner passages',()=>{
    assert.deepEqual(walls.map(x=>layers.filter(l=>!board.tracks.some(t=>t.layer===l&&t.points[0][0]===x))),
      count===4?[[16]]:[[15],[18]])
  }
+})
+
+function seeded(){
+ const c=context(),j=c.jobs[0]
+ j.pads.forEach((p,i)=>p.label='U.'+i)
+ j.seed=c.b.shapes=[60,240].map((x,i)=>({
+   id:'V'+i,net:'X',via:true,a:[x,70],b:[x,70],r:8,...rect(x,70),
+   value:{viaType:'NORMAL',holeDiameter:8,locked:true}
+ }))
+ j.ports=j.seed.map((t,i)=>({kind:'via',at:t.a,id:t.id,radius:t.r,labels:[j.pads[i].label]}))
+ return c
+}
+test('through exits are actual solver terminals and the original pads remain obstacles',()=>{
+ const c=seeded(),j=c.jobs[0]
+ const before=structuredClone(c)
+ const {board,request}=problem(c,{...config,netLayers:[['X',[16]]]})
+ assert.deepEqual(request.routing.demands[0].layers,[16])
+ assert.deepEqual(board.components.map(t=>t.pads[0].center),[[60,70],[240,70]])
+ assert.deepEqual(board.components.map(t=>t.pads[0].layer),[12,12])
+ assert.equal(board.regions.filter(g=>g.kind==='copper').length,2)
+ assert.deepEqual(c,before)
+ assert.throws(()=>problem(c,{...config,netLayers:[['X',[1]]]}),/指定铜层/)
+ j.ports[0].at=[61,70]
+ assert.throws(()=>terminals(j),/保留孔/)
+})
+test('net-specific via rules allow only a matching pair of existing holes',()=>{
+ const c=seeded(),j=c.jobs[0]
+ const rules=new Map([['["RULE","RADIUS","Z"]',{ruleState:'NORMAL',ruleContext:{
+   minInner:3,maxInner:5,minRadius:7,maxRadius:9,unit:'mm'
+ }}]])
+ const use=()=>retainedViaRule({ruleKeyValue:{RADIUS:'Z'}},rules,j.seed,j.net)
+ j.viaRule=use()
+ assert.equal(j.viaRule,'Z')
+ assert.equal(problem(c,config).request.routing.demands[0].maxVias,0)
+ j.seed[1].value.holeDiameter=11
+ assert.throws(use,/孔径/)
+ j.seed.pop()
+ assert.throws(use,/孔径/)
+})
+test('reject stale boards, unknown keys and repeated user layer restrictions',()=>{
+ assert.throws(()=>validateConfig({...config,source:'old'},'new'),/另一个/)
+ assert.throws(()=>validateConfig({...config,solver:'untrusted'}),/未支持/)
+ for(const netLayers of [[['x',[2]],['x',[1]]],[['x',[2,2]]],[['x',[]]],['x']])
+   assert.throws(()=>validateConfig({...config,netLayers}),/设置/)
+ assert.throws(()=>problem(context(),{...config,netLayers:[['X',[16]]]}),/端点/)
+})
+test('automatic profiles keep the widest existing fanout and do not mutate it',()=>{
+ const c=seeded()
+ c.layers=[1,2,16]
+ c.jobs[0].seed.push({via:false,r:4.5})
+ assert.throws(()=>profiles(c),/线宽/)
+ c.widthList=[8,10,6]
+ const list=profiles(c)
+ assert.equal(list.length,2)
+ assert.ok(list.every(t=>t.width===10))
+ assert.deepEqual(list.map(t=>t.layers),[[1,2,16],[1,16,2]])
+})
+test('keep distinct solutions, prefer fewer vias, report rejected profiles',()=>{
+ const list=[{id:'bad'},{id:'short',v:2,mil:30},{id:'safe',v:0,mil:40},{id:'safe',v:0,mil:40}]
+ const {plans,failures}=searchProfiles(list,t=>{
+   if(t.id==='bad')throw Error('blocked')
+   return {candidate:t.id,request:{config:{width:8}},report:{candidates:[{metrics:{newVias:t.v,routeLength:t.mil}}]}}
+ })
+ assert.equal(failures[0].reason,'blocked')
+ assert.deepEqual(plans.map(p=>p.candidate),['safe','short'])
 })

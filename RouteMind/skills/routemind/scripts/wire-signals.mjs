@@ -115,16 +115,18 @@ function context(src,data,sch,review,zones=[],bank=false,two=false){
    !/(?:^|[_-])(?:[ADPS]?GND|VCC\w*|VBUS|VDD\w*|VIN|SW|MOT|BATT?|POWER|VSS)(?:$|[_-])/i.test(net)&&
    tracks.length===b.shapes.filter(t=>t.net===net).length,'含铺铜或属于特殊网络 '+net);
   const sel=selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',net]]));
-  check((!sel||!sel.parent&&eq(sel.ruleKeyValue,{})&&eq(sel.copperValue,{})&&eq(sel.innerPlaneValue,{}))&&
+  const viaRule=two?retainedViaRule(sel,rules,tracks,net):undefined;
+  check((!sel||!sel.parent&&(eq(sel.ruleKeyValue,{})||viaRule)&&eq(sel.copperValue,{})&&eq(sel.innerPlaneValue,{}))&&
    eq(design.netRule[net]?.ruleMap,{TrackPhysics:''}),'网络有专用规则 '+net);
   const supported=p=>p.layer===1||bank&&p.layer===null&&host.get(p.componentId)?.pads.some(t=>
    t.id===id(p)&&t.layer===12&&t.plated===true&&t.hole?.[0]==='ROUND'&&t.net===net);
-  const size=two?!tracks.length&&pads.length===2:(!bank||!tracks.length&&pads.length===3)&&pads.length>=3&&pads.length<=8;
+  const size=two?pads.length===2:(!bank||!tracks.length&&pads.length===3)&&pads.length>=3&&pads.length<=8;
   check(size&&new Set(pads.map(p=>p.label)).size===pads.length&&
    pads.every(p=>p.mapped&&p.kind==='PAD'&&supported(p)&&host.get(p.componentId)?.locked===false)&&
-   b.features.filter(f=>f.net===net).length===pads.length,two?'需要两端均为顶层贴片且未布线的信号 '+net:
+   b.features.filter(f=>f.net===net).length===pads.length,two?'需要两端均为顶层贴片的信号 '+net:
     bank?'需要未布线的三端信号网和可识别的焊盘 '+net:'需要唯一、未锁定的顶层贴片焊盘 '+net);
-  return {net,pads,holes:[],old:[],unwired:true,...(tracks.length?leadGroup(group,rows,rats,net):openGroup(pads,rows,rats,net,bank))};
+  return {net,pads,holes:[],old:[],unwired:true,...(viaRule?{viaRule}:{}),
+   ...(tracks.length?leadGroup(group,rows,rats,net,two):openGroup(pads,rows,rats,net,bank))};
  });
  if(jobs.some(j=>j.seed)){
   const witness=data.bus?.value?.lengths;
@@ -154,9 +156,11 @@ function context(src,data,sch,review,zones=[],bank=false,two=false){
  const diameter=vias[0].r*2,hole=vias[0].value.holeDiameter;
  const layers=[1,2];
  const inner=[...b.layers].filter(([i,l])=>l==='SIGNAL'&&!b.lockedLayers.has(i)&&
-  !b.rows.some(t=>t.startsWith('{"type":"POUR"')&&!t.trim().endsWith('|||')&&body(t).layerId===i&&/(?:^|_)GND$/i.test(body(t).netName)))
+  !b.rows.some(t=>t.startsWith('{"type":"POUR"')&&!t.trim().endsWith('|||')&&body(t).layerId===i&&
+   (two?/(?:^|[_-])[ADPS]?GND(?:$|[_-])/i:/(?:^|_)GND$/i).test(body(t).netName)))
   .map(([i])=>({i,used:b.shapes.filter(t=>t.layer===i).length})).sort((a,b)=>b.used-a.used);
- if(inner[0]?.used)layers.push(inner[0].i);
+ if(two)layers.push(...inner.map(t=>t.i));
+ else if(inner[0]?.used)layers.push(inner[0].i);
  check(b.layers.get(1)==='TOP'&&b.layers.get(2)==='BOTTOM'&&layers.every(i=>!b.lockedLayers.has(i)),'铜层锁定或缺失');
  const widthList=[...new Set([rule.stroDef,8,6,Math.max(5,rule.stroMin)])].filter(v=>v>=5&&v>=rule.stroMin&&
   v<=Math.min(rule.stroDef,rule.stroMax,diameter-4,16));
@@ -164,6 +168,17 @@ function context(src,data,sch,review,zones=[],bank=false,two=false){
  const fences=signalFences(zones,layers,jobs.flatMap(t=>t.pads.map(p=>p.center)));
  const guards=returnGuards(review.regions,jobs.flatMap(t=>t.pads));
  return {b,audit,sch,unwired:true,order,parts,jobs,diameter,hole,layers,widthList,rule,fences,zones,guards};
+}
+export function retainedViaRule(sel,rules,tracks,net){
+ const name=sel?.ruleKeyValue?.RADIUS;
+ if(typeof name!=='string'||!name||!eq(sel.ruleKeyValue,{RADIUS:name}))return;
+ const rule=rules.get(JSON.stringify(['RULE','RADIUS',name])),r=rule?.ruleContext;
+ const holes=tracks.filter(t=>t.via);
+ check(rule?.ruleState==='NORMAL'&&r?.unit==='mm'&&r.minInner>0&&r.minRadius>0&&
+  r.minRadius<=r.maxRadius&&r.minInner<=r.maxInner&&holes.length===2&&
+  holes.every(t=>t.r>=r.minRadius&&t.r<=r.maxRadius&&t.value.holeDiameter>=2*r.minInner&&
+   t.value.holeDiameter<=2*r.maxInner),'专用孔径规则与保留孔不符 '+net);
+ return name;
 }
 export function twoPinContext(src,data,sch,review){
  return context(src,data,sch,review,[],false,true);

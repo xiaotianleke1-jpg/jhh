@@ -1,0 +1,127 @@
+{
+  "host": "JLCEDA Pro 4.1.140.8cc86230",
+  "engine": "jhh-multi-v2",
+  "board": "FOC840, 4 copper layers, 233 components",
+  "setup": "Offline copy with 10 tracks and two vias deliberately removed. One bare two-pad net and three pairs of existing through-hole exits.",
+  "signalOrder": [
+    "BOOT0",
+    "ENCA_3V",
+    "HALL_V_3V",
+    "ENCB_3V"
+  ],
+  "stages": [
+    "input",
+    "beforeRepour",
+    "afterRepour",
+    "reopened"
+  ],
+  "runs": [
+    {
+      "mode": "automatic",
+      "states": 23240,
+      "widthMil": 8,
+      "gridMil": 4,
+      "signalLayers": [
+        [
+          2
+        ],
+        [
+          2
+        ],
+        [
+          2
+        ],
+        [
+          1
+        ]
+      ],
+      "keptLines": 11,
+      "keptVias": 6,
+      "addedLines": 13,
+      "addedVias": 0,
+      "originalCopperRecordsChecked": 2037,
+      "drillCount": [
+        612,
+        612
+      ],
+      "plotTracks": [
+        1451,
+        1464
+      ],
+      "viaFlashes": 2340,
+      "pins": 711,
+      "probeRows": 741,
+      "protectedGroups": 49,
+      "drc": [
+        8,
+        0,
+        0,
+        0
+      ],
+      "ratlines": [
+        4,
+        0,
+        0,
+        0
+      ],
+      "rawOnly": 1,
+      "status": "HOLD"
+    },
+    {
+      "mode": "manual layer from review page",
+      "states": 24127,
+      "widthMil": 8,
+      "gridMil": 4,
+      "signalLayers": [
+        [
+          16
+        ],
+        [
+          2
+        ],
+        [
+          2
+        ],
+        [
+          1
+        ]
+      ],
+      "keptLines": 11,
+      "keptVias": 6,
+      "addedLines": 13,
+      "addedVias": 0,
+      "originalCopperRecordsChecked": 2037,
+      "drillCount": [
+        612,
+        612
+      ],
+      "plotTracks": [
+        1451,
+        1464
+      ],
+      "viaFlashes": 2340,
+      "pins": 711,
+      "probeRows": 741,
+      "protectedGroups": 49,
+      "drc": [
+        8,
+        0,
+        0,
+        0
+      ],
+      "ratlines": [
+        4,
+        0,
+        0,
+        0
+      ],
+      "rawOnly": 1,
+      "status": "HOLD"
+    }
+  ],
+  "limits": [
+    "Partial rerouting only",
+    "One pre-existing SWCLK track visible only in the board file",
+    "No signal integrity, current, manufacturing or hardware sign-off"
+  ]
+}
