@@ -15,6 +15,8 @@ import {pairScan} from './pairs.mjs';
 import {sha} from './copper.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
+import {viaOptions,movePage,planMoves} from './via-move.mjs';
+import {verifyMoves} from './via-verify.mjs';
 import {drillPlan,verifyDrills,drillAudit,drillPage} from './drill-audit.mjs';
 import {padPlan,verifyPads,verifyPadPours} from './pad-restore.mjs';
 
@@ -82,6 +84,14 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
       definitions:pads.length,instances:pads.flatMap(t=>t.instances).length,viaFindings:holes.viaFindings};
      if(pads.length)report.actions.push({type:'smd-holes',items:holes.groups.flatMap(t=>t.refs)});
      page('drills.html','核对贴片焊盘与过孔',drillPage(holes));
+     if(!pads.length&&holes.onPad.length){
+      const options=attempt('局部移孔方案',()=>viaOptions(src,data,schematic));
+      if(options){
+       report.moveCount=options.jobs.length;
+       if(options.jobs.length)report.actions.push({type:'move-vias',items:options.jobs.map(g=>g.j.land)});
+       page('via-moves.html','对照移孔和走线',movePage(options,schematic));
+      }
+     }
     }
    }
    page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request??padPreview?.request));
@@ -140,7 +150,31 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(request?.action==='smd-holes'){
+  if(request?.action==='move-vias'){
+   try{
+    check(repour,'移孔需允许在独立工程中重铺并重开复检');
+    unchanged();
+    const {candidate}=planMoves(src,data,schematic,request);
+    save('selected.json',request);
+    log('移开选定过孔、连接两侧走线并在独立工程重铺');
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+    save('rebuild/repour.json',raw);unchanged();
+    const isolated=isolatePours(candidate,saved,raw,true,true).candidate;
+    const nets=[...new Set(request.moves.map(m=>m.net))];
+    log('独立重开，核对过孔、网表、实测平面线长与各层光绘');
+    const last=inspect(join(dir,'poured'),meta,isolated,nets,undefined,true,schematic).data;
+    for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
+    unchanged();
+    const {verified:v,after,audit}=verifyMoves(src,data,schematic,request,candidate,saved,raw,isolated,last);
+    page('drills-checked.html','移孔后的孔位复检',drillPage(audit));
+    save('poured/verified.json',v);save('recheck.json',v);
+    report.trial={type:'move-vias',items:v.items,hash:v.hash,schematic:after.summary,moves:v,drc:0,ratlines:0,
+     warning:v.warning,poured:{hash:v.hash,changed:v.repoured,outlines:v.outlines,drc:0,ratlines:0}};
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'移孔未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(request?.action==='smd-holes'){
    try{
     check(report.drills?.definitions,'没有通过钻孔核对的零尺寸孔请求');
     unchanged();

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jhh · 信号过孔移位</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f5f6;color:#183446;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header{background:#123449;color:white}main,header>div{max-width:1160px;padding:20px;margin:auto}
+.row,header div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}header span{color:#fbd995}
+h1,h2,p{margin:5px 0}h1{font-size:25px}h2{font-size:18px}small,footer{color:#526c7e}
+section{background:white;padding:18px;margin-top:16px;border-radius:12px;border:1px solid #dae5e9}
+#split{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2.5fr);gap:20px}
+button,input{font:inherit;color:inherit;accent-color:#096c65}input[type=search]{width:100%;padding:8px;border-radius:6px;border:1px solid #cddae1}
+button{cursor:pointer;border:1px solid #d6e2e7;border-radius:7px;background:white;padding:6px 12px}button[aria-pressed=true]{background:#dff3ef;color:#006757;border-color:#0e8578}
+#items{max-height:358px;overflow:auto}#items button{display:block;text-align:left;width:100%;margin-top:8px;overflow-wrap:anywhere}b,small{display:block}
+#stage{min-width:0;overflow-wrap:anywhere}#map{display:block;width:100%;background:#102b3c;border-radius:10px;margin:10px 0}#toggle{display:flex;gap:5px}
+.legend{display:flex;gap:15px;flex-wrap:wrap;font-size:13px}.legend i{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:2px}
+label{cursor:pointer;display:block;margin:12px 0 4px;background:#fff6db;padding:10px;border-radius:8px}
+#save{background:#087167;color:white;padding:9px 15px;border:0}#save:disabled{opacity:.45;cursor:default}
+#blocked p{border-top:1px solid #e2ebef;padding-top:6px;overflow-wrap:anywhere}#picked{max-width:100%;overflow-wrap:anywhere}footer{padding:15px 0}
+@media(max-width:740px){#split{grid-template-columns:1fr}main,header>div,section{padding:12px}#items{max-height:150px}h1{font-size:21px}}
+</style>
+<header><div><b>jhh　/　局部布线</b><span>HOLD　仅供复核</span></div></header>
+<main><h1>信号过孔移位</h1><p id="count"></p>
+<section id="split"><div><input id="query" type="search" placeholder="搜索位号或网络" aria-label="搜索位号或网络"><div id="items"></div></div>
+<div id="stage"><div class="row"><h2 id="title"></h2><div id="toggle"><button>原板</button><button>叠加</button><button>候选</button></div></div>
+<svg id="map" viewBox="-112 -79 224 158" role="img" aria-label="过孔与走线局部对照图"></svg>
+<div class="legend"><span><i style="background:#ff946b"></i>原走线</span><span><i style="background:#36d8ae"></i>新顶层</span><span><i style="background:#7dbaff"></i>新跨层接线</span><span>网格 20 mil</span></div>
+<p id="detail"></p><small id="position"></small>
+<label><input type="checkbox" id="accept"> <span id="ack"></span></label></div></section>
+<section><div class="row"><b id="picked" role="status"></b><button id="save" disabled>导出移孔请求</button></div>
+<p>只勾选你已核对的孔位。把 via-moves.json 拖到 jhh.cmd，选同一原始工程，允许试修与重铺。组合有冲突会拒绝执行。</p></section>
+<section><details><summary id="reason"></summary><div id="blocked"></div></details></section>
+<footer>局部示意仅显示附近的焊盘、线段和过孔，长线会被裁切。铺铜、阻焊、回流路径、驱动时序和装配要求需另行核对。移位后须在独立工程重铺并检查。请保留原工程。</footer></main>
+<script>
+'use strict';
+const data=/*DATA*/,moves=data.request.moves,$=id=>document.getElementById(id);
+const picked=new Set(),buttons=[...$('toggle').children];let current=0,mode=1;
+function el(parent,tag,text){const item=document.createElement(tag);item.textContent=text;parent.append(item);return item}
+function shape(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);$('map').append(e)}
+$('count').textContent=data.original+' 处板级过孔交叠　/　'+moves.length+' 处有候选　/　'+data.blocked.length+' 处保留原位';
+$('reason').textContent='查看保留原位的原因（'+data.blocked.length+'）';
+for(const t of data.blocked)el($('blocked'),'p',t.land+'　'+t.net+'　'+t.reason);
+const fmt=n=>n.toFixed(2);
+function list(){
+ const q=$('query').value.trim().toLowerCase();
+ $('items').replaceChildren();
+ moves.forEach((m,i)=>{
+  if(!(m.land+' '+m.net).toLowerCase().includes(q))return;
+  const btn=el($('items'),'button','');btn.setAttribute('aria-pressed',current===i);
+  el(btn,'b',(picked.has(m.id)?'✓ ':'')+m.land+'　'+m.net);
+  el(btn,'small','移位 '+fmt(m.travel)+' mil　孔边间距 '+fmt(m.clearance));
+  btn.onclick=()=>{current=i;render()};
+ });
+ if(!$('items').children.length)el($('items'),'p','无匹配项');
+}
+function render(){
+ list();
+ const m=moves[current],d=data.diagrams[current];$('stage').hidden=!m;
+ $('save').disabled=!picked.size;
+ $('picked').textContent='已选择 '+picked.size+' 处　'+moves.filter(t=>picked.has(t.id)).map(t=>t.land).join('、');
+ if(!m)return;
+ $('title').textContent=m.land+'　'+m.net;
+ $('detail').textContent='孔径 '+fmt(m.hole)+' mil　线宽 '+fmt(m.width)+' mil　总平面线长变化 '+(m.delta>0?'+':'')+fmt(m.delta)+' mil';
+ $('position').textContent='板图坐标（mil）　'+m.from.join(', ')+' → '+m.to.join(', ')+'　顶层与层 ID '+d.layer;
+ $('accept').checked=picked.has(m.id);$('ack').textContent='确认 '+m.land+' 的网络、过孔位置和两侧走线';
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',mode===i));
+ $('map').replaceChildren();
+ const pt=p=>[p[0]-d.center[0],d.center[1]-p[1]];
+ function dot(p,r,fill){const [cx,cy]=pt(p);shape('circle',{cx,cy,r,fill})}
+ function line(a,b,w,color,opacity=1){const [x1,y1]=pt(a),[x2,y2]=pt(b);shape('line',{x1,y1,x2,y2,'stroke-width':w,stroke:color,'stroke-linecap':'round',opacity})}
+ for(let n=-100;n<=100;n+=20){
+  shape('line',{x1:n,x2:n,y1:-79,y2:79,stroke:'#213f51','stroke-width':.4});
+  shape('line',{y1:n,y2:n,x1:-112,x2:112,stroke:'#213f51','stroke-width':.4});
+ }
+ for(const [k,a,b,w] of d.tracks)line(a,b,w,k===1?'#396473':'#3c5874',.78);
+ for(const p of d.pads){
+  const fill=p.active?'#f4bf66':'#768893';
+  if(p.vertices)shape('polygon',{points:p.vertices.map(v=>pt(v).join(',')).join(' '),fill});
+  else line(p.a,p.b,2*p.r,fill);
+ }
+ if(mode!==2){
+  for(const [,layer,a,b] of m.before)line(a,b,m.width,'#ff946b',.83);
+  dot(m.from,m.diameter/2,'#ff946b');dot(m.from,m.hole/2,'#102b3c');
+ }
+ if(mode!==0){
+  for(const [layer,a,b] of m.after)line(a,b,m.width,layer===1?'#36d8ae':'#7dbaff',.93);
+  dot(m.to,m.diameter/2,'#36d8ae');dot(m.to,m.hole/2,'#102b3c');
+ }
+}
+$('query').oninput=list;
+buttons.forEach((b,i)=>b.onclick=()=>{mode=i;render()});
+$('accept').onchange=()=>{const id=moves[current].id;if($('accept').checked)picked.add(id);else picked.delete(id);render()};
+$('save').onclick=()=>{
+ if(!picked.size)return;
+ const request={...data.request,moves:moves.filter(m=>picked.has(m.id))},a=document.createElement('a');
+ a.download='via-moves.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+};
+render();
+</script></html>
