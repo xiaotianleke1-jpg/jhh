@@ -1,0 +1,74 @@
+{
+  "sample": "FOC840 / edge drill escape on a four-layer test copy",
+  "status": "HOLD",
+  "items": [
+    "C702.1",
+    "R103.2",
+    "U431.5",
+    "U700.48",
+    "U700.7"
+  ],
+  "moved": 5,
+  "added": 4,
+  "drills": 614,
+  "vias": 587,
+  "flashes": 2348,
+  "layers": 4,
+  "tracks": [
+    1437,
+    1441
+  ],
+  "overlaps": [
+    27,
+    22
+  ],
+  "edges": [
+    7,
+    2
+  ],
+  "drc": [
+    0,
+    22,
+    0,
+    0
+  ],
+  "ratlines": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "repoured": 49,
+  "outlines": 49,
+  "diskOnly": 1,
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "pins": 711,
+  "probeRows": 741,
+  "protectedGroups": 49,
+  "relocated": 6,
+  "linesRemoved": 16,
+  "linesCreated": 20,
+  "detours": [
+    {
+      "net": "SENS5_ADC",
+      "oldMil": 684.6818,
+      "newMil": 692.6133,
+      "travel": 318.8801
+    }
+  ],
+  "remaining": [
+    "U700.2",
+    "U700.26"
+  ],
+  "stages": [
+    "source",
+    "before repour",
+    "repoured",
+    "reopened"
+  ],
+  "productionApproved": false
+}

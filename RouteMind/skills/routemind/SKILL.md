@@ -55,6 +55,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 若报告含 drills，打开 drills.html 核对板级与封装过孔、孔边伸出和共享封装实例。说明板级过孔与贴片焊盘的零直径孔字段相互独立。仅在用户确认各组引脚和所有受影响器件后，使用复核页导出的 `--request "smd-holes.json"` 在新副本试修，保留原铺铜。复核 trial.type 为 smd-holes、recheck.json、drills-checked.html 和残留格式报错。不要据此移动过孔、删除封装映射、豁免通用检查或承诺可投产。
 
+若报告有 escape，打开 fanout.html，说明目标孔、受影响的邻线、原有固定接点、线长变化和保留原位的原因。用户认可整组改动及重铺后，才在新目录运行页面导出的 `--request "fanout.json" --repour`。核对 trial.type 为 escape-vias 且有 poured/verified.json，报告 DRC、飞线、铜区分组、剩余孔边问题及格式提示。检查采样线回流和电源去耦，保持 HOLD。单独的局部移孔请求不能替代这组复核。
+
 若首页有 moveCount，打开 via-moves.html。逐孔向用户说明所连接的网络、两侧线段、孔径、位移、线长变化及可能的工艺和回流影响。过孔交叠可能是有意的。只有用户确认选择和重铺时，才将页面导出的 `--request "via-moves.json" --repour` 交给 agent.mjs。核对 trial.type 为 move-vias 且有 poured/verified.json。只复核 poured 副本。明确报告旧铺铜冲突、最终 DRC、剩余交叠、穿出焊盘的孔边、格式及未验证的时序和电气风险。
 
 对已布器件的目录工程，优先运行 `node scripts/agent.mjs "工程.eprj3"`。若报告有 bus 字段，查看组名、同通道参考数、选通均长、估算目标和人工避让区。自动计划支持一至四组，已用单组和双组样例验证。所有飞线须属于待布组的数据网络，其他内存网络有可核对的原生读数。多组时按 bus.banks 分别复核每组的选通、未参与试布的对照组、目标和容差，按 trial.banks 报告各组原生长度极差。缺少依据时保留问题，不编造板级参数。组名依据网络命名推断，使用前核对引脚表。

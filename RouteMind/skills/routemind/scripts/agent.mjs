@@ -21,6 +21,7 @@ import {sha,parseBoard} from './copper.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
 import {viaOptions,movePage,planMoves} from './via-move.mjs';
+import {escapeOptions,escapePage,verifyEscapes} from './fanout.mjs';
 import {verifyMoves,verifyTrees} from './via-verify.mjs';
 import {viaProbeNets,packagePlan,packagePage,verifyPackage} from './package-links.mjs';
 import {floatingPlan,verifyFloating} from './floating-vias.mjs';
@@ -72,7 +73,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
- let original,channels,padPreview,trees,copper,stitch,signals,packages,lock,series,chip;
+ let original,channels,padPreview,trees,copper,stitch,signals,packages,lock,series,chip,escapes;
  if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
@@ -185,6 +186,16 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
        report.moveCount=options.jobs.length;
        if(options.jobs.length)report.actions.push({type:'move-vias',items:options.jobs.map(g=>g.j.land)});
        page('via-moves.html','对照移孔和走线',movePage(options,schematic));
+      }
+      if(report.drills.edges&&(!request||request.action==='escape-vias')){
+       log('试算孔边出线和相邻信号改道，预测内层供电连通');
+       escapes=attempt('联合移孔与改线',()=>escapeOptions(src,data,schematic));
+       if(escapes){
+        const {moves,detours}=escapes.request;
+        report.escape={count:moves.length,detours:detours.map(d=>d.net),blocked:escapes.blocked.length};
+        report.actions.push({type:'escape-vias',items:moves.map(m=>m.land)});
+        page('fanout.html','联合移孔与邻线对照',escapePage(escapes));
+       }
       }
       if(!request||request.action==='route-trees'){
        log('试算多端信号网络，检查跨层出线和焊盘间距');
@@ -350,33 +361,38 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     failure=e;report.failed=true;
     report.notes.push({title:'布局布线复检未通过，请勿使用试验文件',reason:message(e)});
    }
-  }else if(['move-vias','route-trees','stitch-plane','wire-signals'].includes(request?.action)){
+  }else if(['move-vias','route-trees','stitch-plane','wire-signals','escape-vias'].includes(request?.action)){
    const signal=request.action==='wire-signals',tree=request.action==='route-trees',plane=request.action==='stitch-plane';
-   const label=signal?'多端信号自动布线':plane?'地网补孔':tree?'整网重布':'移孔';
+   const escape=request.action==='escape-vias';
+   const label=escape?'联合移孔与改线':signal?'多端信号自动布线':plane?'地网补孔':tree?'整网重布':'移孔';
    try{
     check(repour,label+'需允许在独立工程中重铺并重开复检');
     unchanged();
     if(signal)check(signals?.plans.some(p=>equal(p.request,request)),'自动布线请求未通过当前试算');
     if(tree)check(trees?.plans.some(p=>equal(p.request,request)),'整网请求不在本次试算方案内');
     if(plane)check(stitch&&equal(stitch.request,request),'地网断口或补孔请求与本次检查不符');
-    const {candidate}=signal?wirePlan(src,data,schematic,request):plane?planePlan(src,data,schematic,request):tree?treePlan(src,data,schematic,request.routes.map(t=>t.net),request):planMoves(src,data,schematic,request);
+    if(escape)check(escapes&&equal(escapes.request,request),'联合移孔范围、邻线或工程变化，请重新复核');
+    const {candidate}=escape?escapes.plan:signal?wirePlan(src,data,schematic,request):plane?planePlan(src,data,schematic,request):tree?treePlan(src,data,schematic,request.routes.map(t=>t.net),request):planMoves(src,data,schematic,request);
     save('selected.json',request);
     log(signal?'连接全部选定焊盘，在独立副本中重铺':plane?'补入地网支线和过孔，在独立工程重铺':tree?'仅重布选定整组信号网络，在独立工程重铺':'移开选定过孔、连接两侧走线并在独立工程重铺');
     const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
     save('rebuild/repour.json',raw);unchanged();
     const isolated=isolatePours(candidate,saved,raw,true,true).candidate;
-    const nets=plane?[request.net]:[...new Set((tree||signal?request.routes:request.moves).map(m=>m.net))];
+    const nets=plane?[request.net]:[...new Set((tree||signal?request.routes:escape?[...request.moves,...request.detours]:request.moves).map(m=>m.net))];
     log('独立重开，核对过孔、网表、实测平面线长与各层光绘');
     const last=inspect(join(dir,'poured'),meta,isolated,nets,undefined,true,schematic).data;
     for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
     unchanged();
-    const verify=signal?verifySignals:plane?verifyPlane:tree?verifyTrees:verifyMoves;
+    const verify=escape?verifyEscapes:signal?verifySignals:plane?verifyPlane:tree?verifyTrees:verifyMoves;
     const {verified:v,after,audit,review}=verify(src,data,schematic,request,candidate,saved,raw,isolated,last);
-    if(signal)page('copper-checked.html','查看布线后的铜区',copperPage(review,null,null,v));
+    if(escape){
+     page('copper-checked.html','查看移孔后的铜区',copperPage(review,null));
+     page('drills-checked.html','查看剩余孔边关系',drillPage(audit));
+    }else if(signal)page('copper-checked.html','查看布线后的铜区',copperPage(review,null,null,v));
     else if(plane)page('copper-checked.html','查看补孔后的铜区',copperPage(review,null,v));
     else page('drills-checked.html',label+'后的孔位复检',drillPage(audit));
     save('poured/verified.json',v);save('recheck.json',v);
-    report.trial={type:request.action,items:v.items,hash:v.hash,schematic:after.summary,[signal?'signals':plane?'plane':tree?'trees':'moves']:v,drc:0,ratlines:0,
+    report.trial={type:request.action,items:v.items,hash:v.hash,schematic:after.summary,[escape?'escape':signal?'signals':plane?'plane':tree?'trees':'moves']:v,drc:0,ratlines:0,
      warning:v.warning,poured:{hash:v.hash,changed:v.repoured,outlines:v.outlines,drc:0,ratlines:0}};
    }catch(e){
     failure=e;report.failed=true;

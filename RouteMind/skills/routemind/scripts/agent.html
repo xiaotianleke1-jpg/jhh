@@ -189,6 +189,17 @@ if(r.treeCount&&!r.failed&&(!t||t.trees)){
   for(const q of m.routes)el($('plan'),'small',q.net+'　'+q.pads+' 个焊盘　'+q.oldMil+' → '+q.newMil+' mil');
  }
 }
+if(r.escape&&!r.failed&&(!t||t.escape)){
+ const v=t?.escape;
+ $('title').textContent=v?'联合移孔已复检 · 剩余 '+v.edges[1]+' 处孔边伸出':'可联合移孔 '+r.escape.count+' 处';
+ $('result').textContent=v?v.items.join('、')+'。'+v.warning:'打开「联合移孔与邻线对照」逐项核对。保留原位 '+r.escape.blocked+' 处。';
+ $('why').textContent=v?'查看 poured 副本。重铺和重开后 DRC、飞线均为 0。':'候选只完成几何试算，普通试修不会执行这组改动。';
+ if(r.escape.detours.length)el($('plan'),'p','关联改线　'+r.escape.detours.join('、'));
+ if(v){
+  el($('plan'),'p','孔边伸出 '+v.edges.join(' → ')+'　核对 '+v.drills+' 个钻孔、'+v.protectedGroups+' 组同网过孔。');
+  el($('plan'),'small','DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → ')+'。第二阶段为旧铺铜与改动图元的间距提示。');
+ }
+}
 if(t?.plots){
  const p=t.plots;
  el($('plan'),'p','制版复检　顶层新增 '+p.top+' 段，底层新增 '+p.bottom+' 段。原有外层走线曝光、'+p.drills+' 处钻孔和 '+p.probePads+' 个焊盘的飞针记录保持不变。');

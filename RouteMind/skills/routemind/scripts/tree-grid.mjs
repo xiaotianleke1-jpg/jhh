@@ -41,7 +41,7 @@ export function treeGrid(b,pads,spec,pin,ports){
  check(Number.isFinite(bottomCost)&&bottomCost>=0&&Number.isFinite(viaCost)&&viaCost>0,'无效的换层或底层代价');
  const links=pads.map(pad=>({pad,at:pad.center}));
  // Use the anchored grid's four-decimal output on fractional steps as well.
- const params={anchor:pin?.a??(spec.viaGap?[0,0]:undefined),stepMil:step,marginMil:margin,widthMil:width,clearanceMil:spec.trackGap??8,padGapMil:6,edgeMil:12};
+ const params={anchor:pin?.a??spec.gridOrigin??(spec.viaGap?[0,0]:undefined),stepMil:step,marginMil:margin,widthMil:width,clearanceMil:spec.trackGap??8,padGapMil:6,edgeMil:12};
  const span=i=>Math.ceil((Math.max(...pads.map(p=>p.center[i]))+margin)/step)-Math.floor((Math.min(...pads.map(p=>p.center[i]))-margin)/step)+1;
  check(span(0)*span(1)*layers.length<4500000,'局部布线网格超出上限');
  const masks=layers.map(layer=>channelGrid(b,links,{...params,layer,viaGapMil:spec.viaGap},[],true));
@@ -114,7 +114,7 @@ export function treeGrid(b,pads,spec,pin,ports){
     const z=layer(u),p=u%N,incoming=dir[u];
     for(let k=0;k<(incoming<0?8:3);k++){
      const d=incoming<0?k:(incoming+(k===2?-1:k)+8)&7;
-     if(!masks[z].mask[p+steps[d]])push(u+steps[d],u,d,cost[u]+(layers[z]===2?bottomCost:0)+(d&1?Math.SQRT2:1)+(incoming<0||d===incoming?0:5));
+     if(!masks[z].mask[p+steps[d]])push(u+steps[d],u,d,cost[u]+(layers[z]===(spec.costLayer??2)?bottomCost:0)+(d&1?Math.SQRT2:1)+(incoming<0||d===incoming?0:5));
     }
     if(!drills[p]&&incoming>=0){
      for(let i=0;i<layers.length;i++)if(i!==z&&!masks[i].mask[p])push(i*N+p,u,-1,cost[u]+viaCost/step);

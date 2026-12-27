@@ -88,7 +88,7 @@ export function verifyTrees(src,data,sch,request,candidate,saved,raw,isolated,la
  const order=request.routes.map(r=>r.net);
  return verifyCopper(treePlan(src,data,sch,order,request),true,...arguments);
 }
-function verifyCopper(plan,tree,src,data,sch,request,candidate,saved,raw,isolated,last){
+export function verifyCopper(plan,tree,src,data,sch,request,candidate,saved,raw,isolated,last){
  check(candidate===plan.candidate,'布线候选和复核请求不符');
  const cache=isolatePours(candidate,saved,raw,true,true);
  check(cache.candidate===isolated&&cache.report.changed,'重铺隔离结果不符');
@@ -111,10 +111,11 @@ function verifyCopper(plan,tree,src,data,sch,request,candidate,saved,raw,isolate
   '仍有飞线或重铺后 DRC 未通过');
  const old=captureGeometry(src,data,before.summary),next=captureGeometry(isolated,last,after.summary);
  for(const k of ['format','problems','diskOnly','components'])check(eq(old[k],next[k]),'意外变化 '+k);
- const nets=new Set((tree?request.routes:request.moves).map(m=>m.net));
+ const routes=tree?request.routes:request.moves;
+ const nets=new Set([...routes,...(plan.detours??[])].map(m=>m.net));
  const count=(board,via)=>board.shapes.filter(t=>nets.has(t.net)&&!!t.via===via).length;
  const delta=count(b,true)-count(board,true);
- const added=tree?count(b,false)-count(board,false):plan.created.length;
+ const added=tree?count(b,false)-count(board,false):plan.created.length-(plan.removed?.length??0);
  check(next.lines.length===old.lines.length+added&&
   [...edited].every(id=>b.items.get(id)?.via||next.lines.some(t=>t[0]===id)),'新增或移动走线缺失');
  const a=tree?plan.audit:plan.a,z=drillAudit(isolated,last,sch);
