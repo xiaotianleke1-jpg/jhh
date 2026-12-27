@@ -330,6 +330,22 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  }
  // Mixed cases need pads for the empty links and two measured tips for
  // every broken link. Pad-only jobs keep the ordinary bus workflow.
+ const clearanceRequest=request?.action==='repair-clearance';
+ let clear,conflict;
+ if(!draftStep&&(clearanceRequest||!request&&!trial&&map&&schematic&&!report.ratlines&&
+    report.errors.some(t=>t.type==='Clearance Error'&&t.kind==='Track to Track'))){
+  conflict=attempt('内层走线冲突复核',()=>{
+   check(map&&schematic&&data.cam&&data.pair&&data.bus,'需要内存分组、原理图、原生网表及制版文件');
+   clear=createRequire(import.meta.url)('../../../solver/clearance.mjs');
+   return clear.clearancePlan(src,data,schematic);
+  });
+  if(conflict){
+   report.clearance=conflict.summary;
+   page('clearance.html','逐处查看铜线重叠或间距不足',clear.clearancePage(conflict));
+   if(solver)report.actions.push({type:'repair-clearance',items:conflict.records.map(t=>t.net)});
+   else report.notes.push({title:'仅检查',reason:'试修请使用带多层求解器的程序包或指定 --solver。'});
+  }
+ }
  const memoryRequest=request?.action==='memory-gaps';
  const gaps=report.opens.filter(r=>b.items.get(r.from)?.type==='LINE'&&b.items.get(r.to)?.type==='LINE');
  const brokenMemory=map&&gaps.length>0&&gaps.length<=32&&report.ratlines-gaps.length<=32&&
@@ -411,10 +427,11 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }catch(e){
     failure=e;report.failed=true;report.notes.push({title:'标识修正未通过，请勿使用中间文件',reason:message(e)});
    }
-  }else if(memoryRequest){
+  }else if(memoryRequest||clearanceRequest){
    try{
-    check(repour&&restore&&equal(request,restore.request.command),'请选用同一工程导出的断点请求，并启用重铺复检');
-    const {candidate}=restore,all=laneNets(map);
+    check(repour&&solver&&(clearanceRequest?conflict:restore&&equal(request,restore.request.command)),
+     '需要求解器、同一工程导出的修复请求，并启用重铺复检');
+    const all=laneNets(map);
     save('selected.json',request);unchanged();
     const capture=(tag,board)=>{
      const {data:read}=inspect(join(dir,tag),meta,board,all,undefined,true,schematic);
@@ -422,6 +439,15 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
      unchanged();
      return read;
     };
+    let opened;
+    if(clearanceRequest){
+     clear.authorize(conflict,request);
+     memory=createRequire(import.meta.url)('../../../solver/memory.mjs');
+     log('在独立副本中移除确认的走线段，测量实际断点');
+     opened=capture('opened',conflict.cut);
+     restore=clear.reroute(solver,conflict,data,opened,schematic,request);
+    }
+    const {candidate}=restore;
     log('在独立副本上核对各组内存线与既有错误');
     const first=capture('trial',candidate);
     memory.memoryCheckpoint(restore,first);
@@ -430,9 +456,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     save('rebuild/repour.json',raw);unchanged();
     const {candidate:isolated}=isolatePours(candidate,saved,raw,true);
     const last=capture('poured',isolated);
-    const {verified:v,audit}=memory.memoryVerify(restore,src,data,schematic,candidate,first,saved,raw,isolated,last);
-    page('memory-checked.html','查看内存断点修复与补长复检',memory.memoryPage(restore,v));
-    page('lanes.html','查看修复后全部内存线分组',lanePage(isolated,audit));
+    const {verified:v,audit}=clearanceRequest?
+     clear.clearanceVerify(conflict,restore,opened,schematic,first,saved,raw,isolated,last):
+     memory.memoryVerify(restore,src,data,schematic,candidate,first,saved,raw,isolated,last);
+    if(clearanceRequest)page('clearance-checked.html','逐处对比走线、间距及线长',clear.clearancePage(conflict,v));
+    else page('memory-checked.html','查看内存断点修复与补长复检',memory.memoryPage(restore,v));
+    page(clearanceRequest?'lanes-checked.html':'lanes.html','查看修复后全部内存线分组',lanePage(isolated,audit));
     if(restore.bus){
      const actual=Object.fromEntries(v.items.map((n,i)=>[n,v.hostLengths[i]]));
      const checked={...restore.bus,banks:restore.bus.banks.map(k=>({...k,actual,ratlines:v.ratlines,drc:v.drc,
@@ -441,10 +470,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
       {command:request,cuts:restore.c.cuts}));
     }
     save('poured/verified.json',v);save('recheck.json',v);
-    report.trial={type:'memory-gaps',hash:v.hash,drc:v.drc.at(-1),ratlines:v.ratlines.at(-1),
+    report.trial={type:request.action,hash:v.hash,drc:v.drc.at(-1),ratlines:v.ratlines.at(-1),
      items:v.items,stages:v.drc,warning:v.warning,memory:v};
    }catch(e){
-    failure=e;report.failed=true;report.notes.push({title:'内存断点修复未通过，请勿使用中间文件',reason:message(e)});
+    failure=e;report.failed=true;report.notes.push({title:clearanceRequest?'走线冲突修复未通过，请勿使用中间文件':'内存断点修复未通过，请勿使用中间文件',reason:message(e)});
    }
   }else if(request?.action==='restore-chip'){
    try{

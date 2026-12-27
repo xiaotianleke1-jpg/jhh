@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>jhh · 内层走线复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#15253b;font:15px/1.65 system-ui,"Microsoft Yahei",sans-serif}
+main{max-width:1280px;margin:auto;padding:24px}h1,h2,p{margin:0 0 10px}h1{font-size:26px}h2{font-size:19px;overflow-wrap:anywhere}
+header,.flex{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+small,#count,#hint{color:#4b5c72}button,input,select{font:inherit;border:1px solid #cad4de;padding:7px 11px;border-radius:7px;background:#fff;color:inherit}
+button{cursor:pointer}button:hover{border-color:#08786e}button:disabled{cursor:default;opacity:.45}
+button[aria-pressed=true],#save{color:white;background:#086861;border-color:#086861}
+section,aside{background:white;padding:18px;border:1px solid #d8e0ea;border-radius:13px;min-width:0}
+article{display:grid;grid-template-columns:minmax(270px,28%) 1fr;gap:16px;margin:16px 0}
+#list{max-height:575px;overflow:auto;display:grid;gap:6px;margin-top:10px}#list button{text-align:left;font-size:14px;overflow-wrap:anywhere}
+#search{width:100%;margin:10px 0}svg{display:block;width:100%;background:#101e31;border-radius:9px;margin:10px 0}
+#facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin:16px 0}
+#facts div{padding:10px;background:#eff4f8;border-radius:8px}strong{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+#note{border-left:3px solid #cb842a;padding:6px 12px;margin:14px 0;background:#fff7e9}
+#approve{width:18px;height:18px;vertical-align:middle}#extra{width:98px}#actions{margin-top:16px}#progress{font-weight:600}
+@media(max-width:780px){main{padding:12px}article{grid-template-columns:1fr}#list{max-height:145px}aside,section{padding:12px}h1{font-size:22px}}
+</style>
+<main>
+<header><h1>jhh　内层走线复核</h1><strong id="progress" aria-live="polite"></strong></header>
+<p id="intro"></p><p id="note"></p>
+<article>
+<aside>
+<div class="flex"><select aria-label="冲突类型" id="filter"><option value="all">全部冲突</option><option value="contact">铜线接触或重叠</option><option value="close">间距不足</option></select><span id="count"></span></div>
+<input id="search" type="search" placeholder="搜索两侧网络或引脚" aria-label="搜索网络或引脚">
+<div id="list"></div>
+</aside>
+<section>
+<div class="flex"><h2 id="title"></h2><div><button id="old">原走线</button> <button id="new">直连参考</button></div></div>
+<p id="ends"></p>
+<div id="compare" hidden><button id="first">方案 1</button> <button id="second">方案 2</button>　<span id="diff"></span></div>
+<svg id="map" viewBox="0 0 840 340" role="img" aria-label="本段与固定邻线的局部等比例图"></svg>
+<div id="legend"></div><small id="hint">图中只显示本段和固定邻线。圆点为保留线端，按设计坐标等比例显示，长线超出画面时截断。</small>
+<div id="facts"></div>
+<p id="detail"></p>
+<div id="edit">
+<div class="flex"><label><input id="approve" type="checkbox"> 确认仅替换此处红色线段</label>
+<label>相对直线补长 <input type="number" id="extra" min="1" max="200" step="any" placeholder="可留空"> mil</label></div>
+<small>补长范围 1–200 mil。留空由求解器选择，无法满足时停止。本页不判断时序是否合格。</small>
+<div class="flex" id="actions"><button id="next">下一处待确认</button><button id="save" disabled>导出试修请求</button></div>
+</div>
+</section>
+</article>
+<p id="footer"></p>
+</main>
+<script>
+'use strict'
+const {records,template,summary:s,verified,alternate}=/*DATA*/
+let v=verified
+const repair=(a,t)=>a?.repairs.find(r=>r.net===t.net)
+const changed=t=>alternate&&JSON.stringify(repair(verified,t).copper)!==JSON.stringify(repair(alternate,t).copper)
+const el=id=>document.getElementById(id),set=(id,t)=>el(id).textContent=t
+const done=new Set(),extras=new Map(),fmt=x=>Number(x.toFixed(3))+' mil'
+let current=records[0],after=!!v
+set('intro',s.groups+' 处冲突 · '+s.overlap+' 处铜线接触或重叠 · '+(s.groups-s.overlap)+' 处间距不足 · '+s.locked+' 段锁定走线保留')
+set('note',v?'复检后仍有 '+v.baseline+' 项既有错误。'+v.warning:'当前仅供预览。全部确认后才能导出同一批次。'+s.bridges+' 处封装铜桥和 '+s.baseline+' 项既有错误留待单独复核。')
+if(!v)set('footer',
+ '将导出的 JSON 拖到 jhh.cmd，选择原始故障工程，允许在副本试修并重铺。直连参考只用于判断哪一侧适合替换，实际路线以复检为准。')
+el('edit').hidden=!!v
+el('compare').hidden=!alternate
+if(alternate){
+ const entry=document.createElement('option')
+ entry.textContent='方案有变化';entry.value='changed';el('filter').append(entry)
+ current=records.find(changed)??current
+ el('first').onclick=()=>{v=verified;after=true;render()}
+ el('second').onclick=()=>{v=alternate;after=true;render()}
+}
+if(v)set('new','复检走线')
+function list(){
+ const q=el('search').value.trim().toLowerCase(),f=el('filter').value
+ const a=records.filter(t=>(f==='changed'?changed(t):f==='all'||(f==='contact')===(t.minimum<=0))&&[t.net,t.peer,t.from,t.to].join(' ').toLowerCase().includes(q))
+ set('count',a.length+' / '+records.length)
+ const host=el('list'),scroll=host.scrollTop
+ host.replaceChildren()
+ for(const t of a){
+  const btn=document.createElement('button')
+  btn.textContent=(changed(t)?'◇ ':done.has(t.net)?'✓ ':'')+t.net+' · 内层 '+(t.layer-14)+' · '+(t.minimum<=0?'重叠或接触':'过近')
+  btn.setAttribute('aria-pressed',String(current===t))
+  btn.onclick=()=>{current=t;render()}
+  host.append(btn)
+ }
+ host.scrollTop=scroll
+ if(!a.length)set('list','没有匹配项，右侧保留当前选择。')
+ set('progress',v?'已复检 · 待人工核对':'已确认 '+done.size+' / '+records.length)
+ el('save').disabled=!!v||done.size!==records.length
+}
+function plot(t,r){
+ const svg=el('map'),path=after?r?.copper??[{a:t.tips[0],b:t.tips[1],width:t.bend[0].width}]:t.bend
+ svg.replaceChildren()
+ const coords=[...path,...t.bend].flatMap(l=>[l.a,l.b])
+ const bounds=[0,1].map(i=>{const p=coords.map(x=>x[i]);return [Math.min(...p),Math.max(...p)]})
+ const mid=bounds.map(([a,b])=>(a+b)/2),span=bounds.map(([a,b])=>b-a)
+ const scale=Math.min(800/(span[0]+40),304/(span[1]+40))
+ const xy=p=>[420+(p[0]-mid[0])*scale,170-(p[1]-mid[1])*scale]
+ function add(kind,attrs){
+  const e=document.createElementNS('http://www.w3.org/2000/svg',kind)
+  for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v)
+  svg.append(e)
+ }
+ function stroke(l,color,dash=false){
+  const [x1,y1]=xy(l.a),[x2,y2]=xy(l.b)
+  add('line',{x1,y1,x2,y2,stroke:color,'stroke-width':l.width*scale,'stroke-linecap':'round','stroke-dasharray':dash?'16 18':'none'})
+ }
+ stroke(t.neighbor,'#f8c460')
+ for(const l of t.ends)stroke(l,'#83bcf7')
+ for(const l of path)stroke(l,after?'#50e0b1':'#ff6565',after&&!v)
+ for(const p of t.tips){const [cx,cy]=xy(p);add('circle',{cx,cy,r:4,fill:'#fff'})}
+ set('legend','黄 · 保留邻线　蓝 · 保留线端　'+(after?v?'绿 · 实际新走线':'绿虚线 · 直连参考':'红 · 待替换走线'))
+ for(const id of ['old','new'])el(id).setAttribute('aria-pressed',String((id==='new')===after))
+}
+function render(){
+ const t=current,r=repair(v,t)
+ if(alternate){
+  el('first').setAttribute('aria-pressed',String(v===verified))
+  el('second').setAttribute('aria-pressed',String(v===alternate))
+  set('diff','方案 2 相比方案 1 的长度变化为 '+fmt(repair(alternate,t).after-repair(verified,t).after))
+ }
+ list();plot(t,r)
+ set('title',t.net+'　内层 '+(t.layer-14))
+ set('ends',t.from+' → '+t.to+'　保留邻线 '+t.peer+(t.neighbor.locked?'（锁定）':''))
+ el('facts').replaceChildren()
+ const rows=[[t.minimum<0?'原铜线重叠量':'原边到边间距',fmt(Math.abs(t.minimum))],['要求间距',fmt(t.required)],['原网络长度',fmt(t.before)]]
+ if(v)set('footer','DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → ')+'　依次为原板、断开副本、试修、重铺、重开。')
+ if(r)rows.push(['新邻线间距',fmt(r.minimum)],['新网络长度',fmt(r.after)],['相对原板变化',fmt(r.delta)],['手动补长',fmt(new Map(v.extensions).get(t.net)??0)])
+ else rows.push(['直连时长度变化',fmt(t.straight-t.removedMil)])
+ for(const [k,x] of rows){
+  const d=document.createElement('div'),n=document.createElement('strong')
+  d.textContent=k;n.textContent=x;d.append(n);el('facts').append(d)
+ }
+ set('detail',(r?'已替换 ':'拟替换 ')+t.remove.length+' 段 · 线宽 '+fmt(t.bend[0].width)+' · 保留端点 '+t.tips.map(p=>'('+p.join(', ')+')').join('、')+' mil')
+ el('extra').value=extras.get(t.net)??''
+ el('approve').checked=done.has(t.net)
+ el('approve').disabled=!el('extra').validity.valid
+}
+el('old').onclick=()=>{after=false;render()}
+el('new').onclick=()=>{after=true;render()}
+el('filter').onchange=el('search').oninput=list
+el('approve').onchange=e=>{
+ if(e.target.checked&&el('extra').validity.valid)done.add(current.net)
+ else done.delete(current.net)
+ list()
+}
+el('extra').oninput=e=>{
+ const f=e.target
+ if(f.value!==''&&f.validity.valid)extras.set(current.net,+f.value)
+ else extras.delete(current.net)
+ done.delete(current.net);el('approve').checked=false;el('approve').disabled=!f.validity.valid;list()
+}
+el('next').onclick=()=>{
+ const i=records.indexOf(current)+1
+ current=[...records.slice(i),...records.slice(0,i)].find(t=>!done.has(t.net))??current
+ el('filter').value='all';el('search').value='';after=false;render()
+ el('list').querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'})
+}
+el('save').onclick=()=>{
+ if(v||done.size!==records.length)return
+ const request={...template,extensions:[...extras]}
+ const a=document.createElement('a')
+ a.download='jhh-clearance.json'
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}))
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+}
+render()
+</script>
+</html>

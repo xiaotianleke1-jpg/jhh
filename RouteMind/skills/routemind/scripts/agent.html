@@ -315,6 +315,14 @@ if(r.identifiers&&!r.failed&&(!t||t.identifiers)){
  $('why').textContent=v?v.warning:'打开标识复核页查看未配对引脚、同端点异名和图页差异。仅在明确导出请求后修改副本。';
  el($('plan'),'p','引脚提示 '+s.pins+' 条，其中双网表差异 '+(s.stats.mismatch??0)+' 条。另有 '+s.sheets+' 条图页记录需复核。');
 }
+if(r.clearance&&!r.failed&&(!t||t.type==='repair-clearance')){
+ const m=r.clearance,v=t?.memory;
+ $('title').textContent=v?'内层走线冲突已复检':'发现内层走线冲突';
+ $('result').textContent=v?'DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → '):
+  m.groups+' 处冲突，其中 '+m.overlap+' 处铜线接触或重叠，另有 '+(m.groups-m.overlap)+' 处间距不足。';
+ $('why').textContent=v?'请查看重开后的 poured 副本。'+v.warning:'打开走线复核页，确认保留哪条线、替换哪几段。未确认前不会试修。';
+ el($('plan'),'p','保留 '+m.locked+' 段锁定走线及 '+m.bridges+' 处待查铜桥。'+m.baseline+' 项其他错误仍需核对。');
+}
 $('search').oninput=render;render();
 </script>
 </html>

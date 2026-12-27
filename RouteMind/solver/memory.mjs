@@ -58,6 +58,7 @@ export function tuneMap(command,digest,schematic,order,bundle){
  }
  return result
 }
+export {inspect as memoryInspection,clearanceRules}
 function inspect(src,data,sch){
  const cam=camInspection(src,data)
  const link=matchSheets(data,sch,[],cam)

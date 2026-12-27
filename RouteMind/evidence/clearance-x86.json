@@ -1,0 +1,89 @@
+{
+  "case": "X86-PC controlled inner-layer bends, offline native captures",
+  "layers": 4,
+  "affectedLayers": 2,
+  "originalSegmentsReplaced": 16,
+  "injectedSegments": 80,
+  "conflicts": {
+    "groups": 16,
+    "overlap": 12,
+    "removed": 48,
+    "locked": 24,
+    "bridges": 14,
+    "baseline": 43
+  },
+  "stages": [
+    "fault",
+    "opened",
+    "trial",
+    "repoured",
+    "reopened"
+  ],
+  "runs": [
+    {
+      "manual": 0,
+      "added": 16,
+      "preserved": 41377,
+      "drills": 5659,
+      "drc": [
+        91,
+        75,
+        43,
+        43,
+        43
+      ],
+      "ratlines": [
+        0,
+        16,
+        0,
+        0,
+        0
+      ],
+      "tracked": 160,
+      "matchingIntact": 160,
+      "requestedExtraMil": [],
+      "maxLengthErrorMil": 0,
+      "minTrackClearanceMil": 4.242819,
+      "innerPlotsChanged": 2,
+      "repoured": 94,
+      "existingPinDifferences": 88,
+      "existingChannelDifferences": 14,
+      "status": "HOLD"
+    },
+    {
+      "manual": 4,
+      "added": 52,
+      "preserved": 41377,
+      "drills": 5659,
+      "drc": [
+        91,
+        75,
+        43,
+        43,
+        43
+      ],
+      "ratlines": [
+        0,
+        16,
+        0,
+        0,
+        0
+      ],
+      "tracked": 160,
+      "matchingIntact": 156,
+      "requestedExtraMil": [
+        8,
+        8,
+        8,
+        9
+      ],
+      "maxLengthErrorMil": 0.000038,
+      "minTrackClearanceMil": 4.084,
+      "innerPlotsChanged": 2,
+      "repoured": 94,
+      "existingPinDifferences": 88,
+      "existingChannelDifferences": 14,
+      "status": "HOLD"
+    }
+  ]
+}
