@@ -142,7 +142,10 @@ export function solveTrees(context,order,anchors=[]){
  for(const job of jobs){
   if(job.seed)fixed.shapes=fixed.shapes.filter(t=>t.net!==job.net);
   if(job.pin)fixed.shapes=fixed.shapes.filter(t=>t!==job.pin);
-  const result=routeOne(fixed,{...job,reserveBottom:retained.length>0});
+  // Only freeze copper after a complete tree has passed checkTree. A failed
+  // width must never leave temporary traces in the next search.
+  const run=spec=>routeOne(fixed,{...job,spec,reserveBottom:retained.length>0});
+  const result=context.chooseSpec?context.chooseSpec(job,run):run(job.spec);
   routes.push(result);
   fixed.shapes.push(...(job.seed??[]),...result.copper);
  }

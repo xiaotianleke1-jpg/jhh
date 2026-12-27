@@ -77,6 +77,24 @@ export function zoneCheck(shapes,fences){
   return nearest===null?null:+nearest.toFixed(4);
  });
 }
+// A via whose centre is very close to the boundary of a ground pour can
+// depend on a thin tongue of copper. Reserve a local bottom-layer corridor
+// for existing ground, while still requiring a full native repour and DRC.
+export function returnGuards(regions,pads){
+ const limits=[0,1].map(k=>pads.map(p=>p.center[k])).map(a=>[Math.min(...a)-200,Math.max(...a)+200]);
+ const list=[];
+ for(const region of regions?.get(2)??[]){
+  if(region.vias.length<2||!/(?:^|_)[APDS]?GND$/i.test(region.net))continue;
+  for(const v of region.vias){
+   if(!v.a.every((n,k)=>n>=limits[k][0]&&n<=limits[k][1]))continue;
+   const path=region.path;
+   let d=Infinity;
+   for(let i=1;i<path.length;i++)d=Math.min(d,lineDistance(v.a,v.a,path[i-1],path[i]));
+   if(d<=v.r)list.push({net:region.net,at:v.a,radius:v.r+32,edgeMil:+d.toFixed(4)});
+  }
+ }
+ return list.sort((a,b)=>a.at[0]-b.at[0]||a.at[1]-b.at[1]);
+}
 function context(src,data,sch,review,zones=[]){
  const {b,audit}=review;
  const {rows,rats}=audit.status;
@@ -139,14 +157,54 @@ function context(src,data,sch,review,zones=[]){
   v<=Math.min(rule.stroDef,rule.stroMax,diameter-4,16));
  const {order,parts}=pinOrder(jobs);
  const fences=signalFences(zones,layers,jobs.flatMap(t=>t.pads.map(p=>p.center)));
- return {b,audit,sch,unwired:true,order,parts,jobs,diameter,hole,layers,widthList,rule,fences,zones};
+ const guards=returnGuards(review.regions,jobs.flatMap(t=>t.pads));
+ return {b,audit,sch,unwired:true,order,parts,jobs,diameter,hole,layers,widthList,rule,fences,zones,guards};
 }
-function search(c,width,bottomCost){
+// The first preview can request board minima with an empty list. Replays
+// carry a complete, ordered set of limits tied to the physical pin order.
+export function widthLimits(order,choices,limits){
+ check(Array.isArray(limits)&&choices.length>0,'缺少逐网线宽下限');
+ if(!limits.length)return order.map(n=>[n,Math.min(...choices)]);
+ check(limits.length===order.length&&order.every((n,i)=>{
+  const row=limits[i];
+  return Array.isArray(row)&&row.length===2&&row[0]===n&&choices.includes(row[1]);
+ }),'逐网线宽下限或网络顺序不符');
+ return limits;
+}
+export function fitSignal(job,run,widths,min){
+ let last;
+ for(const width of widths.toSorted((a,b)=>b-a)){
+  if(width<min)continue;
+  for(const step of [1.6,1.5]){
+   try{return run({...job.spec,width,step,viaGap:6})}
+   catch(e){last=e}
+  }
+ }
+ throw Error(job.net+' 无法满足 '+min+' mil 下限 · '+(last?.message??'无可用线宽'));
+}
+function search(c,width,bottomCost,minimums,style){
  const {order,jobs,diameter,hole,layers,widthList}=c;
  check(widthList.includes(width)&&[1,.45].includes(bottomCost),'请求的试算参数无效');
  const spec={width,diameter,hole,layers,step:1.5,margin:140,bottomCost};
- const b=c.fences.length?{...c.b,features:c.b.features.concat(c.fences)}:c.b;
- const solution=solveTrees({...c,b,describe:net=>({...jobs.find(j=>j.net===net),spec})},order);
+ let chooseSpec;
+ if(minimums!==undefined){
+  const min=new Map(widthLimits(order,widthList,minimums));
+  check(minimums.length&&['adaptive','uniform','protected','protected-uniform','standard'].includes(style),'线宽策略不符');
+  if(style==='adaptive'||style==='protected')chooseSpec=(job,run)=>fitSignal(job,run,widthList,min.get(job.net));
+  else{
+   check([...min.values()].every(v=>width>=v),'统一线宽低于指定下限');
+   if(style!=='standard')spec.viaGap=6;
+  }
+ }
+ const b={...c.b,features:c.b.features.concat(c.fences)};
+ const guarded=style==='protected'||style==='protected-uniform';
+ if(guarded){
+  check(c.guards.length,'缺少底层地孔保护依据');
+  b.shapes=c.b.shapes.concat(c.guards.map(g=>({a:g.at,b:g.at,r:g.radius,layer:2,via:false})));
+ }
+ const solution=solveTrees({...c,b,chooseSpec,describe:net=>({...jobs.find(j=>j.net===net),spec})},order);
+ if(minimums)Object.assign(solution.request,{minimums,style});
+ if(guarded)solution.request.guards=c.guards;
  for(const route of solution.request.routes)route.air=jobs.find(j=>j.net===route.net).air;
  if(c.fences.length){
   solution.request.zones=c.zones;
@@ -154,32 +212,55 @@ function search(c,width,bottomCost){
  }
  return solution;
 }
-export function wireOptions(src,data,sch,review=reviewCopper(src,data,sch),zones=[]){
+export function wireOptions(src,data,sch,review=reviewCopper(src,data,sch),zones=[],limits){
  const c=context(src,data,sch,review,zones),plans=[],attempts=[];
- for(const width of c.widthList){
+ const minimums=limits===undefined?undefined:widthLimits(c.order,c.widthList,limits);
+ const widths=minimums?c.widthList.filter(w=>minimums.every(([,m])=>w>=m)):c.widthList;
+ const guard=minimums&&c.guards.length;
+ const passes=minimums?[[widths[0],guard?'protected':'adaptive'],
+  ...(guard&&zones.length?[[widths[0],'adaptive']]:[]),
+  ...widths.map(w=>[w,guard?'protected-uniform':'uniform']),
+  ...widths.map(w=>[w,'standard'])]:widths.map(w=>[w]);
+ for(const [width,style] of passes){
+  // Existing locked fanouts may need the older, more conservative routing
+  // grid. Keep the user's floors and zones even on this fallback.
+  if(style==='standard'&&plans.length&&plans[0].request.style!=='standard')break;
   for(const cost of [1,.45]){
    try{
-    const {request}=search(c,width,cost),routes=request.routes;
+    const {request}=search(c,width,cost,minimums,style),routes=request.routes;
+    if(plans.some(p=>eq(p.request.routes,routes)))break;
     const stats={oldVias:0,oldMil:0,newVias:routes.flatMap(t=>t.after).filter(t=>t[0]==='via').length,
      newMil:routes.reduce((s,r)=>s+r.newMil,0)};
     plans.push({request,stats,parts:c.parts,defaultWidth:c.rule.stroDef,minWidth:c.rule.stroMin});
     break;
-   }catch(e){attempts.push({order:c.order,reason:width+' mil · 底层附加代价 '+cost+' · '+e.message})}
+   }catch(e){attempts.push({order:c.order,reason:(style==='adaptive'||style==='protected'?'逐网优先默认宽度':width+' mil')+' · 底层附加代价 '+cost+' · '+e.message})}
   }
   if(plans.length>=2)break;
  }
- check(plans.length,attempts.at(-1)?.reason??'没有合适的走线规格');
- return {plans,attempts};
+ check(plans.length,attempts[0]?.reason??'没有合适的走线规格');
+ return {plans,attempts,...(minimums?{widths:c.widthList,minimums}:{})};
 }
 export function wirePlan(src,data,sch,approval){
  const review=reviewCopper(src,data,sch),c=context(src,data,sch,review,approval.zones);
  const {width,bottomCost}=approval.routes[0].spec;
- const {request,routes}=search(c,width,bottomCost);
+ const {request,routes}=search(c,width,bottomCost,approval.minimums,approval.style);
  check(eq(request,approval),'原理图、板图、飞线或自动布线方案与请求不符');
  return {...writeTrees(c.b,routes,request,c.audit),review};
 }
 export function verifySignals(src,data,sch,request,candidate,saved,raw,isolated,last){
  const plan=wirePlan(src,data,sch,request),result=verifyAdditions(plan,...arguments);
+ if(request.guards){
+  const added=plan.ids.map(id=>result.review.b.items.get(id)).filter(t=>t.via||t.layer===2);
+  result.verified.groundMargins=request.guards.map(g=>{
+   let nearest=Infinity;
+   for(const t of added){
+    const distance=lineDistance(t.a,t.b,g.at,g.at)-t.r-g.radius;
+    check(distance>=(t.via?6:8)-1e-7,'重铺后底层地孔保护间距不足');
+    nearest=Math.min(distance,nearest);
+   }
+   return nearest===Infinity?null:+nearest.toFixed(4);
+  });
+ }
  if(request.zones){
   const r=request.routes;
   const fences=signalFences(request.zones,r[0].spec.layers,r.flatMap(t=>t.pads.map(p=>p.center)));

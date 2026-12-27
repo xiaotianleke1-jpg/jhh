@@ -97,7 +97,11 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
     v.target.parentProjectUuid===tab.parentProjectUuid&&v.pours?.outlines>0&&v.pours.rebuilt===v.pours.outlines,'重铺会话或轮廓数不符');
    for(const before of [v.before,v.after]){
     const stage=inspected({ok:true,value:{action:'inspect',target:v.target,before}},tab);
-    check(!stage.rats.length,'重铺前后仍有飞线');
+    if(stage.rats.length){
+     const r=stage.rats[0],at=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?[p.x,p.y].join(', '):'?';
+     throw Error((before===v.before?'重铺前':'重铺后')+'仍有 '+stage.rats.length+' 条飞线 · '+r.net+
+      ' ('+at(r.start)+') → ('+at(r.end)+') mil，请检查该网络的回流与铜区');
+    }
    }
    check(invoke('native-save-copy')===true,'重铺副本保存失败');
    capture={ok:true,value:v};

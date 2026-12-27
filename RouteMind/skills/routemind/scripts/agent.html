@@ -142,7 +142,8 @@ if(r.signalCount&&!r.failed&&(!t||t.signals)){
  $('result').textContent=m?m.items.join('、')+'。'+m.warning:'打开「从飞线自动布线」，核对线宽、层和全部焊盘后导出整组请求。';
  $('why').textContent=m?'请复核 poured 副本。rebuild 是重铺中间文件。':'普通试修不会自动写入整组信号。';
  if(m){
-  el($('plan'),'p',m.width+' mil 线宽 · 新增 '+m.addedLines+' 段线与 '+m.addedVias+' 个通孔 · 飞线 '+m.ratlines.join(' → '));
+  el($('plan'),'p',(m.widths?.join(' / ')??m.width)+' mil 线宽 · 新增 '+m.addedLines+' 段线与 '+m.addedVias+' 个通孔 · 飞线 '+m.ratlines.join(' → '));
+  if(m.widths)for(const t of m.routes)el($('plan'),'div',t.net+'　新增线宽 '+t.width+' mil，指定下限 '+t.minimum+' mil');
   el($('plan'),'p','DRC '+m.drc.join(' → ')+'。第二阶段为新增图元与未更新铺铜的间距提示。复核 '+m.protectedGroups+' 个多孔铜区。');
   for(const q of m.routes)el($('plan'),'small',q.net+'　'+q.pads+' 个焊盘　'+(q.totalMil!=null?'新增 '+q.newMil+' mil · 总长 '+q.totalMil:q.newMil)+' mil　'+q.vias+' 个孔');
   if(m.zoneGaps)el($('plan'),'p','重开后新增铜到各避让框的最小净距　'+m.zoneGaps.map(g=>g==null?'无新增铜':g+' mil').join('、'));

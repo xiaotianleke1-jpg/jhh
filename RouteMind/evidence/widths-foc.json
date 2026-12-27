@@ -1,0 +1,103 @@
+{
+  "sample": "FOC840 / six cleared control signals",
+  "status": "HOLD",
+  "source": "e10664bea9eed4eb408b1366ad386d1e47f71ba0a6d78b46d546aa1f62df1565",
+  "rejected": {
+    "ratlines": 1,
+    "net": "SENSE_PGND"
+  },
+  "automatic": {
+    "candidate": "e83a4e1812cec8b4106d10599af0740d4044025623f626cd9a7e39bb9407117c",
+    "hash": "d70cc21df69443b8197234e632fbc8b6d107bd864470b293e10269f3720733c7",
+    "addedLines": 108,
+    "addedVias": 23,
+    "widths": [
+      10,
+      10,
+      10,
+      10,
+      8,
+      10
+    ],
+    "minimums": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+    ],
+    "totalMil": 5843.7758,
+    "drc": [
+      24,
+      108,
+      0,
+      0
+    ],
+    "ratlines": [
+      18,
+      0,
+      0,
+      0
+    ],
+    "drills": [
+      591,
+      614
+    ],
+    "pins": 711,
+    "repoured": 49,
+    "protectedGroups": 49,
+    "formatErrors": 16,
+    "groundMargins": [
+      8.4473,
+      8.0226,
+      8.615
+    ]
+  },
+  "manual": {
+    "candidate": "fd477299ca54c29dfc520072f4d5d5b44b6a230ffdc23198fc7e3867bbaef4f3",
+    "hash": "466829d43445ae8fae70fc076b2f49b1fbb1f9a585e8990b78297ffb0afa2447",
+    "addedLines": 108,
+    "addedVias": 23,
+    "widths": [
+      10,
+      10,
+      10,
+      10,
+      8,
+      10
+    ],
+    "minimums": [
+      10,
+      10,
+      10,
+      10,
+      8,
+      10
+    ],
+    "totalMil": 5848.3209,
+    "drc": [
+      24,
+      104,
+      0,
+      0
+    ],
+    "ratlines": [
+      18,
+      0,
+      0,
+      0
+    ],
+    "drills": [
+      591,
+      614
+    ],
+    "pins": 711,
+    "repoured": 49,
+    "protectedGroups": 49,
+    "formatErrors": 16,
+    "zoneGaps": [
+      13.6
+    ]
+  }
+}

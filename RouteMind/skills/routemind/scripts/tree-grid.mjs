@@ -40,10 +40,11 @@ export function treeGrid(b,pads,spec,pin,ports){
  const viaCost=spec.viaCost??75;
  check(Number.isFinite(bottomCost)&&bottomCost>=0&&Number.isFinite(viaCost)&&viaCost>0,'无效的换层或底层代价');
  const links=pads.map(pad=>({pad,at:pad.center}));
- const params={anchor:pin?.a,stepMil:step,marginMil:margin,widthMil:width,clearanceMil:spec.trackGap??8,padGapMil:6,edgeMil:12};
+ // Use the anchored grid's four-decimal output on fractional steps as well.
+ const params={anchor:pin?.a??(spec.viaGap?[0,0]:undefined),stepMil:step,marginMil:margin,widthMil:width,clearanceMil:spec.trackGap??8,padGapMil:6,edgeMil:12};
  const span=i=>Math.ceil((Math.max(...pads.map(p=>p.center[i]))+margin)/step)-Math.floor((Math.min(...pads.map(p=>p.center[i]))-margin)/step)+1;
  check(span(0)*span(1)*layers.length<4500000,'局部布线网格超出上限');
- const masks=layers.map(layer=>channelGrid(b,links,{...params,layer},[],true));
+ const masks=layers.map(layer=>channelGrid(b,links,{...params,layer,viaGapMil:spec.viaGap},[],true));
  const {W,H,xy,index}=masks[0],N=W*H,n=N*layers.length;
  check(n<4500000,'局部布线网格超出上限');
  const all={...b,shapes:b.shapes.map(s=>({...s,layer:null})),

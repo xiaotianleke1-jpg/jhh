@@ -29,6 +29,13 @@ assert.throws(()=>zoneCheck(base.ids.map(id=>old.items.get(id)),fences),/侵入/
 assert.deepEqual(options.plans.map(p=>p.request.routes[0].spec.width),[6,5]);
 assert.deepEqual(options.plans[0].request,request);
 const plan=wirePlan(src,data,sch,request),candidate=parseBoard(plan.candidate),next=result.b;
+// The new default must still find the pre-existing, verified routing even
+// when ground protection leaves no room around these locked fanouts.
+const fallback=wireOptions(src,data,sch,undefined,request.zones,[]).plans[0].request;
+assert.equal(fallback.style,'standard');
+assert.deepEqual(fallback.routes,request.routes);
+assert.deepEqual(fallback.gaps,request.gaps);
+assert.equal(wirePlan(src,data,sch,fallback).candidate,plan.candidate);
 assert.equal(candidate.digest,'b459dc4e568f8b15f243664c77c6b7dd2c771b18442c746fbf7b672e06796a52');
 assert.equal(next.shapes.length,b.shapes.length+56);
 assert.equal(next.deleted,b.deleted);

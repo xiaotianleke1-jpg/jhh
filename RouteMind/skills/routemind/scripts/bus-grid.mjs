@@ -47,7 +47,7 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
     }else stroke(mask,f.a,f.b,radius(f.r,f.guard?Math.max(r.edgeMil,r.padGapMil):r.padGapMil));
   }
   const targets=new Set(links.map(l=>l.pad));
-  for(const o of b.shapes)if(o.via||o.layer===r.layer)stroke(mask,o.a,o.b,radius(o.r,r.clearanceMil));
+  for(const o of b.shapes)if(o.via||o.layer===r.layer)stroke(mask,o.a,o.b,radius(o.r,o.via?(r.viaGapMil??r.clearanceMil):r.clearanceMil));
   for(const f of [...b.features,...b.guards])if(!targets.has(f))feature(f);
   for(const arc of b.arcs)if(arc.layer===r.layer)
     for(let i=1;i<arc.points.length;i++)stroke(mask,arc.points[i-1],arc.points[i],radius(arc.r,r.clearanceMil+arc.error));

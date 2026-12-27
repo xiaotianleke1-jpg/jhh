@@ -123,7 +123,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
      report.copper=copper.report;
      if(pendingSignals&&!stitch&&(!request||request.action==='wire-signals')){
       log('识别未布线的多端信号，核对飞线和焊盘并试算线宽');
-      signals=attempt('多端信号自动布线',()=>wireOptions(src,data,schematic,copper,request?.zones));
+      signals=attempt('多端信号自动布线',()=>wireOptions(src,data,schematic,copper,request?.zones,request?request.minimums:[]));
       if(signals){
        report.signalCount=signals.plans.length;
        if(hasLeads)report.leadCount=signals.plans[0].request.routes.flatMap(t=>t.preserved??[]).length;

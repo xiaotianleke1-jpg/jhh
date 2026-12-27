@@ -200,11 +200,19 @@ export function verifyAdditions(plan,src,data,sch,request,candidate,saved,raw,is
     path.tracks.length===t.after.length+kept.size&&path.tracks.every(v=>ids.has(v.id)||kept.has(v.id)),'自动布线未连接全部焊盘 '+t.net);
    const length=path.tracks.reduce((s,t)=>s+distance(t.a,t.b),0);
    check(Math.abs(length-(t.keptMil??0)-t.newMil)<.001,'保留线长与新增线长不一致');
+   const width=t.spec.width,minimum=request.minimums?.find(([net])=>net===t.net)?.[1];
+   const lines=path.tracks.filter(v=>!v.via&&ids.has(v.id));
+   check(lines.length&&lines.every(v=>v.r*2===width)&&(!request.minimums||width>=minimum),'重开后的新增线宽不符 '+t.net);
    return {net:t.net,pads:t.pads.length,newMil:t.newMil,vias:path.tracks.filter(v=>v.via).length,
+    ...(request.minimums?{width,minimum}:{}),
     ...(kept.size?{keptMil:t.keptMil,totalMil:round(length)}:{})};
   });
   const {width,diameter,hole}=request.routes[0].spec;
   details={items:nets,routes,addedLines,addedVias,width,diameter,hole};
+  if(request.minimums){
+   details.widths=[...new Set(routes.map(t=>t.width))].sort((a,b)=>b-a);
+   if(details.widths.length>1)delete details.width;
+  }
   const held=request.routes.flatMap(t=>t.preserved??[]);
   if(held.length){
    const keptVias=held.filter(t=>t.shape[0]==='via').length;
