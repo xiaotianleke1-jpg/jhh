@@ -12,6 +12,7 @@ import {camAudit,camPage,normalizeRounds,recheckRounds} from './cam.mjs';
 import {mountPlan,mountPreview,mountPage,verifyMount} from './mounting.mjs';
 import {senseAudit,sensePage} from './sense.mjs';
 import {linkPage} from './sense-link.mjs';
+import {tiePlan,tiePage,checkTieRebuild} from './ties.mjs';
 import {headerPlan} from './header-plan.mjs';
 import {verifyHeaders} from './header-verify.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
@@ -103,7 +104,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     if(padPreview){
      report.actions.push({type:'restore-pads',items:padPreview.request.pins.map(t=>t.label)});
      if(!request)report.notes.push({title:'需要逐脚核对',reason:'在原理图与焊盘对照页确认每个目标网络，导出请求后再试修。'});
-    }else report.notes.push({title:'已阻止试修',reason:'请核对原理图、器件属性与焊盘映射的差异。'});
+    }else report.notes.push({title:'焊盘网络修正已暂停',reason:'请核对原理图、器件属性与焊盘映射的差异。'});
    }
    else if(original.channels.length){
     channels=attempt('通道修正条件',()=>channelPlan(src,data,schematic));
@@ -305,6 +306,17 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }
   });
  }
+ const tieRequest=request?.action==='convert-sense-ties';
+ let ties;
+ if(!draftStep&&schematic&&data.pair&&report.sense?.bridges&&(tieRequest||!request&&!trial)){
+  ties=attempt('采样铜桥试算',()=>tiePlan(src,data,schematic,request));
+  if(ties){
+   const p=ties.preview;
+   page('ties.html','逐处核对采样铜桥和两端网络',tiePage(p));
+   report.ties={count:p.items.length,footprints:p.footprints,violations:p.drc-p.unrelated};
+   report.actions.push({type:'convert-sense-ties',items:p.items.map(t=>t.ref)});
+  }
+ }
  const identityRequest=request?.action==='repair-identifiers';
  let identities;
  if(!draftStep&&schematic&&data.pair&&cam&&!report.ratlines&&
@@ -440,6 +452,36 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }else if(placement.retry){
     report.notes.push(placement.retry.met?{title:'达到指定范围',reason:'没有超出容差的数据线，无需修改。'}:{title:'长度目标需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
    }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换走线。请在预览中逐线确认后再执行。'});
+  }else if(tieRequest){
+   try{
+    check(repour&&ties?.candidate,'需要当前完整工程导出的逐处确认请求，并启用重铺复检');
+    const {candidate,preview}=ties;
+    save('selected.json',request);unchanged();
+    const capture=(tag,board)=>{
+     const next=inspect(join(dir,tag),meta,board,map?laneNets(map):witness,undefined,true,schematic);
+     for(const [k,v] of Object.entries(next.data))save(tag+'/host-'+k+'.json',JSON.stringify(v));
+     unchanged();
+     return next.data;
+    };
+    log('在独立副本核对桥接铜、阻焊、钢网、飞针和双网表');
+    const first=capture('trial',candidate),a=ties.verify(candidate,first);
+    log('重铺并重开桥接铜副本，复查全部制版文件和剩余错误');
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+    save('rebuild/repour.json',raw);unchanged();
+    const {candidate:isolated,report:proof}=isolatePours(candidate,saved,raw,true);
+    const last=capture('poured',isolated);
+    checkTieRebuild(data,first,raw,proof,last);
+    const final=ties.verify(isolated,last);
+    const v={...final,status:'HOLD',drc:[preview.drc,a.drc,final.drc],outlines:proof.outlines,
+     changed:proof.changed,warning:preview.warning};
+    save('poured/verified.json',v);
+    save('recheck.json',v);
+    page('ties-checked.html','重铺后核对采样铜桥与残留差异',tiePage(preview,v));
+    report.trial={type:request.action,items:preview.items.map(t=>t.ref),hash:v.hash,drc:final.drc,
+     ratlines:final.ratlines,ties:v,poured:{hash:v.hash,changed:v.changed,outlines:v.outlines},warning:v.warning};
+   }catch(e){
+    failure=e;report.failed=true;report.notes.push({title:'铜桥复核未通过，请勿使用试验文件',reason:message(e)});
+   }
   }else if(identityRequest){
    try{
     check(identities?.candidate,'请核对器件标识、实际引脚和请求条件');

@@ -1,0 +1,36 @@
+{
+  "case": "X86-PC experimental sense links, intentional contact assumed for isolated test only",
+  "groups": 7,
+  "links": 14,
+  "footprints": 3,
+  "stages": [
+    "input",
+    "trial",
+    "reopened after repour"
+  ],
+  "drc": [
+    43,
+    1,
+    1
+  ],
+  "ratlines": [
+    0,
+    0,
+    0
+  ],
+  "repoured": 94,
+  "retainedPins": 6507,
+  "removedAnonymousPads": 14,
+  "drills": 5659,
+  "components": 1066,
+  "unchangedMemoryLengths": 160,
+  "matchedPairLegs": 234,
+  "plots": {
+    "regions": 42,
+    "otherFiles": 14,
+    "probeRows": 7615
+  },
+  "remainingPinDifferences": 88,
+  "remainingChannelDifferences": 14,
+  "status": "HOLD"
+}

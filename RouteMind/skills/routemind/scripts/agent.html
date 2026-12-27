@@ -245,7 +245,7 @@ if(r.localPins){
 if(r.sense){
  const a=r.sense;
  el($('plan'),'p','跨网铜桥 '+a.bridges+' 个，涉及 '+a.violations+' 项违规。识别 '+a.groups+' 组疑似电感采样路径，另有 '+a.pending+' 个铜桥未分组。');
- el($('plan'),'small','相关网络 '+a.nets+' 条，'+a.incomplete+' 条几何连接待查。'+(a.checked==null?'无双网表佐证。':'原理图局部引脚匹配 '+a.checked+' 组。')+'保留全部违规，不自动切断。');
+ el($('plan'),'small','相关网络 '+a.nets+' 条，'+a.incomplete+' 条几何连接待查。'+(a.checked==null?'无双网表佐证。':'原理图局部引脚匹配 '+a.checked+' 组。')+(t?.ties?'试修结果见铜桥复检页。':'保留全部违规，不自动切断。'));
  if(!t&&!r.failed&&!r.mounts&&!r.schematic&&!r.schematicUnavailable&&!r.ratlines){
   $('title').textContent='请核实 '+a.groups+' 组电感采样路径';
   $('result').textContent='打开「追踪电感采样路径」切换各组走线。跨网接触可能是设计要求，请先核对图纸和装配意图。';
@@ -340,6 +340,13 @@ if(r.lengthPlan&&!r.failed){
  if(v?.pendingFills)el($('plan'),'p','试布时 '+v.pendingFills+' 条旧铺铜间距告警均在重铺和重开后消失。');
  if(m.conflictingPairs)el($('plan'),'p','选段时发现 '+m.conflictingPairs+' 对路径冲突，已换线段并重新检查。');
  el($('plan'),'p','锁定对象 '+m.locked+' 个，保留待查铜桥 '+m.bridges+' 处。所有结果待人工复核。');
+}
+if(r.ties&&!r.failed&&(!t||t.ties)){
+ const v=t?.ties;
+ $('title').textContent=v?'采样铜桥已重铺复检':'请核实采样铜桥的连接意图';
+ $('result').textContent=v?'DRC 错误数 '+v.drc.join(' → ')+'，仍有 '+v.differences+' 处引脚差异、'+v.channels+' 处通道差异。':
+  r.ties.count+' 处跨网铜桥共用 '+r.ties.footprints+' 种封装。请在复核页逐一确认，再导出试修请求。';
+ $('why').textContent=v?'请复核 poured 副本。'+v.warning:'普通试修不改铜桥，不能根据间距报错直接切断采样连接。';
 }
 $('search').oninput=render;render();
 </script>

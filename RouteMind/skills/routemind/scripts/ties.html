@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 采样铜桥复核</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6f5;color:#193638;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;margin:0}main{max-width:1000px;padding:24px;margin:auto}header{border-bottom:1px solid #cadad5;padding-bottom:14px}b,small{color:#23685c}h1{font-size:clamp(24px,4vw,34px);margin:4px 0}p{margin:6px 0}section,article{background:white;border:1px solid #d5e1dd;border-radius:9px;padding:16px;margin:12px 0;overflow-wrap:anywhere}article:has(:checked){border-color:#128074;background:#f2fdf9}h2{font-size:19px;margin:0 0 8px}label{display:block;cursor:pointer;padding:8px 0 0}input[type=checkbox]{width:19px;height:19px;vertical-align:middle;margin:0 8px 2px 0;accent-color:#13766b}input[type=search],button{border:1px solid #40746b;background:white;border-radius:6px;font:inherit;padding:8px 14px;max-width:100%}input[type=search]{width:100%}button{background:#125d57;color:#fff;cursor:pointer}button:disabled{background:#dbe4e2;color:#536a67;border-color:#c7d4cf;cursor:default}#caution{background:#fff4df;color:#78450a;padding:12px}#progress{position:sticky;top:0;background:#e4f1ee;padding:8px 12px}#rows{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}article{margin:0}svg{max-width:100%;height:auto}#save{margin-top:12px}footer{color:#516d6c;font-size:13px;overflow-wrap:anywhere}@media(max-width:520px){main{padding:13px}section,article{padding:12px}}
+</style><main>
+<header><b>jhh　/　供电与采样　 ·　待人工复核</b><h1 id="title"></h1><p id="summary"></p></header>
+<section>
+<h2>三块焊盘如何变成一处桥接铜</h2>
+<svg viewBox="0 0 540 125" width="540" role="img" aria-label="局部示意图，旋转至水平方向。原来三块焊盘重叠，改后两端焊盘分别与中间的桥接铜重叠四密耳。">
+<g fill="#244b4a" font-size="16"><text x="0" y="26">原结构</text><text x="0" y="91">试修</text></g>
+<g transform="translate(105,10)" fill="#d79f50"><rect width="170" height="25"/><rect x="200" width="170" height="25"/><rect x="160" width="50" height="25" fill="#336981" fill-opacity=".85"/>
+<rect y="65" width="150" height="25"/><rect x="220" y="65" width="150" height="25"/><rect x="110" y="65" width="150" height="25" fill="#158978" fill-opacity=".84"/>
+<path d="M150 58v40M220 58v40" stroke="#334f4f" stroke-dasharray="3 2"/></g></svg>
+<p>示意图转为横向，长度按比例绘制。金色为编号焊盘，蓝色为无编号焊盘，绿色为原生桥接铜。</p>
+<p>两端焊盘从 17 缩短到 15 mil，中心各向外移 1 mil。间隙从 3 增至 7 mil，桥接铜与两端各重叠 4 mil。铜与钢网开口目标为 5 × 37 mil，阻焊开口为 7 × 39 mil，外角半径 1 mil。</p>
+<p>每处少一个无编号飞针点。请逐处核对设计图纸、采样位置和测试方案。/NI 表示的装配要求也需人工确认。</p>
+</section>
+<p id="caution"></p><section id="checks" hidden><h2>独立副本复检</h2><p id="result"></p><p id="residual"></p></section>
+<label for="search">按电感、位号或网络筛选</label>
+<input type="search" id="search" placeholder="输入位号或网络名"><p id="progress" aria-live="polite"></p>
+<div id="rows"></div><section id="approval">
+<h2>确认整组试修</h2><p>共享封装会同时变化，必须逐一确认全部实例。筛选只改变显示范围。存在疑问时请保留原板。</p>
+<label><input id="accept" type="checkbox" autocomplete="off">我已核实跨网连接和飞针需求，了解板级补片不会跟随器件移动。</label>
+<button id="save" disabled>导出副本试修请求</button>
+<p>将 JSON 拖到 jhh.cmd，选择原始工程并允许重铺复查。导出本身不会修改工程。</p></section>
+<footer id="id"></footer>
+</main><script>
+const {preview:v,verified:z}=/*DATA*/,get=id=>document.getElementById(id);
+const add=(p,tag,text)=>{const e=document.createElement(tag);e.textContent=text;p.append(e);return e};
+get('title').textContent=z?'采样铜桥复检结果':'逐处核对采样铜桥';
+get('summary').textContent=v.groups+' 组电感采样路径 · '+v.items.length+' 处铜桥 · '+v.footprints+' 种共享封装 · 涉及 '+(v.drc-v.unrelated)+' 项间距错误';
+get('caution').textContent=v.warning;
+get('id').textContent='原 PCB　'+v.sha256+'　原理图　'+v.schematic;
+if(z){
+ get('approval').hidden=true;get('checks').hidden=false;
+ get('result').textContent='原板、试修、重铺重开的 DRC 错误数依次为 '+z.drc.join(' → ')+'。飞线 '+z.ratlines+' 条，核对钻孔 '+z.holes+' 个、局部制版区域 '+z.plots.regions+' 个和飞针记录 '+z.plots.probeRows+' 行。';
+ get('residual').textContent='重铺 '+z.outlines+' 个轮廓。原理图对照仍有 '+z.differences+' 处引脚差异和 '+z.channels+' 处通道差异。请查阅引脚对照页。';
+}
+const entries=v.items.map(t=>{
+ const row=add(get('rows'),'article','');
+ add(row,'h2',t.inductor+'　/　'+t.ref);
+ add(row,'b','引脚 1　'+t.nets[0]);add(row,'p','引脚 2　'+t.nets[1]);
+ add(row,'p','采样路径经过 '+t.series+'，到达 '+t.controller+'（'+t.signal+'）');
+ add(row,'small','相对制版原点　'+t.center.map(n=>n.toFixed(3)).join(' , ')+' mil');
+ let box;
+ if(!z){
+  const label=add(row,'label','');
+  box=add(label,'input','');box.type='checkbox';box.autocomplete='off';box.checked=false;
+  label.append('确认 '+t.ref+' 的两个网络应在此直接相连');
+  box.onchange=refresh;
+ }else add(row,'p','已核对铜面、阻焊、钢网和局部网表');
+ return {row,box};
+});
+function refresh(){
+ const q=get('search').value.trim().toLowerCase();
+ let visible=0,checked=0;
+ for(const {row,box} of entries){
+  row.hidden=!row.textContent.toLowerCase().includes(q);
+  if(!row.hidden)visible++;
+  if(box?.checked)checked++;
+ }
+ get('progress').textContent='显示 '+visible+' / '+entries.length+(z?'':'　已确认 '+checked+' / '+entries.length);
+ get('save').disabled=!!z||!entries.length||checked!==entries.length||!get('accept').checked;
+}
+get('search').oninput=refresh;get('accept').onchange=refresh;get('accept').checked=false;refresh();
+get('save').onclick=()=>{
+ refresh();if(get('save').disabled)return;
+ const command={action:'convert-sense-ties',sha256:v.sha256,schematic:v.schematic,confirmIntent:true,acceptBoardFills:true,ties:v.items.map(({ref,nets})=>({ref,nets}))};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(command,null,2)],{type:'application/json'}));
+ const a=add(document.body,'a','');a.href=url;a.download='jhh-sense-ties.json';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+</script></html>
