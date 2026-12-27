@@ -25,7 +25,17 @@ function inspectPath(path,net){
     }
   }
 }
-export function checkCopper(b,r,routes){
+// On short chamfers the width of two non-adjacent strokes can overlap
+// without the centreline turning back. Require strict forward progress on
+// every segment of the intervening local chain, including the two strokes.
+export function forwardBend(all,s,t){
+  const i=all.lastIndexOf(t);
+  if(i<0||all.length-i>4)return false;
+  const dx=s.b[0]-t.a[0],dy=s.b[1]-t.a[1];
+  return [...all.slice(i),s].every((q,k,chain)=>!q.via&&q.net===s.net&&q.layer===s.layer&&
+    (!k||dist(chain[k-1].b,q.a)<1e-7)&&(q.b[0]-q.a[0])*dx+(q.b[1]-q.a[1])*dy>.01);
+}
+export function checkCopper(b,r,routes,allowChamfer=false){
   const all=[],fixed=[...b.shapes,...b.arcs],features=[...b.features,...b.guards];
   const cfg={clearanceMil:r.padGapMil,keepoutMarginMil:r.padGapMil,edgeMarginMil:r.edgeMil};
   let minNew=Infinity,minExisting=Infinity;
@@ -45,7 +55,7 @@ export function checkCopper(b,r,routes){
         if(!s.via&&!t.via&&s.layer!==t.layer)continue;
         const d=gap(s,t);
         if(s.net===t.net){
-          if(!s.via&&!t.via&&t!==all.at(-1))check(d>1e-6,'线段自交 '+net);
+          if(!s.via&&!t.via&&t!==all.at(-1))check(d>1e-6||allowChamfer&&forwardBend(all,s,t),'线段自交 '+net);
           continue;
         }
         check(d+1e-7>=(s.via&&t.via?r.holeGapMil:r.clearanceMil),'新线之间冲突 '+net+' '+t.net);
@@ -215,14 +225,16 @@ function fanout(sources,b,r){
     const fan=escapes(sources,b,{...r,pitchMil:+(r.pitchMil+delta).toFixed(5)});
     if(fan.sets.length)return {fan,siteDelta:delta};
   }
+  const outer=escapes(sources,b,r,true);
+  if(outer.sets.length)return {fan:outer,siteDelta:0,outer:true};
   throw Error('找不到互不冲突的引脚扇出');
 }
-function routeStep(src,proof,r,reserved=new Map()){
+function routeStep(src,proof,r,reserved=new Map(),protectedSites){
   // Rules and native evidence always refer to the original board. Only the
   // obstacle geometry evolves between banks. Re-bind pads to the current copy.
   const index=validate(proof,r);
   const current=sha(src)===proof.state.b.digest?proof.state.b:parseBoard(src);
-  const b={...current,features:[...current.features],shapes:[...current.shapes]};
+  const b={...current,guards:proof.state.b.guards,features:[...current.features],shapes:[...current.shapes,...(protectedSites??[])]};
   const inputs=candidates({...proof,state:{...proof.state,b}},r,index);
   addAvoid(b,r);
   // The strobe pair of each pending group receives a temporary search margin
@@ -230,7 +242,7 @@ function routeStep(src,proof,r,reserved=new Map()){
   const search=reserved.size?{...b,shapes:b.shapes.map(s=>s.layer===r.layer&&reserved.has(s.net)?
     {...s,r:s.r+reserved.get(s.net)}:s)}:b;
   const sources=inputs.map(l=>l.source);
-  const {fan,siteDelta}=fanout(sources,b,r);
+  const {fan,siteDelta,outer}=fanout(sources,b,r);
   const attempts=[];
   for(const set of fan.sets.slice(0,3)){
     const links=inputs.map(l=>({...set.escapes.find(q=>q.net===l.net),...l}));
@@ -269,7 +281,7 @@ function routeStep(src,proof,r,reserved=new Map()){
         attempt.stopped='LENGTH';continue;
       }
       let gaps;
-      try{gaps=checkCopper(b,r,routes);}catch(e){attempt.stopped=e.message;continue;}
+      try{gaps=checkCopper(b,r,routes,!!protectedSites);}catch(e){attempt.stopped=e.message;continue;}
       const {candidate,jobs}=writeRoutes(b,r,routes),after=parseBoard(candidate);
       const added=jobs.flatMap(j=>[...j.top,j.via,...j.inner]);
       const newRows=new Set(added.map(id=>after.items.get(id)?.index));
@@ -284,16 +296,39 @@ function routeStep(src,proof,r,reserved=new Map()){
       return {proof,candidate,report:{status:'HOLD',source:b.digest,candidateSha256:after.digest,jobs,
         ...(r.timing?{timing:measureTiming(after,r,jobs)}:{}),
         lines:added.length-jobs.length,vias:jobs.length,initialSpreadMil:spread(jobs.map(j=>j.initialMil)),
-        spreadMil:spread(jobs.map(j=>j.lengthMil)),gaps,...(siteDelta?{siteDelta}:{}),fanoutChoices:fan.counts,attempts,
+        spreadMil:spread(jobs.map(j=>j.lengthMil)),gaps,...(outer?{outer:true}:{}),...(siteDelta?{siteDelta}:{}),fanoutChoices:fan.counts,attempts,
         warning:'必须在独立副本重铺并重新采集验证。平面长度不等于传播延时，未核对阻抗、参考平面、时序或原理图。'}};
     }
   }
   throw Error('未完成整组布线，未输出候选 '+JSON.stringify(attempts.map(a=>a.stopped)));
 }
 export function routeBanks(src,data,groups,lanes=[]){
-  const proof=readEvidence(src,data,true),all=groups.flatMap(g=>g.nets);
-  check(groups.length>=2&&groups.length<=4&&new Set(all).size===all.length&&
-    groups.every(g=>Array.isArray(g.nets)&&g.nets.length>0&&g.nets.length<=8),'需提供二至四组互不重复的数据网络');
+  check(groups.length>=2,'需提供二至四组互不重复的数据网络');
+  return routePrepared(readEvidence(src,data,true),src,groups,lanes);
+}
+// First allocate BGA sites across banks, in order of scarcity. The
+// envelopes are search obstacles only. Each bank is still checked against
+// all previous real tracks, and every envelope is removed before its turn.
+function protectSites(proof,groups,order){
+  const sites=[],fixed=[...proof.state.b.shapes];
+  for(const i of order){
+    const r=groups[i],b={...proof.state.b,shapes:fixed,features:[...proof.state.b.features]};
+    const pads=candidates(proof,r,validate(proof,r)).map(t=>t.source);
+    addAvoid(b,r);
+    const {fan,outer}=fanout(pads,b,r);
+    const obstacles=fan.sets[0].escapes.flatMap(e=>e.all.map(s=>({...s,
+      left:Math.min(s.a[0],s.b[0])-s.r,right:Math.max(s.a[0],s.b[0])+s.r,
+      low:Math.min(s.a[1],s.b[1])-s.r,high:Math.max(s.a[1],s.b[1])+s.r})));
+    sites[i]={obstacles,outer};fixed.push(...obstacles);
+  }
+  return sites;
+}
+// The caller has already checked any added gap segments against the
+// original evidence. Treat them as fixed obstacles in every search.
+export function routePrepared(proof,src,groups,lanes){
+  const all=groups.flatMap(g=>g.nets);
+  check(groups.length>=1&&groups.length<=4&&new Set(all).size===all.length&&
+    groups.every(g=>Array.isArray(g.nets)&&g.nets.length>0&&g.nets.length<=8),'需提供一至四组互不重复的数据网络');
   const priority=groups.map(g=>{
     const b={...proof.state.b,features:[...proof.state.b.features]};
     const pads=candidates(proof,g,validate(proof,g)).map(t=>t.source);
@@ -301,22 +336,33 @@ export function routeBanks(src,data,groups,lanes=[]){
     return fanout(pads,b,g).fan.sets.length;
   });
   const order=groups.map((_,i)=>i).sort((a,b)=>priority[a]-priority[b]);
-  const orders=[order,order.toReversed()];
+  const orders=order.length===1?[order]:[order,order.toReversed()];
   if(order.length>2)for(let i=1;i<order.length;i++)orders.push([...order.slice(i),...order.slice(0,i)]);
   const rejected=[];
-  for(const sequence of orders){
+  let sites;
+  if(order.length>2){
+    try{sites=protectSites(proof,groups,order);}
+    catch(e){rejected.push({sequence:order,reason:e.message.slice(0,240)});}
+  }
+  const trials=orders.map(sequence=>({sequence}));
+  if(sites){
+    const sequence=order.toSorted((a,b)=>Number(!!sites[b].outer)-Number(!!sites[a].outer));
+    trials.unshift({sequence,sites});
+  }
+  for(const {sequence,sites:layout} of trials){
     let candidate=src;
     const banks=[];
     for(const i of sequence){
       try{
         const reserved=new Map();
-        for(const j of sequence.slice(sequence.indexOf(i)+1)){
+        const future=sequence.slice(sequence.indexOf(i)+1);
+        for(const j of layout&&layout[i].outer?[]:future){
           const g=groups[j],lane=lanes.find(l=>g.nets.every(n=>l.data.includes(n)));
           const half=Math.ceil(g.nets.length/2);
           const margin=half*(Math.ceil(g.widthMil+g.clearanceMil)+Math.ceil(g.padGapMil+g.stepMil));
           for(const n of lane?.strobe??[])reserved.set(n,margin);
         }
-        const next=routeStep(candidate,proof,groups[i],reserved);
+        const next=routeStep(candidate,proof,groups[i],reserved,layout&&future.flatMap(j=>layout[j].obstacles));
         banks[i]=next.report;
         candidate=next.candidate;
       }catch(e){
@@ -331,7 +377,7 @@ export function routeBanks(src,data,groups,lanes=[]){
     check(indexes.size===ids.length&&!indexes.has(undefined)&&jobs.length===all.length&&
       after.rows.filter((_,i)=>!indexes.has(i)).join('\n')===src,'联合布线回读发现范围外修改');
     const report={source:proof.state.b.digest,candidateSha256:after.digest,status:'HOLD',jobs,
-      lines:ids.length-jobs.length,vias:jobs.length,sequence,rejected,banks:banks.map(t=>({...t,candidateSha256:after.digest})),
+      lines:ids.length-jobs.length,vias:jobs.length,sequence,rejected,...(layout?{preallocated:true}:{}),banks:banks.map(t=>({...t,candidateSha256:after.digest})),
       warning:'多组走线待重铺和工程复核，统计目标不能验证时序。'};
     return {proof,candidate,report};
   }
@@ -363,6 +409,21 @@ export function nativeBus(b,target,data,nets,unrouted=new Set()){
 export function recheckBus(src,data,r,candidate,trial,saved,repour,isolated,last,reference){
   return verifyBusStages(plan(src,data,r),r,candidate,trial,saved,repour,isolated,last,reference);
 }
+// Only a clearance against an identified pre-existing filled region may
+// be deferred until repour. The new copper ID and type must both match.
+export function oldFillConflict(board,copper){
+  const fills=new Set();
+  for(const row of board.rows)if(row.startsWith('{"type":"POURED",')){
+    const obj=JSON.parse(row.slice(row.indexOf('||')+2).trim().replace(/\|$/,''));
+    for(const p of obj.pourFill??[])if(p.id)fills.add(p.id);
+  }
+  return e=>{
+    const o=e.explanation?.errData;
+    return e.errorType==='Clearance Error'&&o?.obj1Type==='Copper Region(Filled)'&&fills.has(o.obj1)&&
+      copper.has(o.obj2)&&copper.get(o.obj2)===o.obj2Type&&equal(e.objs,[o.obj1,o.obj2]);
+  };
+}
+
 export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolated,last,reference){
   const {proof:a,candidate:computed,report}=planResult;
   check(computed===candidate,'布线候选和重算结果不符');
@@ -400,16 +461,7 @@ export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolat
   const expected=canonical(a.errors.filter(e=>e.errorType!=='Connection Error'||!nets.includes(e.net)));
   const rats=canonical(a.rats.filter(q=>!nets.includes(q.net)));
   const copper=new Map(report.jobs.flatMap(j=>j.added?j.added.map(id=>[id,'Track']):[[j.via,'Via'],...[...j.top,...j.inner].map(id=>[id,'Track'])]));
-  const fills=new Set();
-  for(const row of a.state.b.rows)if(row.startsWith('{"type":"POURED",')){
-    const obj=JSON.parse(row.slice(row.indexOf('||')+2).trim().replace(/\|$/,''));
-    for(const p of obj.pourFill??[])if(p.id)fills.add(p.id);
-  }
-  const stale=e=>{
-    const o=e.explanation.errData;
-    return e.errorType==='Clearance Error'&&o?.obj1Type==='Copper Region(Filled)'&&fills.has(o.obj1)&&
-      copper.has(o.obj2)&&copper.get(o.obj2)===o.obj2Type&&equal(e.objs,[o.obj1,o.obj2]);
-  };
+  const stale=oldFillConflict(a.state.b,copper);
   check(equal(canonical(x.errors),canonical(pre.rows))&&equal(expected,canonical(x.errors.filter(e=>!stale(e)))),
     '布线后出现非旧铺铜冲突或重铺输入变化');
   check([pre.rats,post.rats,x.rats,y.rats].every(v=>equal(canonical(v),rats))&&
@@ -424,10 +476,11 @@ export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolat
 }
 
 // Export only a local visual context. The review document cannot touch the PCB.
-export function busPage(candidate,r,report){
+export function busPage(candidate,r,report,memory){
   const b=parseBoard(candidate);
   check(report.candidateSha256===b.digest,'预览与布线候选不符');
   const payload=r.banks?{request:r,views:r.banks.map((q,i)=>bankView(b,q,{...report.banks[i],basis:report.basis.banks[i]}))}:bankView(b,r,report);
+  if(memory)payload.memory=memory;
   const data=JSON.stringify(payload).replaceAll('<','\\u003c');
   return readFileSync(new URL('./bus.html',import.meta.url),'utf8').replace('/*DATA*/',()=>data);
 }

@@ -48,9 +48,9 @@ export function compareLanes(groups){
    screenMil:round(limit),finding:Math.abs(delta)>limit?'OUTLIER':'REVIEW'};
  });
 }
-function measure(proof,data,map,unrouted=new Set(),partial=false){
+function measure(proof,data,map,unrouted=new Set(),bare=unrouted){
  const {state:{target,b,rows}}=proof,nets=laneNets(map);
- const lengths=nativeBus(b,target,data.bus,nets,partial?new Set():unrouted);
+ const lengths=nativeBus(b,target,data.bus,nets,bare);
  const byNet=Object.groupBy(b.shapes,t=>t.net),ends=Object.groupBy(rows,p=>p.net);
  const index=boardRules(b),regions=[];
  for(const [id,v] of index.regions){
@@ -98,10 +98,11 @@ export function laneInputs(proof,data,map,unrouted){
 export function laneAudit(src,data,map){return measure(readEvidence(src,data,true),data,map).report}
 // Broken inner segments still have a physical length. Check all vias and
 // all intact group members, leaving the caller to prove the remaining tips.
-export function partialLanes(proof,data,map,broken){
+export function partialLanes(proof,data,map,broken,bare=new Set()){
  const names=new Set(map.lanes.flatMap(l=>l.data));
  check(broken.size&&[...broken].every(n=>names.has(n)),'断点不属于数据线');
- return measure(proof,data,map,broken,true);
+ check([...bare].every(n=>broken.has(n)),'未布线网络超出断点范围');
+ return measure(proof,data,map,broken,bare);
 }
 
 // Build a single chain in traversal order. Coordinates may run either way in the source.

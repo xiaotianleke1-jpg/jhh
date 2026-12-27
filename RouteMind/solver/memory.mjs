@@ -13,7 +13,10 @@ import {writeTrees} from '../skills/routemind/scripts/tree-route.mjs'
 import {zoneCheck,signalFences} from '../skills/routemind/scripts/wire-signals.mjs'
 import {boardRules} from '../skills/routemind/scripts/terminals.mjs'
 import {partialLanes,laneAudit,laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
-import {nativeBus,requireOrdinary} from '../skills/routemind/scripts/bus.mjs'
+import {identifyBuses,busSpecs,busSelection} from '../skills/routemind/scripts/bus-agent.mjs'
+import {profiledPads} from '../skills/routemind/scripts/pad-profile.mjs'
+import {measureTiming} from '../skills/routemind/scripts/bus-time.mjs'
+import {nativeBus,requireOrdinary,routePrepared,oldFillConflict} from '../skills/routemind/scripts/bus.mjs'
 import {camInspection} from '../skills/routemind/scripts/cam.mjs'
 import {matchSheets} from '../skills/routemind/scripts/sense-link.mjs'
 import {fileDigests} from '../skills/routemind/scripts/cam-files.mjs'
@@ -44,9 +47,15 @@ export function memoryFindings(rows){
   return JSON.stringify(ref?{...e,objs:['self']}:e,(k,v)=>k==='globalIndex'?undefined:v)
  }).sort()
 }
-export function tuneMap(command,digest,schematic,order){
+export function tuneMap(command,digest,schematic,order,bundle){
+ const fields=['action','extensions','schematicHash','sha256','zones']
+ if(bundle){
+  check(command?.bundle,'缺少未布线组的参数')
+  busSelection(bundle,command.bundle)
+  fields.splice(1,0,'bundle')
+ }
  check(command?.action==='memory-gaps'&&command.sha256===digest&&command.schematicHash===schematic&&
-  eq(Object.keys(command).sort(),['action','extensions','schematicHash','sha256','zones'])&&
+  eq(Object.keys(command).sort(),fields)&&
   Array.isArray(command.zones)&&Array.isArray(command.extensions)&&command.extensions.length<=order.length,
   '请使用同一板图和原理图导出的内存断点请求')
  const result=new Map()
@@ -82,11 +91,16 @@ function context(src,data,sch){
  const order=all.filter(n=>broken.has(n))
  const errors=proof.errors.filter(e=>e.errorType==='Connection Error')
  const baseline=proof.errors.filter(e=>e.errorType!=='Connection Error')
- check(order.length&&order.length<=32&&order.length===broken.size&&order.length===proof.rats.length&&
-  errors.length===2*order.length&&errors.every(e=>broken.has(e.net)),'需要 1 至 32 条内存数据线，每线一对原生断点')
+ const bare=new Set(order.filter(n=>!b.shapes.some(t=>t.net===n)))
+ const cuts=order.filter(n=>!bare.has(n))
+ check(cuts.length&&cuts.length<=32&&bare.size<=32&&order.length===broken.size&&order.length===proof.rats.length&&
+  errors.length===2*order.length&&errors.every(e=>broken.has(e.net)),'需要 1 至 32 条断线及至多 32 条未布数据线，每线一对原生断点')
  check(baseline.every(e=>['Clearance Error in the same footprint','Netlist Error'].includes(e.errorType)&&
   !broken.has(e.net)),'尚有其他类别的设计错误')
- const {report,lengths}=partialLanes(proof,data,map,broken)
+ const {report,lengths}=partialLanes(proof,data,map,broken,bare)
+ const selected=bare.size&&identifyBuses(map,proof.rats.filter(t=>bare.has(t.net)))
+ const specs=selected?busSpecs(proof,report,selected):[]
+ const bundle=selected?{sha256:b.digest,nets:selected.nets,banks:specs.map(s=>s.request)}:undefined
  const idx=boardRules(b),memory=clearanceRules(idx)
  const widths=Object.values(proof.netlist.designRule.trackPhysics).filter(t=>t.isDefault)
  check(widths.length===1&&widths[0].unit==='mil','无唯一线宽规则')
@@ -94,7 +108,7 @@ function context(src,data,sch){
  const lanes=new Map(map.lanes.flatMap((l,i)=>l.data.map(net=>[net,report.groups[i]])))
  const pours=new Set(b.rows.filter(l=>l.startsWith('{"type":"POUR"')&&!l.trimEnd().endsWith('|||'))
   .map(l=>JSON.parse(l.split('||')[1].trim().replace(/\|$/,'')).netName))
- const jobs=order.map(net=>{
+ const jobs=order.flatMap(net=>{
   requireOrdinary(proof,idx,net)
   const group=topology(b,net),{pads,tracks}=group
   const lane=lanes.get(net),layer=lane.layer
@@ -104,6 +118,7 @@ function context(src,data,sch){
   check(from&&to&&physical.length===2&&pads.length===2&&pads.every(p=>p.kind==='PAD')&&
    !pours.has(net)&&!link.mismatch.includes(net)&&!link.differences.some(t=>[t.pcb,t.sch].includes(net))&&
    [from,to].every(t=>!link.differences.some(p=>p.ref===t.ref&&p.num===t.num)),'原理图与目标引脚未核实 '+net)
+  if(bare.has(net))return [] // routePrepared will also verify both native pad IDs and DRC objects
   const g=traceGaps(group,errors,proof.rats,net),cut=g.breaks[0],stroke=widths[0].strokeValue[layer]
   check(g.breaks.length===1&&!g.islands&&g.seed.filter(t=>t.via).length===1&&
    cut.layer===layer&&stroke&&cut.width>=Math.max(stroke.min,3)&&cut.width<=stroke.max&&
@@ -115,7 +130,7 @@ function context(src,data,sch){
  const layers=[1,...new Set(jobs.map(j=>j.layer))]
  const active=layers.slice(1).map(l=>widths[0].strokeValue[l])
  const rule={stroMin:Math.min(...active.map(s=>s.min)),stroMax:Math.max(...active.map(s=>s.max))}
- return {evidence,map,all,order,jobs,b,baseline,report,lengths,memory,layers,rule,
+ return {evidence,map,all,order,jobs,b,bundle,specs,cuts,baseline,report,lengths,memory,layers,rule,
   diameter:18,hole:10,guards:[],widthList:[4]}
 }
 
@@ -139,9 +154,10 @@ function checkPath(context,j,cut,copper,fixed,features){
 }
 export function memoryPlan(exe,src,data,sch,input){
  const c=context(src,data,sch)
- const {b,layers,jobs,order,lengths}=c
- const command=input??{action:'memory-gaps',sha256:b.digest,schematicHash:sch.digest,extensions:[],zones:[]}
- const extras=tuneMap(command,b.digest,sch.digest,order)
+ const {b,layers,jobs,cuts,lengths,bundle}=c
+ const command=input??{action:'memory-gaps',sha256:b.digest,schematicHash:sch.digest,extensions:[],zones:[],
+  ...(bundle?{bundle}:{})}
+ const extras=tuneMap(command,b.digest,sch.digest,cuts,bundle)
  const config={source:b.digest,width:4,step:4,detour:32,layers,maxVias:0,zones:command.zones}
  const job=problem(c,config)
  for(const d of job.request.routing.demands)if(extras.has(d.net))d.gap.extraMil=extras.get(d.net)
@@ -168,25 +184,42 @@ export function memoryPlan(exe,src,data,sch,input){
   preserved:j.seed.map(t=>({id:t.id,locked:t.value.locked,shape:pack(t)})),baseMil:round(lengths.get(j.net)),
   chordMil:round(j.span),newMil:round(j.newMil),extraMil:round(j.delta),totalMil:round(sum(j.seed)+j.newMil)}))
  const request={engine,config,command,gaps,routes,jobHash:sha(JSON.stringify(job))}
- const {candidate,ids}=writeTrees(b,paths,request)
+ let {candidate,ids}=writeTrees(b,paths,request)
+ let bus
+ if(bundle){
+  const {proof,cam}=c.evidence
+  const guards=profiledPads(b.guards,proof.state.rows,cam.files.get('Gerber_TopLayer.GTL'),cam.report.origin)
+  const refined={...proof,state:{...proof.state,b:{...b,guards}}}
+  const built=routePrepared(refined,candidate,command.bundle.banks,c.map.lanes)
+  bus={...built.report,basis:{banks:c.specs.map(s=>s.basis)},profiles:guards.filter(g=>g.profiled).length}
+  candidate=built.candidate
+  ids=ids.concat(bus.jobs.flatMap(j=>[...j.top,j.via,...j.inner]))
+ }
  const next=parseBoard(candidate),added=new Set(ids.map(id=>next.items.get(id)?.index))
  check(!added.has(undefined)&&added.size===ids.length&&ids.every(id=>!c.evidence.proof.state.idx.used.has(id))&&
   next.rows.filter((_,i)=>!added.has(i)).join('\n')===src,'写入超出新增线段范围')
- return {report,request,review:{b},candidate,ids,c,paths,minimum:round(minimum)}
+ if(bus)request.gaps=zoneCheck(ids.map(id=>next.items.get(id)),fences)
+ return {report,request,review:{b},candidate,ids,c,paths,minimum:round(minimum),bus}
 }
 
+function deferred(plan){
+ if(!plan.bus)return ()=>false
+ const added=new Map(plan.bus.jobs.flatMap(j=>[[j.via,'Via'],...[...j.top,...j.inner].map(id=>[id,'Track'])]))
+ return oldFillConflict(plan.c.b,added)
+}
 export function memoryCheckpoint(plan,capture){
  const {baseline,b}=plan.c
  const target=capture.net.value.target
  const {rows,rats}=inspected(capture.drc,target)
- check(target.uuid===b.uuid&&!rats.length&&eq(memoryFindings(rows),memoryFindings(baseline)),
+ const stale=deferred(plan)
+ check(target.uuid===b.uuid&&!rats.length&&eq(memoryFindings(rows.filter(e=>!stale(e))),memoryFindings(baseline)),
   '修复后仍有飞线，或非目标错误发生变化')
 }
 
 // Verify the exact run. The source, trial, repour and reopened copy must
 // come from separate projects. A board with residual findings stays HOLD.
 export function memoryVerify(plan,src,data,sch,candidate,trial,saved,raw,isolated,last){
- const {c,request,ids,paths}=plan
+ const {c,request,ids,paths,bus}=plan
  const {b,all,order,baseline,lengths,map,evidence:a}=c
  check(plan.candidate===candidate&&request.command.sha256===sha(src)&&request.command.schematicHash===sch.digest,
   '内存线方案或工程身份变化')
@@ -194,16 +227,26 @@ export function memoryVerify(plan,src,data,sch,candidate,trial,saved,raw,isolate
  check(pours.candidate===isolated,'未能独立复核重铺铜区')
  const {target,before,after}=raw.value
  const expected=memoryFindings(baseline)
- const checkErrors=({rats,rows})=>{
-  check(!rats.length&&eq(expected,memoryFindings(rows)),'仍有飞线、出现新错误或既有错误内容发生变化')
+ const stale=deferred(plan)
+ const checkErrors=({rats,rows},prior=false)=>{
+  check(!rats.length&&eq(expected,memoryFindings(prior?rows.filter(e=>!stale(e)):rows)),'仍有飞线、出现新错误或既有错误内容发生变化')
  }
  const stages=[before,after].map(before=>inspected({ok:true,value:{target,action:'inspect',before}},target))
- stages.forEach(checkErrors)
+ checkErrors(stages[0],true)
+ checkErrors(stages[1])
  const oldLines=data.lines.value,initial=fileDigests(a.cam.files,true)
  const allowed=new Set(paths.map(t=>'Gerber_InnerLayer'+(t.layer-14)+'.G'+(t.layer-14)))
  const probe='FlyingProbeTesting.json'
  const owners=new Set([a.proof.projectId,target.parentProjectUuid])
- const added=new Set(ids)
+ const viaIds=new Set(bus?.jobs.map(j=>j.via))
+ const lineIds=ids.filter(id=>!viaIds.has(id)),added=new Set(lineIds)
+ const bare=new Map(bus?.jobs.map(j=>[j.net,j]))
+ if(bus){
+  check(viaIds.size===bare.size&&viaIds.size===request.command.bundle.nets.length,'新增过孔数量不符')
+  for(const k of ['Gerber_TopLayer.GTL','Gerber_BottomLayer.GBL','Gerber_DrillDrawingLayer.GDD',
+   'Drill_PTH_Through.DRL','Drill_PTH_Through_Via.DRL'])allowed.add(k)
+  for(const [id,kind] of b.layers)if(kind==='SIGNAL')allowed.add('Gerber_InnerLayer'+(id-14)+'.G'+(id-14))
+ }
  check(target.uuid===b.uuid&&target.documentType===3&&owners.size===2&&[...owners].every(Boolean),
   '重铺副本身份不符')
  const jobs=new Map(paths.map(p=>[p.net,p]))
@@ -214,15 +257,20 @@ export function memoryVerify(plan,src,data,sch,candidate,trial,saved,raw,isolate
    eq(sort(proof.state.host),sort(a.proof.state.host))&&eq(proof.counts,a.proof.counts)&&eq(link,a.link)&&
    eq(withoutId(data.pair.value.schematic),withoutId(capture.pair.value.schematic)),'板图、网表、器件或引脚对照有变化')
   owners.add(proof.projectId)
-  checkErrors({rats:proof.rats,rows:proof.errors})
+  const prior=capture===trial
+  checkErrors({rats:proof.rats,rows:proof.errors},prior)
+  if(prior)check(eq(memoryFindings(proof.errors),memoryFindings(stages[0].rows)),'重铺输入与试布副本不一致')
+  const holes=a.cam.report.holes
+  check(eq(a.cam.report.origin,cam.report.origin)&&eq(cam.report.holes,{...holes,
+   vias:holes.vias+viaIds.size,total:holes.total+viaIds.size}),'钻孔数量或属性变化')
   check(next.shapes.length===b.shapes.length+ids.length&&b.shapes.every(t=>{
    const v=next.items.get(t.id)
    return v&&next.rows[v.index]===b.rows[t.index]
   }),'已有铜线、通孔或锁定状态改变')
   const lines=capture.lines.value,known=new Map(lines.shapes.map(row=>[row[0],row]))
-  check(lines.source===next.digest&&eq([...lines.ids].sort(),[...oldLines.ids,...ids].sort())&&
+  check(lines.source===next.digest&&eq([...lines.ids].sort(),[...oldLines.ids,...lineIds].sort())&&
    eq(sortLines(lines.shapes.filter(row=>!added.has(row[0]))),sortLines(oldLines.shapes))&&
-   ids.every(id=>sameTrack(known.get(id),next.items.get(id))),'新增或保留线段与原生直线记录不一致')
+   lineIds.every(id=>sameTrack(known.get(id),next.items.get(id))),'新增或保留线段与原生直线记录不一致')
   const physical=nativeBus(next,proof.state.target,capture.bus,all)
   for(const n of all){
    const j=jobs.get(n)
@@ -230,7 +278,18 @@ export function memoryVerify(plan,src,data,sch,candidate,trial,saved,raw,isolate
     const graph=topology(next,n)
     check(graph.parts===1&&!graph.ends.length&&Math.abs(physical.get(n)-lengths.get(n)-j.newMil)<.000003&&
      Math.abs(physical.get(n)-sum(graph.tracks))<.000002,'重开后长度或连通性不符 '+n)
+   }else if(bare.has(n)){
+    const j=bare.get(n),graph=topology(next,n),len=physical.get(n)
+    const q=request.command.bundle.banks.find(r=>r.nets.includes(n))
+    check(q&&graph.parts===1&&!graph.ends.length&&graph.tracks.length===j.top.length+j.inner.length+1&&
+     graph.tracks.some(t=>t.id===j.via&&t.via&&t.net===n)&&lengths.get(n)===0&&
+     Math.abs(len-j.lengthMil)<.0000011&&Math.abs(len-sum(graph.tracks))<.000002&&
+     (q.timing||Math.abs(len-q.targetMil)<=q.toleranceMil),'新布数据线连通或长度不符 '+n)
    }else check(physical.get(n)===lengths.get(n),'未选中的内存线长变化 '+n)
+  }
+  if(bus)for(const [i,q] of request.command.bundle.banks.entries())if(q.timing){
+   const part=bus.banks[i]
+   check(eq(measureTiming(next,q,part.jobs,lines),part.timing),'重开后各层延时估算变化')
   }
   measured.push(physical)
   const files=fileDigests(cam.files,true)
@@ -245,18 +304,25 @@ export function memoryVerify(plan,src,data,sch,candidate,trial,saved,raw,isolate
  }
  check(eq(...measured)&&eq(...changes),'重铺前后工程读数不符')
  const audit=laneAudit(isolated,last,map)
- const touched=new Set(paths.map(j=>j.lane))
+ const touched=new Set([...paths.map(j=>j.lane),...c.specs.map(s=>s.basis.group)])
  const retained=paths.flatMap(p=>p.seed)
  const verified={status:'HOLD',engine,source:b.digest,hash:sha(isolated),candidate:sha(candidate),
   schematic:sch.digest,jobHash:request.jobHash,items:order,groups:audit.groups.filter(g=>touched.has(g.id))
    .map(g=>({id:g.id,layer:g.layer,spreadMil:g.spreadMil,offsetMil:g.offsetMil})),
-  drc:[a.proof.errors.length,baseline.length,stages[1].rows.length,audit.drc],
+  drc:[a.proof.errors.length,stages[0].rows.length,stages[1].rows.length,audit.drc],
   ratlines:[a.proof.rats.length,0,0,audit.ratlines],baseline:baseline.length,otherNets:all.length-order.length,
-  controlledNets:all.length,hostLengths:order.map(net=>measured[1].get(net)),addedLines:ids.length,
+  controlledNets:all.length,hostLengths:order.map(net=>measured[1].get(net)),addedLines:lineIds.length,
   retained:{tracks:retained.filter(t=>!t.via).length,vias:retained.filter(t=>t.via).length,
    locked:retained.filter(t=>t.value.locked).length,records:b.shapes.length},
   repoured:pours.report.changed,outlines:pours.report.outlines,zoneGaps:request.gaps,minimumMil:plan.minimum,
-  unchangedDrills:a.cam.report.holes.total,plots:changes[1],pairLegs:a.proof.lengths.matched,
+  ...(bus?{newVias:viaIds.size,drills:[a.cam.report.holes.total,a.cam.report.holes.total+viaIds.size],
+   interrupted:paths.length,fromPads:bare.size,preallocated:!!bus.preallocated,
+   stale:stages[0].rows.filter(stale).length,profiles:bus.profiles,
+   sequence:bus.sequence.map(i=>c.specs[i].basis.group),
+   banks:bus.banks.map((g,i)=>({id:c.specs[i].basis.group,lines:g.lines,vias:g.vias,
+    targetMil:request.command.bundle.banks[i].targetMil,toleranceMil:request.command.bundle.banks[i].toleranceMil,
+    spreadMil:g.spreadMil,minimum:g.gaps,...(g.timing?{timing:g.timing}:{})}))}:
+   {unchangedDrills:a.cam.report.holes.total}),plots:changes[1],pairLegs:a.proof.lengths.matched,
   pinDifferences:a.link.differences.length,channelDifferences:a.link.channels,
   warning:'只验证指定内存线。既有网表差异与 DRC 仍须处理，未验证时序、阻抗、回流或电源完整性。'}
  return {verified,audit}
@@ -268,6 +334,7 @@ export function memoryView(plan,verified){
  const data=request.routes.map(({net,lane,ends,chordMil,baseMil,totalMil,extraMil})=>
   ({net,lane,ends,chordMil,baseMil,totalMil,extraMil}))
  return {...view,memory:{command:request.command,data,controlled:c.all.length,
+  ...(plan.bus?{banks:c.specs.map(s=>s.basis.group)}:{}),
   drc:c.evidence.proof.errors.length,baseline:c.baseline.length,pins:c.evidence.link.differences.length,
   channels:c.evidence.link.channels,verified}}
 }

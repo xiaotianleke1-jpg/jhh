@@ -43,12 +43,33 @@ i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px
 <div id="time"><label>按估算延时匹配 <input id="enable-time" type="checkbox"></label>
 <small>开启后取代本组的统一线长目标。请填写叠层及器件参数，过孔项包括换层及接收端孔段。未计项须明确填 0。估算不等于时序签核。</small>
 <div id="inputs" hidden></div></div>
+<details id="cuts" hidden><summary>同板内层断点补长</summary>
+<p>输入相对直连增加的 mil 数，范围 1 至 200。填 0 或留空取消。导出时保留全部组和断点条件。</p></details>
 <p id="pending" role="status"></p></div></aside></main>
 <div id="status"></div>
 <script>
 const payload=/*DATA*/,views=payload.views??[payload],request=payload.request??payload.r;
 const $=s=>document.querySelector(s),txt=(s,v)=>$(s).textContent=v;
 const edits=views.map(({r})=>({...r,avoid:[...(r.avoid??[])]}));
+const extra=new Map(payload.memory?.command.extensions??[]);
+if(payload.memory){
+ $('#cuts').hidden=false;
+ for(const net of payload.memory.cuts){
+  const label=document.createElement('label'),e=document.createElement('input');
+  e.type='number';e.step='0.001';e.min='0';e.max='200';e.value=extra.get(net)??'';
+  label.append(net,e);$('#cuts').append(label);
+  e.oninput=()=>{
+   const v=e.valueAsNumber;
+   e.setCustomValidity(v>0&&v<1?'补长量至少为 1 mil':'');
+   if(v)extra.set(net,v);else extra.delete(net);
+   $('#target').oninput();
+  };
+ }
+}
+function selection(){
+ const bundle=request.banks?{...request,banks:edits}:edits[0];
+ return payload.memory?{...payload.memory.command,bundle,extensions:[...extra]}:bundle;
+}
 let observer;
 if(views.length>1){
  views.forEach(({report},i)=>{
@@ -125,11 +146,11 @@ function updateRequest(){
  edit.targetMil=$('#target').valueAsNumber;edit.toleranceMil=$('#tolerance').valueAsNumber;
  const invalid=edits.findIndex(q=>!validDelay(q)||!(q.targetMil>q.toleranceMil&&q.toleranceMil>0&&Number.isFinite(q.targetMil)));
  const valid=invalid===-1;
- const changed=edits.some((q,i)=>{
+ const changed=JSON.stringify([...extra])!==JSON.stringify(payload.memory?.command.extensions??[])||edits.some((q,i)=>{
   const old=views[i].r;
   return JSON.stringify(q.timing)!==JSON.stringify(old.timing)||q.avoid.length>(old.avoid?.length??0)||q.targetMil!==old.targetMil||q.toleranceMil!==old.toleranceMil;
  });
- $('#save').disabled=!valid||!changed;
+ $('#save').disabled=!valid||!changed||!!$('#cuts input:invalid');
  const tip=!valid?(views[invalid].report.basis?.group??'')+(!validDelay(edits[invalid])?
   ' 请填全各项延时，确保扣除过孔、封装和容差后仍有正的预算。':' 请填写有效的长度和容差，容差需小于目标。'):
   changed?'尚未重算。导出后在 jhh 中重新运行，图中仍为原方案。':'框选避让区或调整目标可导出请求。';
@@ -203,8 +224,8 @@ $('#draw').onclick=()=>{draw=!draw;render()};
 $('#undo').onclick=()=>{if(boxes.length>fixed)boxes.pop();render()};
 $('#save').onclick=()=>{
  updateRequest();if($('#save').disabled)return;
- const a=document.createElement('a');a.download='bus-request.json';
- a.href=URL.createObjectURL(new Blob([JSON.stringify(request.banks?{...request,banks:edits}:edits[0],null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.download=payload.memory?'jhh-memory.json':'bus-request.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(selection(),null,2)],{type:'application/json'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 };
 observer=new ResizeObserver(fit);observer.observe(c);fit();

@@ -10,7 +10,7 @@ aside{padding:18px;background:#162331}section{display:flex;flex-direction:column
 h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabular-nums;line-height:2}hr{border:0;border-top:1px solid #354858;margin:16px 0}#info,#status{white-space:pre-line;overflow-wrap:anywhere}#status{color:#f6c875}#where{margin-left:auto;font:13px monospace}#legend{display:flex;flex-wrap:wrap;gap:15px;padding:10px 14px}b{font-weight:550}#hint{color:#ffd284}
 .tip{cursor:pointer;pointer-events:all}#diff button{color:#8de1cb;margin:4px;white-space:normal}#diff{overflow-wrap:anywhere}
 @media(max-width:830px){main{padding:12px}article{grid-template-columns:1fr}h1{font-size:21px}svg{height:46vh}}
-#info{max-height:12em;overflow:auto}#memory{border-top:1px solid #354858;padding-top:12px}#memory output{display:block;white-space:pre-line;margin:9px 0;color:#b9d4f2}#extension{width:96px;color:inherit;background:#0b131d;border:1px solid #547288;border-radius:6px;padding:8px;font:inherit}
+#info{max-height:12em;overflow:auto}#memory{border-top:1px solid #354858;padding-top:12px}#memory output{display:block;white-space:pre-line;margin:9px 0;color:#b9d4f2}#banks label{display:flex;align-items:center;justify-content:space-between;margin:5px 0}#banks fieldset{margin:10px 0;border:1px solid #40556a}#extension,#banks input{width:96px;color:inherit;background:#0b131d;border:1px solid #547288;border-radius:6px;padding:8px;font:inherit}
 #adjusted{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}#adjusted button{padding:3px 7px;font-size:13px}#memory button:disabled{opacity:.55;cursor:default}
 </style>
 <main>
@@ -29,6 +29,7 @@ h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabul
 <output id="lengths"></output>
 <label>增加 <input id="extension" type="number" step="0.001" min="0" max="200" disabled> mil</label>
 <div id="adjusted"></div><small>补长量只用于本处缺口。组内极差只比较平面走线长度，不能用来判定时序。</small></div>
+<div id="banks" hidden></div>
 <div id="pinLayer"><hr><h2>指定续布层</h2>
 <p>为已有通孔之间的连接选层。导出后在下一轮试算生效。</p><div id="pins"></div></div>
 <hr><h2>调整避让范围</h2>
@@ -44,8 +45,40 @@ h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabul
 const cases=/*CASES*/
 const $=k=>document.getElementById(k),svg=$('board'),palette=['#ff987e','#6ad8bd','#d3a1fb','#89de88','#ffc06a','#70bdff']
 const edits=cases.map(item=>({zones:structuredClone(item.config?.zones??[]),restrictions:new Map(item.config?.netLayers??[]),
- extensions:new Map(item.memory?.command.extensions??[])}))
-let c,zones,start,preview,restrictions,extensions
+ bundle:structuredClone(item.memory?.command.bundle),extensions:new Map(item.memory?.command.extensions??[])}))
+let c,zones,start,preview,restrictions,extensions,bundle
+function showBanks(){
+ const area=$('banks')
+ area.replaceChildren()
+ area.hidden=!bundle
+ if(!bundle)return
+ const title=document.createElement('h2')
+ title.textContent='从焊盘起布的网络'
+ const note=document.createElement('p')
+ note.textContent='下面的组与断点一起导出。查看扇出、框选组内避让区或设置延时，请在报告中打开按组预览。两个页面的编辑独立保存。'
+ area.append(title,note)
+ for(const [i,q] of bundle.banks.entries()){
+  const field=document.createElement('fieldset'),name=document.createElement('legend')
+  name.textContent=c.memory.banks[i]+' · '+q.nets.length+' 条'+(q.timing?' · 已指定延时':'')
+  field.append(name)
+  for(const [k,text] of [['targetMil','目标 / mil'],['toleranceMil','容差 / mil']]){
+   const row=document.createElement('label'),input=document.createElement('input')
+   input.type='number';input.required=true;input.step='any';input.min='0.001'
+   input.disabled=!!q.timing;input.value=q[k]??''
+   row.append(text,input);field.append(row)
+   input.oninput=()=>{q[k]=input.valueAsNumber;updateEdits()}
+  }
+  area.append(field)
+ }
+}
+function checkBanks(){
+ for(const [i,f] of [...$('banks').querySelectorAll('fieldset')].entries()){
+  const q=bundle.banks[i],input=f.querySelectorAll('input')[1]
+  input.setCustomValidity(q.toleranceMil>=q.targetMil?'容差应小于目标长度':'')
+  for(const e of f.querySelectorAll('input'))if(!e.reportValidity())return false
+ }
+ return true
+}
 const label=l=>l===1?'顶层':l===2?'底层':'内层 '+l
 const color=l=>l===2?palette.at(-1):palette[c.layers.indexOf(l)]
 const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,title])=>new Option(title,value)))
@@ -66,8 +99,9 @@ function select(i){
  $('edit').hidden=!c.config
  restrictions=edits[i].restrictions
  extensions=edits[i].extensions
+ bundle=edits[i].bundle;showBanks()
  $('memory').hidden=!c.memory
- $('save').textContent=c.memory?'导出断点请求':'导出条件'
+ $('save').textContent=bundle?'导出联合请求':c.memory?'导出断点请求':'导出条件'
  $('pinLayer').hidden=!c.viaPairs.length
  $('pins').replaceChildren()
  for(const net of c.viaPairs){
@@ -125,6 +159,7 @@ function select(i){
   $('status').textContent=[v?'DRC 错误　'+v.drc.join(' → '):'原板 DRC 错误　'+m.drc,
    v?'飞线　'+v.ratlines.join(' → '):'求解器预览，尚未重铺和重开',
    v?'核对 '+m.controlled+' 条内存线，新增 '+v.addedLines+' 段线':'既有 '+m.baseline+' 项错误须保留',
+   bundle?'补接 '+c.cuts.length+' 条，另从焊盘起布 '+bundle.nets.length+' 条。图中显示断点部分。':'',
    v?'各组极差 (mil)\n'+v.groups.map(g=>g.id+'　'+g.spreadMil.toFixed(3)).join('\n'):'',
    '既有引脚差异 '+m.pins+' 处，通道标识差异 '+m.channels+' 处。待人工复核。'].filter(Boolean).join('\n')
  }
@@ -202,7 +237,8 @@ function updateEdits(){
   b.onclick=()=>focusCut(c.cuts.find(t=>t.net===name).id)
   $('adjusted').append(b)
  }
- const dirty=JSON.stringify([...extensions])!==JSON.stringify(c.memory?.command.extensions??[])||
+ const dirty=JSON.stringify(bundle)!==JSON.stringify(c.memory?.command.bundle)||
+   JSON.stringify([...extensions])!==JSON.stringify(c.memory?.command.extensions??[])||
    JSON.stringify(zones)!==JSON.stringify(c.config?.zones??[])||
    JSON.stringify([...restrictions])!==JSON.stringify(c.config?.netLayers??[])
  $('hint').textContent='已设 '+zones.length+' / 8 个避让框'+(dirty?' · 条件已改。当前走线和检查仍是原结果，导出后需重算。':'')
@@ -232,11 +268,11 @@ svg.onpointerup=e=>{
 }
 $('undo').onclick=()=>{zones.pop();draw()}
 function selection(){
- return c.memory?{...c.memory.command,zones,extensions:[...extensions]}:
+ return c.memory?{...c.memory.command,...(bundle?{bundle}:{}),zones,extensions:[...extensions]}:
   {...c.config,zones,netLayers:[...restrictions],source:c.source}
 }
 $('save').onclick=()=>{
- if(c.memory&&!$('extension').reportValidity())return
+ if(c.memory&&(!$('extension').reportValidity()||!checkBanks()))return
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([JSON.stringify(selection(),null,2)],{type:'application/json'}))
  a.download=c.memory?'jhh-memory.json':'jhh-constraints.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)

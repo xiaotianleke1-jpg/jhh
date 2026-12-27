@@ -76,13 +76,23 @@ function inferRules(b,index,pads){
   edgeMil:Math.max(12,...matrices.flat(2))};
 }
 export function busInputs(src,data){
- const map=laneMap(src),proof=readEvidence(src,data,true),{b,rows}=proof.state;
+ const map=laneMap(src),proof=readEvidence(src,data,true);
  const selected=identifyBuses(map,proof.rats);
  check(selected,'缺少可识别的未布内存数据线');
  const {lengths,report}=laneInputs(proof,data,map,new Set(selected.nets));
+ const specs=busSpecs(proof,report,selected);
+ if(specs.length===1)return {map,lengths,...specs[0]};
+ return {map,lengths,request:{sha256:proof.state.b.digest,nets:selected.nets,banks:specs.map(p=>p.request)},
+  basis:{banks:specs.map(p=>p.basis)}};
+}
+// A partially broken lane is never a calibration sample, even if some
+// members remain intact. The two strobe lengths are still required.
+export function busSpecs(proof,report,selected){
+ const {b,rows}=proof.state;
  const byNet=Object.groupBy(b.shapes,s=>s.net);
  const planned=new Set(selected.banks.map(g=>g.group));
- const specs=selected.banks.map(({group,nets})=>{
+ for(const g of report.groups)if(g.members.length!==10)planned.add(g.id);
+ return selected.banks.map(({group,nets})=>{
   const {targetMil,peers,g}=inferTarget(report.groups.filter(t=>t.id===group||!planned.has(t.id)),group);
   const samples=peers.flatMap(p=>p.members.slice(0,8)).map(t=>{
    const lines=byNet[t.net].filter(s=>!s.via),via=b.items.get(t.via);
@@ -101,9 +111,6 @@ export function busInputs(src,data){
    peers:peers.map(p=>({id:p.id,offsetMil:p.offsetMil})),samples:samples.length,targetMil};
   return {request,basis};
  });
- if(specs.length===1)return {map,lengths,...specs[0]};
- return {map,lengths,request:{sha256:b.digest,nets:selected.nets,banks:specs.map(p=>p.request)},
-  basis:{banks:specs.map(p=>p.basis)}};
 }
 export function busSelection(expected,provided){
  if(!provided)return expected;

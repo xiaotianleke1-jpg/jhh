@@ -34,9 +34,11 @@ function guard(item,instance){
   if(type==='PAD'){
     const pad=v.defaultPad,h=v.hole,p=[v.centerX,v.centerY],a=local(p);
     check(pad&&!v.specialPad?.length);
-    let r;
+    let r,profile;
     if(pad.padType==='POLYGON'){
       const {vertices,padding}=boundary(pad.path);
+      if(instance&&v.layerId===1&&!h&&!v.padOffsetX&&!v.padOffsetY&&!v.plated)
+        profile={vertices:vertices.map(local),padding};
       // An enclosing disk remains conservative regardless of pad rotation.
       r=padding+Math.max(...vertices.map(([x,y])=>Math.hypot(x-p[0],y-p[1])));
     }else{
@@ -49,7 +51,7 @@ function guard(item,instance){
     }
     r+=Math.hypot(v.padOffsetX??0,v.padOffsetY??0);
     check(finite(r)&&r>0);
-    return {a,b:a,r,reason:pad.padType==='POLYGON'?'多边形焊盘包络':'焊盘和孔包络'};
+    return {a,b:a,r,...(profile?{profile}:{}),reason:pad.padType==='POLYGON'?'多边形焊盘包络':'焊盘和孔包络'};
   }
   const path=Array.isArray(v.path?.[0])?v.path[0]:v.path;
   check(Array.isArray(path)&&(!Array.isArray(v.path[0])||v.path.length===1));

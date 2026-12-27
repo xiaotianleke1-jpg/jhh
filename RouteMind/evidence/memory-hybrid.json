@@ -1,0 +1,244 @@
+{
+  "host": "JLCEDA Pro 4.1.140.8cc86230",
+  "engine": "jhh-memory-v1",
+  "fixture": "Two controlled faults on the same previously edited four-layer X86-PC sample. Removed all tracks and vias for two or three byte lanes, removed one inner segment and locked one retained segment per net in two other lanes.",
+  "stages": [
+    "input",
+    "trial",
+    "repoured",
+    "reopened"
+  ],
+  "controlled": 160,
+  "runs": [
+    {
+      "status": "HOLD",
+      "fromPads": 16,
+      "interrupted": 16,
+      "unchanged": 128,
+      "removedRecords": 906,
+      "drc": [
+        107,
+        43,
+        43,
+        43
+      ],
+      "ratlines": [
+        32,
+        0,
+        0,
+        0
+      ],
+      "addedLines": 922,
+      "newVias": 16,
+      "retained": {
+        "tracks": 1080,
+        "vias": 16,
+        "locked": 16,
+        "records": 40646
+      },
+      "drills": [
+        5643,
+        5659
+      ],
+      "profiles": 22,
+      "sequence": [
+        "A/1",
+        "A/0"
+      ],
+      "stale": 0,
+      "banks": [
+        {
+          "id": "A/0",
+          "lines": 434,
+          "vias": 8,
+          "targetMil": 3265.559644,
+          "toleranceMil": 6,
+          "spreadMil": 5.389394,
+          "minimum": {
+            "betweenNetsMil": 4.169953,
+            "toExistingMil": 4.099242
+          }
+        },
+        {
+          "id": "A/1",
+          "lines": 456,
+          "vias": 8,
+          "targetMil": 2916,
+          "toleranceMil": 6,
+          "spreadMil": 2.061833,
+          "minimum": {
+            "betweenNetsMil": 4.099242,
+            "toExistingMil": 4
+          }
+        }
+      ],
+      "repoured": 94,
+      "extensions": [
+        {
+          "requestedMil": 12,
+          "measuredMil": 12.000015
+        },
+        {
+          "requestedMil": 10,
+          "measuredMil": 10.000018
+        },
+        {
+          "requestedMil": 8,
+          "measuredMil": 8.000038
+        },
+        {
+          "requestedMil": 12,
+          "measuredMil": 12.000015
+        }
+      ],
+      "groups": [
+        {
+          "id": "A/0",
+          "layer": 15,
+          "spreadMil": 5.389394
+        },
+        {
+          "id": "A/1",
+          "layer": 15,
+          "spreadMil": 2.061833
+        },
+        {
+          "id": "B/0",
+          "layer": 16,
+          "spreadMil": 106.786195
+        },
+        {
+          "id": "B/1",
+          "layer": 16,
+          "spreadMil": 72.602698
+        }
+      ]
+    },
+    {
+      "status": "HOLD",
+      "fromPads": 24,
+      "interrupted": 16,
+      "unchanged": 120,
+      "removedRecords": 1585,
+      "drc": [
+        123,
+        51,
+        43,
+        43
+      ],
+      "ratlines": [
+        40,
+        0,
+        0,
+        0
+      ],
+      "addedLines": 1370,
+      "newVias": 24,
+      "retained": {
+        "tracks": 1080,
+        "vias": 16,
+        "locked": 16,
+        "records": 39967
+      },
+      "drills": [
+        5635,
+        5659
+      ],
+      "profiles": 22,
+      "sequence": [
+        "A/2",
+        "A/1",
+        "A/0"
+      ],
+      "stale": 8,
+      "banks": [
+        {
+          "id": "A/0",
+          "lines": 434,
+          "vias": 8,
+          "targetMil": 3267.284529,
+          "toleranceMil": 6,
+          "spreadMil": 6.178716,
+          "minimum": {
+            "betweenNetsMil": 4.169953,
+            "toExistingMil": 4.099242
+          }
+        },
+        {
+          "id": "A/1",
+          "lines": 404,
+          "vias": 8,
+          "targetMil": 2916,
+          "toleranceMil": 6,
+          "spreadMil": 2.311616,
+          "minimum": {
+            "betweenNetsMil": 4.099242,
+            "toExistingMil": 4
+          }
+        },
+        {
+          "id": "A/2",
+          "lines": 500,
+          "vias": 8,
+          "targetMil": 2263.284179,
+          "toleranceMil": 6,
+          "spreadMil": 1.426407,
+          "minimum": {
+            "betweenNetsMil": 4.115773,
+            "toExistingMil": 4.05
+          }
+        }
+      ],
+      "repoured": 94,
+      "extensions": [
+        {
+          "requestedMil": 12,
+          "measuredMil": 12.000015
+        },
+        {
+          "requestedMil": 10,
+          "measuredMil": 10.000018
+        },
+        {
+          "requestedMil": 8,
+          "measuredMil": 8.000038
+        },
+        {
+          "requestedMil": 12,
+          "measuredMil": 12.000015
+        }
+      ],
+      "groups": [
+        {
+          "id": "A/0",
+          "layer": 15,
+          "spreadMil": 6.178716
+        },
+        {
+          "id": "A/1",
+          "layer": 15,
+          "spreadMil": 2.311616
+        },
+        {
+          "id": "A/2",
+          "layer": 15,
+          "spreadMil": 1.426407
+        },
+        {
+          "id": "B/0",
+          "layer": 16,
+          "spreadMil": 106.786195
+        },
+        {
+          "id": "B/1",
+          "layer": 16,
+          "spreadMil": 72.602698
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "42 footprint clearances and one netlist error remain. General schematic comparison encountered duplicate component properties. The selected endpoints passed a separate pin check.",
+    "Geometric lengths only. No timing, impedance, return path, power integrity or hardware signoff."
+  ]
+}

@@ -9,7 +9,7 @@ const seg=(a,b,r,net,layer=1)=>({a,b,r,net,layer,via:layer===null});
 export const gap=(a,b)=>trackDistance(a,b,lineDistance)-a.r-b.r;
 const collides=(s,t,r)=>(s.via||t.via||s.layer===t.layer)&&gap(s,t)<(s.via&&t.via?r.holeGapMil:r.clearanceMil)-1e-7;
 
-function options(p,board,r){
+function options(p,board,r,edge){
   const {pitchMil:pitch,widthMil:w,diameterMil:d,clearanceMil:c,region}=r;
   const size=2*pitch+d+r.padGapMil+r.holeGapMil+c;
   const a=p.center;
@@ -20,7 +20,11 @@ function options(p,board,r){
   const clean=s=>!copper.some(o=>collides(s,o,r))&&
     !features.some(f=>(f!==p||s.via)&&hit(s,f,cfg,lineDistance,true)!==undefined);
   const picks=[];
-  for(const dx of [-1,1,-3,3])for(const dy of [-1,1,-3,3]){
+  // Outer rows can escape towards the edge between two half-pitch sites.
+  // Recheck every stroke and the drill just as for the standard sites.
+  const steps=edge?[-1,1,-3,3,-1.75,1.75,-2,2]:[-1,1,-3,3];
+  for(const dx of steps)for(const dy of steps){
+    if(edge&&Math.min(Math.abs(dx),Math.abs(dy))!==1&&Math.abs(dx)!==Math.abs(dy))continue;
     const v=[round(a[0]+dx*pitch/2),round(a[1]+dy*pitch/2)];
     const drill=seg(v,v,d/2,p.net,null);
     if(!clean(drill))continue;
@@ -29,7 +33,7 @@ function options(p,board,r){
     else{
       const dim=Math.abs(dx)>Math.abs(dy)?0:1;
       for(const f of [0,.25,.5,.75,1]){
-        const s=[...a],e=[...v],offset=Math.sign(v[dim]-a[dim])*pitch;
+        const s=[...a],e=[...v],offset=Math.sign(v[dim]-a[dim])*pitch*Math.abs(Math.abs(dx)-Math.abs(dy))/2;
         s[dim]=round(s[dim]+f*offset);e[dim]=round(e[dim]-(1-f)*offset);
         routes.push([a,...(f?[s]:[]),...(f<1?[e]:[]),v]);
       }
@@ -43,8 +47,8 @@ function options(p,board,r){
   }
   return picks.sort((a,b)=>a.cost-b.cost);
 }
-export function escapes(pads,board,r){
-  const choices=pads.map(p=>({p,picks:options(p,board,r)}));
+export function escapes(pads,board,r,edge=false){
+  const choices=pads.map(p=>({p,picks:options(p,board,r,edge)}));
   const counts=Object.fromEntries(choices.map(({p,picks})=>[p.net,picks.length]));
   const picked=[],sets=[];
   let visits=0;

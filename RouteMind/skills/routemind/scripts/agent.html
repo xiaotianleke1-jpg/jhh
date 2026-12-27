@@ -299,11 +299,12 @@ function render(){
 }
 views.forEach(([title,,rows],i)=>{el($('tabs'),'button',title+' '+rows.length).onclick=()=>{current=i;$('search').value='';render()}});
 if(r.memoryBreaks&&!r.failed){
- const v=t?.memory;
+ const v=t?.memory,m=r.memoryBreaks;
  $('title').textContent=v?'内存数据线已独立复检':'内存线断点待复核';
  $('result').textContent=v?'飞线 '+v.ratlines.join(' → ')+'　DRC '+v.drc.join(' → '):
-  r.memoryBreaks.count+' 条线可补接。打开断点预览，核对两端、补长量和既有错误，再导出请求。';
+  (m.unwired?m.banks+' 组共 '+m.unwired+' 条线可从焊盘布起，另有 ':'')+m.count+' 条线可补接。打开断点预览，核对两端、补长量和既有错误，再导出请求。';
  $('why').textContent=v?v.warning:'把导出的 JSON 拖到 jhh.cmd，选择原始故障工程并启用重铺复查。';
+ if(m.unwired)el($('plan'),'p','本轮将 '+m.unwired+' 条未布线与 '+m.count+' 条内层断线一起处理。请从同一页面导出全部调整。');
  if(v)el($('plan'),'p','保留 '+v.retained.records+' 条原有线孔记录，核对 '+v.controlledNets+' 条内存线。仍有 '+v.baseline+' 项既有错误。');
 }
 $('search').oninput=render;render();

@@ -313,12 +313,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    report.mounts=mounts.groups.map(g=>g.ref);
   }
  }
- // Partial memory lanes have two measured track tips. Do not put them
- // through the completely unconnected DDR fanout workflow.
+ // Mixed cases need pads for the empty links and two measured tips for
+ // every broken link. Pad-only jobs keep the ordinary bus workflow.
  const memoryRequest=request?.action==='memory-gaps';
- const brokenMemory=map&&report.ratlines>0&&report.ratlines<=32&&
-  report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&
-   b.items.get(r.from)?.type==='LINE'&&b.items.get(r.to)?.type==='LINE');
+ const gaps=report.opens.filter(r=>b.items.get(r.from)?.type==='LINE'&&b.items.get(r.to)?.type==='LINE');
+ const brokenMemory=map&&gaps.length>0&&gaps.length<=32&&report.ratlines-gaps.length<=32&&
+  report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net)));
  let memory,restore;
  if((brokenMemory||memoryRequest)&&!draftStep&&(!request||memoryRequest)){
   restore=attempt('内存线断点复核',()=>{
@@ -330,7 +330,13 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   if(restore){
    const {command,routes}=restore.request;
    report.memoryBreaks={count:routes.length,baseline:restore.c.baseline.length,extensions:command.extensions.length};
-   report.actions.push({type:'memory-gaps',items:routes.map(j=>j.net)});
+   if(restore.bus){
+    report.memoryBreaks.unwired=command.bundle.nets.length;
+    report.memoryBreaks.banks=command.bundle.banks.length;
+    page('memory-banks.html','按组查看新走线、设置避让区与补长',busPage(restore.candidate,command.bundle,restore.bus,
+     {command,cuts:routes.map(j=>j.net)}));
+   }
+   report.actions.push({type:'memory-gaps',items:restore.c.order});
    save('memory-gaps.json',command);
    page('memory-preview.html','逐线检查内存断点与指定补长量',memory.memoryPage(restore));
   }
@@ -393,6 +399,13 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     const {verified:v,audit}=memory.memoryVerify(restore,src,data,schematic,candidate,first,saved,raw,isolated,last);
     page('memory-checked.html','查看内存断点修复与补长复检',memory.memoryPage(restore,v));
     page('lanes.html','查看修复后全部内存线分组',lanePage(isolated,audit));
+    if(restore.bus){
+     const actual=Object.fromEntries(v.items.map((n,i)=>[n,v.hostLengths[i]]));
+     const checked={...restore.bus,banks:restore.bus.banks.map(k=>({...k,actual,ratlines:v.ratlines,drc:v.drc,
+      warning:v.warning}))};
+     page('memory-banks-checked.html','逐组查看新走线和复检长度',busPage(candidate,request.bundle,checked,
+      {command:request,cuts:restore.c.cuts}));
+    }
     save('poured/verified.json',v);save('recheck.json',v);
     report.trial={type:'memory-gaps',hash:v.hash,drc:v.drc.at(-1),ratlines:v.ratlines.at(-1),
      items:v.items,stages:v.drc,warning:v.warning,memory:v};
