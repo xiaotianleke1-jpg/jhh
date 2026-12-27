@@ -27,6 +27,7 @@ import {floatingPlan,verifyFloating} from './floating-vias.mjs';
 import {lockPlan,verifyLocked,lockPage} from './lock-vias.mjs';
 import {wireOptions,wirePlan,verifySignals} from './wire-signals.mjs';
 import {seriesOptions,seriesPlan,checkRow,verifySeries,seriesPage} from './series-bank.mjs';
+import {chipPlan,chipPage,verifyChip} from './chip-recovery.mjs';
 import {reviewCopper,planePlan,verifyPlane} from './plane.mjs';
 import {copperPage} from './copper-page.mjs';
 import {treeOptions,treePlan,treePage} from './tree-route.mjs';
@@ -71,7 +72,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
- let original,channels,padPreview,trees,copper,stitch,signals,packages,lock,series;
+ let original,channels,padPreview,trees,copper,stitch,signals,packages,lock,series,chip;
  if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
@@ -120,6 +121,18 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
    }
    const pendingNets=[...new Set(report.opens.map(r=>r.net))];
    const hasLeads=b.shapes.some(t=>pendingNets.includes(t.net));
+   if(!original.issues.length&&!original.channels.length&&!packages&&data.cam&&data.bus&&hasLeads&&
+      report.ratlines>=6&&report.errors.filter(t=>t.type==='Connection Error'&&t.kind==='SMD Pad').length>=6&&
+      report.errors.every(t=>['Connection Error','Clearance Error'].includes(t.type))&&(!request||request.action==='restore-chip')){
+    log('检查是否有单颗芯片偏移，比较四种朝向与原有线头的匹配度');
+    chip=attempt('芯片错位定位',()=>chipPlan(src,data,schematic));
+    if(chip){
+     const {pose,anchors,crossed}=chip.request;
+     report.chip={ref:pose.ref,from:pose.angle,to:pose.target,anchors:anchors.length,crossed:crossed.length};
+     report.actions.push({type:'restore-chip',items:[pose.ref]});
+     page('chip.html','对照芯片原位置与修复位置',chipPage(chip));
+    }
+   }
    const pendingRow=!hasLeads&&pendingNets.length>=4&&pendingNets.length<=12&&
     pendingNets.length%2===0&&report.ratlines===2*pendingNets.length&&report.drc===3*pendingNets.length&&
     report.errors.every(e=>e.type==='Connection Error')&&report.errors.filter(e=>e.kind==='TH Pad').length*2===pendingNets.length;
@@ -128,7 +141,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
      b.features.filter(f=>f.net===net&&f.kind==='PAD'&&f.layer===1).length>=3&&
      b.shapes.every(t=>t.net!==net||t.via||t.layer===1));
    if(!original.issues.length&&!original.channels.length&&data.cam&&
-      !packages?.view.changes.length&&(pendingRow||pendingSignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
+      !chip&&!packages?.view.changes.length&&(pendingRow||pendingSignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
     if(report.ratlines===1&&report.drc===2)
      stitch=attempt('地网补孔条件',()=>planePlan(src,data,schematic));
     copper=stitch?.review??attempt('铜层、封装过孔与钻孔',()=>reviewCopper(src,data,schematic));
@@ -195,10 +208,10 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  // A footprint VIA is not a physical pin. Keep the legacy repair
  // pipeline closed and use the verified footprint-aware report instead.
  const embedded=!!(copper?.report.embedded||packages?.view.summary.embedded||viaProbeNets(b));
- const cam=embedded||!data.cam?undefined:attempt('钻孔与制版文件',()=>camAudit(src,data));
+ const cam=embedded||chip||!data.cam?undefined:attempt('钻孔与制版文件',()=>camAudit(src,data));
  const targets=new Set(data.drc.value.before.ratlines.flatMap(t=>[t.startId,t.endId]));
  const plots=cam&&targets.size?attempt('补线制版证据',()=>plotEvidence(src,data,targets,cam)):undefined;
- const plan=embedded?undefined:attempt('差分线头',()=>suggestTerminals(src,data,plots));
+ const plan=embedded||chip?undefined:attempt('差分线头',()=>suggestTerminals(src,data,plots));
  if(embedded&&report.pairs)report.notes.push({title:'差分线头未试修',reason:'封装含过孔，通用差分补线未覆盖此封装。请人工核对。'});
  if(plan){
   const {counts,loose}=plan.report;
@@ -281,7 +294,33 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(request?.action==='place-series'){
+  if(request?.action==='restore-chip'){
+   try{
+    check(repour&&chip&&equal(request,chip.request),'芯片还原需选择本次完整复核请求并指定 --repour');
+    const {candidate}=chip;
+    save('selected.json',request);unchanged();
+    log('在独立副本中恢复芯片与附属文字的位置和朝向，保留全部走线与过孔');
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+    save('rebuild/repour.json',raw);unchanged();
+    const isolated=isolatePours(candidate,saved,raw,true,true).candidate;
+    log('重开复核引脚、过孔接触、原有线长与光绘');
+    const final=join(dir,'poured');
+    const last=inspect(final,meta,isolated,request.anchors.map(p=>p.net),undefined,true,schematic).data;
+    for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
+    const reopened=project(final);
+    check(reopened.src===isolated,'重开后板图变化');
+    const {verified:v,review,scan}=verifyChip(src,data,schematic,request,saved,raw,isolated,last,reopened.schematic);
+    reopened.unchanged();unchanged();
+    save('poured/verified.json',v);save('recheck.json',v);
+    page('chip-checked.html','对照恢复后的引脚和铜线',chipPage(chip,v));
+    page('copper-checked.html','恢复芯片后的铜区',copperPage(review));
+    report.trial={type:request.action,items:[v.ref],hash:v.hash,schematic:scan.summary,chip:v,drc:0,ratlines:0,
+     warning:v.warning,poured:v.poured};
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'芯片还原复检未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(request?.action==='place-series'){
    try{
     check(repour&&series?.plans.some(p=>equal(p.request,request)),'须选择本次试算的完整布局与布线方案并指定 --repour');
     const staged=seriesPlan(src,data,schematic,request);

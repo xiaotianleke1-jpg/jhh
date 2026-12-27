@@ -1,0 +1,136 @@
+{
+  "sample": "FOC840 / single 49-pad IC moved without moving traces",
+  "status": "HOLD",
+  "layers": 4,
+  "pins": 711,
+  "padsOnPart": 49,
+  "connectedPads": 34,
+  "drills": 614,
+  "vias": 587,
+  "repoured": 49,
+  "sameNetDrillContacts": 7,
+  "edgeDrillContacts": 4,
+  "fileOnlyMil": 0.0354,
+  "stages": [
+    "damaged",
+    "restored",
+    "repoured",
+    "reopened"
+  ],
+  "runs": [
+    {
+      "scenario": "rotation",
+      "source": "3b925cd4a2420752aef9b2414765d6536507e9f682739df805da4508ee17ce98",
+      "candidate": "f75e78c62745580b6aaa6bd09b7c78261effc19bcf1568ac4a55e47b1991ae85",
+      "hash": "2bb3882dab99b3f495b5ada90c2cb85c41a3dce0dfeaa2dae4b04b6045fdb16e",
+      "angle": [
+        180,
+        90
+      ],
+      "anchors": 21,
+      "fit": 21,
+      "precise": 6,
+      "rows": 2,
+      "drc": [
+        179,
+        0,
+        0,
+        0
+      ],
+      "ratlines": [
+        32,
+        0,
+        0,
+        0
+      ],
+      "crossed": [
+        10,
+        0
+      ],
+      "format": {
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "retainedFootprintVias": 0,
+      "sameCAMAsControl": 17,
+      "matchedControlBeforeRepour": true
+    },
+    {
+      "scenario": "translation",
+      "source": "a8ef14f33fa3bcbeff6854b4a6cb0978b9e252f3fce73999bf1292157d0e5d41",
+      "candidate": "f75e78c62745580b6aaa6bd09b7c78261effc19bcf1568ac4a55e47b1991ae85",
+      "hash": "7538ae522b05aa497dd14c0c67659d50a46ff516ed09b60b02050352cb1c9c66",
+      "angle": [
+        90,
+        90
+      ],
+      "anchors": 18,
+      "fit": 16,
+      "precise": 5,
+      "rows": 2,
+      "drc": [
+        184,
+        0,
+        0,
+        0
+      ],
+      "ratlines": [
+        31,
+        0,
+        0,
+        0
+      ],
+      "crossed": [
+        10,
+        0
+      ],
+      "format": {
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "retainedFootprintVias": 0,
+      "sameCAMAsControl": 17,
+      "matchedControlBeforeRepour": true
+    },
+    {
+      "scenario": "flip",
+      "source": "f769c232c88f454200bf35a4a015e72ed550bbbe4ca9fa9f96cb251c8acfa895",
+      "candidate": "d70cc21df69443b8197234e632fbc8b6d107bd864470b293e10269f3720733c7",
+      "hash": "b92c0dd891afc2a8bb3b69f67e7f48e6fb1c5a24611c2dc5d4706886dbad67a9",
+      "angle": [
+        270,
+        90
+      ],
+      "anchors": 20,
+      "fit": 19,
+      "precise": 5,
+      "rows": 2,
+      "drc": [
+        120,
+        0,
+        0,
+        0
+      ],
+      "ratlines": [
+        33,
+        0,
+        0,
+        0
+      ],
+      "crossed": [
+        6,
+        0
+      ],
+      "format": {
+        "error": 16,
+        "warning": 0,
+        "info": 1
+      },
+      "retainedFootprintVias": 12,
+      "sameCAMAsControl": 17,
+      "matchedControlBeforeRepour": true
+    }
+  ]
+}

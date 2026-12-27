@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+检测到单颗芯片疑似错位时，按[芯片位置复核](../../CHIP.md)查看 chip.html。先询问或核对改版意图，逐项说明四种朝向的匹配数量、中心位置、1 脚、丝印、异网钻孔和穿出焊盘的同网孔。仅对已确认的 restore-chip.json 用 --request 配合 --repour 在副本试修。查看 chip-checked.html 与 poured/verified.json，报告 DRC、飞线、格式错误、未回读短线和孔盘风险。保留 HOLD。
+
 在「对照串联电阻布局与布线」中按[布件与两侧信号](../../SERIES.md)核对整组器件、连接器引脚、位置、排间距、方向和新走线。仅对已确认的 place-series.json 使用 --request 与 --repour 在副本试验。区分几何试算与原生重开结果。可用 compare-series.mjs 回放多个完整试验目录。报告原有异常、装配和电气限制，保留 HOLD。
 
 当同网封装过孔全部出现 REF_DANGLING 且 DRC 和飞线均为零，可展示[定版锁孔](../../LOCK-VIAS.md)复核页。先说明锁定孔不随器件移动，核对所有关联图页。使用确认过的 lock-board-vias.json 与 --repour 在副本执行。检查复检报告与制版输出一致性。继续编辑请回到原工程。

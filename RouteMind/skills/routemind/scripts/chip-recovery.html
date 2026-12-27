@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RouteMind · 芯片位置复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#19323d;background:#f1f5f6;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main{width:min(1184px,94%);margin:24px auto 54px}header,section,nav,footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+a{color:#016660;text-decoration:none}header b{color:#805210}h1{font-size:clamp(22px,3vw,31px);margin:12px 0 4px}p{margin:6px 0 12px}
+article{background:white;border:1px solid #d4e0e4;border-radius:14px;margin-top:16px;padding:18px}
+#diagnosis{border-left:4px solid #d1853c;background:#fff4df;padding:11px 16px;border-radius:4px}
+#diagnosis.checked{background:#e0f5ed;border-color:#19856c}
+.charts,#votes{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+#votes{grid-template-columns:repeat(4,1fr);margin-top:13px}
+#votes div{border:1px solid #cedce2;border-radius:8px;padding:10px 14px;background:white}
+#votes div.active{border-color:#168874;background:#e7f7f1}
+#votes strong{display:block;font-size:18px}
+small{color:#536975;font-size:13px}button,input,select{font:inherit}
+button,input[type=search],select{background:white;color:inherit;border:1px solid #b5c9d0;border-radius:7px;padding:7px 12px}
+button{cursor:pointer}button:hover,button:focus-visible,select:focus-visible{border-color:#076d61;outline:2px solid #96e3d0}
+.charts{margin:12px 0}.board{background:#102737;border-radius:10px;overflow:hidden}
+.board div{color:#cce2ea;padding:10px 14px;font-weight:bold}.board svg{display:block;width:100%;max-height:490px}
+svg rect.pad,svg line.track,svg circle.via{cursor:pointer}svg rect.pad:hover{stroke:white;stroke-width:2}
+#legend{justify-content:flex-start;color:#52616c;font-size:13px;gap:16px}
+#legend i{display:inline-block;width:12px;height:10px;margin-right:5px;border-radius:2px}
+#detail{padding:10px 14px;background:#f0f5f7;border-radius:8px;min-height:44px}
+#pins{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}#pins button{font-size:14px;padding:6px 9px}
+#pins button.active{color:#fff;background:#006b61}
+.scroll{max-height:344px;overflow:auto;margin-top:10px}table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e0e7ea}th{background:#f2f6f7;position:sticky;top:0}
+td button{padding:2px 8px}tr.active{background:#e2f5ec}
+#download{color:white;background:#076b60;border:none}#download:disabled{background:#92a5ad;cursor:default}
+#ack{width:18px;height:18px;vertical-align:middle}#source{overflow-wrap:anywhere;margin-top:10px}
+@media(max-width:730px){.charts{grid-template-columns:1fr}#votes{grid-template-columns:1fr 1fr}article{padding:11px}#votes div{padding:7px 10px}input[type=search]{width:100%}}
+</style></head>
+<body><main>
+<header><a href="index.html">← RouteMind / 检查报告</a><b>HOLD · 待人工复核</b></header>
+<h1 id="title"></h1>
+<p id="summary"></p>
+<div id="diagnosis" role="status"></div>
+<div id="votes" aria-label="四种封装朝向与独立线头的匹配数"></div>
+<article>
+<section><strong>固定走线与芯片焊盘</strong><button id="reset">显示全部焊盘</button></section>
+<div class="charts">
+<div class="board"><div id="old"></div><svg id="before" aria-label="原板焊盘与走线"></svg></div>
+<div class="board"><div id="proposed"></div><svg id="after" aria-label="恢复位置与原走线"></svg></div>
+</div>
+<nav id="legend"><span><i style="background:#e0aa66"></i>原有铜线</span><span><i style="background:#e76d71"></i>异网钻孔接触</span>
+<span><i style="background:#6fd7c4"></i>同网接触</span><span><i style="background:#879eac"></i>未接网络</span><span>圆环为过孔，白点标记 1 脚</span></nav>
+<p id="detail" aria-live="polite"></p>
+<small>点击任一焊盘、线或孔可联动高亮。图中只显示本芯片矩形焊盘及附近顶层线和通孔。铜区、周边元件、阻焊和丝印请在 EDA 中查看。</small>
+</article>
+<article>
+<strong id="cross"></strong>
+<div id="pins"></div>
+<strong id="edges"></strong>
+<div id="drills" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 18px"></div>
+<section><strong>逐脚核对</strong><input type="search" id="search" placeholder="查位号、脚号或网络" aria-label="查找引脚">
+<select id="filter" aria-label="按证据筛选"><option value="all">全部焊盘</option><option value="open">原生断路</option><option value="anchor">参与定位</option><option value="cross">异网孔盘接触</option><option value="nc">未接网络</option></select></section>
+<div class="scroll"><table><thead><tr><th>引脚</th><th>网络</th><th>原中心 → 恢复中心 · mil</th><th>原板断路</th><th>线头偏差 · mil</th><th>恢复后接触数</th></tr></thead><tbody id="rows"></tbody></table></div>
+<small>定位只使用同网的独立顶层线头。偏差是线头到恢复后焊盘中心的距离，超过 0.08 mil 不计入该朝向的匹配数。接触数只统计已解析的同网走线和过孔。</small>
+</article>
+<article>
+<strong>修复范围与保留项</strong>
+<p id="scope"></p><p id="warning"></p>
+<footer id="actions"><label><input id="ack" type="checkbox"> 已核对芯片方向、1 脚和附属文字，确认在独立副本试修</label><button id="download" disabled>导出修复请求</button></footer>
+<small id="source"></small>
+</article>
+</main><script>
+const {request:r,view:v,verified:z}=/*DATA*/;
+const $=id=>document.getElementById(id),m=r.pose,fmt=p=>p.map(n=>+n.toFixed(4)).join(', '),cross=t=>r.crossed.filter(x=>x.land===t.label);
+let focus=null;
+function add(parent,tag,s){
+ const e=document.createElement(tag);e.textContent=s;parent.append(e);return e;
+}
+$('title').textContent=m.ref+(z?' · 位置与朝向已复检':' · 疑似封装错位');
+$('summary').textContent='中心从 ('+fmt(m.from)+') 移至 ('+fmt(m.to)+') mil　·　角度 '+m.angle+'° → '+m.target+'°　·　'+r.anchors.length+' 条独立线头参与定位';
+$('diagnosis').textContent=z?'重开后 DRC '+z.drc[0]+' → 0，飞线 '+z.ratlines[0]+' → 0，异网孔盘接触 '+z.crossed[0]+' → 0。核对 '+z.pins+' 个逻辑引脚、'+z.drills+' 处钻孔与 '+z.files+' 份制版文件。':
+ '原板有 '+v.clearance+' 项间距违规、'+v.broken+' 项连接错误和 '+v.ratlines+' 条飞线。当前为几何试算，请先确认移动意图。';
+if(z){$('actions').style.display='none';$('diagnosis').className='checked'}
+for(const t of m.attempts.toSorted((a,b)=>a.angle-b.angle)){
+ const block=add($('votes'),'div','');
+ if(t.turn===m.turn)block.className='active';
+ add(block,'strong',t.angle+'°　'+t.count+' / '+r.anchors.length);
+ add(block,'small',t.turn===m.turn?'选中 · '+t.precise+' 个精确线头':'匹配的独立线头');
+}
+$('old').textContent='原板　'+m.angle+'°';
+$('proposed').textContent=(z?'复检副本':'建议位置')+'　'+m.target+'°';
+$('cross').textContent='原板有 '+r.crossed.length+' 处钻孔碰到异网焊盘';
+$('scope').textContent='仅修改 '+r.edited.length+' 条记录，保留原走线、过孔、网表及原理图。'+r.edited.map(e=>e.field+'（层 '+e.layer+'）').join('、')+'。'+
+ v.omitted.map(o=>o.net+' 有 '+o.mil+' mil 短线仅见于板图文件，未计入宿主线长。').join('')+
+ '原有格式错误 '+v.formats.error+' 项，警告 '+v.formats.warning+' 项，信息 '+v.formats.info+' 项。'+
+ (z?.retainedFootprintVias?'保留其他器件的 '+z.retainedFootprintVias+' 个封装过孔。':'');
+$('warning').textContent=z?'恢复后仍有 '+z.sameNetHoles+' 处同网孔盘接触，其中 '+z.edgeHoles+' 处钻孔穿出焊盘边缘。'+z.warning:
+ '请核对封装方向和丝印层，确认线头没有被误改。导出后将 restore-chip.json 拖回 jhh.cmd，选择同一原工程并允许重铺。';
+$('source').textContent='原板 SHA-256　'+r.sha256+(z?'　复检副本　'+z.hash:'');
+function pick(t){focus=focus===t?null:t;render()}
+function plot(id,after){
+ const s=$(id),[x,y,X,Y]=v.box;
+ s.replaceChildren();s.setAttribute('viewBox',[x,-Y,X-x,Y-y].join(' '));
+ function draw(tag,a,t){
+  const e=document.createElementNS(s.namespaceURI,tag);
+  for(const [k,v] of Object.entries(a))e.setAttribute(k,v);
+  if(t){e.onclick=()=>pick(t);const title=document.createElementNS(s.namespaceURI,'title');title.textContent=t.label+'　'+(t.net||'未接网络');e.append(title)}
+  s.append(e);
+ }
+ const [cx,cy]=after?m.to:m.from;
+ for(let gx=Math.ceil(x/40)*40;gx<X;gx+=40)draw('line',{x1:gx,x2:gx,y1:-Y,y2:-y,stroke:'#1e3949','stroke-width':.6});
+ for(let gy=Math.ceil(y/40)*40;gy<Y;gy+=40)draw('line',{x1:x,x2:X,y1:-gy,y2:-gy,stroke:'#1e3949','stroke-width':.6});
+ for(const q of v.copper.filter(t=>!t.hole)){
+  const t=v.ports.find(p=>p.net===q.net),active=!focus||focus.net===q.net;
+  draw('line',{class:'track',x1:q.a[0],y1:-q.a[1],x2:q.b[0],y2:-q.b[1],stroke:'#e0aa66','stroke-linecap':'round','stroke-width':q.r*2,opacity:active?.8:.15},t);
+ }
+ for(const t of v.ports){
+  const [x,y,X,Y]=after?t.box:t.oldBox,active=!focus||focus===t;
+  const color=!after&&cross(t).length?'#f17376':!t.net?'#879eac':after&&t.touching.length?'#6fd7c4':t.open?'#e6b868':'#92b3cf';
+  draw('rect',{class:'pad',x,y:-Y,width:X-x,height:Y-y,fill:color,'fill-opacity':active?.45:.1,stroke:focus===t?'white':color,'stroke-width':focus===t?2:1,opacity:active?1:.4},t);
+  if(t.label===m.ref+'.1')draw('circle',{cx:(x+X)/2,cy:-(y+Y)/2,r:3.1,fill:'white','pointer-events':'none'});
+ }
+ for(const q of v.copper.filter(t=>t.hole)){
+  const bad=!after&&r.crossed.find(a=>a.via===q.id),t=v.ports.find(p=>bad?bad.land===p.label:p.touching.includes(q.id));
+  const edge=after&&t?.holes.some(h=>h.id===q.id&&h.marginMil<0);
+  const opacity=!focus||t===focus||q.net===focus.net?1:.3;
+  if(edge)draw('circle',{cx:q.a[0],cy:-q.a[1],r:q.r+2,stroke:'#ffda61','stroke-dasharray':'3 2','stroke-width':1.2,fill:'none',opacity});
+  draw('circle',{class:'via',cx:q.a[0],cy:-q.a[1],r:(q.r+q.hole/2)/2,fill:'#0d2031',stroke:bad?'#ff7774':'#e5c583','stroke-width':q.r-q.hole/2,opacity},t);
+ }
+ if(focus){
+  const p=after?focus.to:focus.at;
+  draw('circle',{cx:p[0],cy:-p[1],r:11,stroke:'white','stroke-width':1.8,fill:'none','pointer-events':'none'});
+ }
+}
+function render(){
+ plot('before',false);plot('after',true);
+ $('detail').textContent=focus?focus.label+'　'+(focus.net||'未接网络')+'　'+fmt(focus.at)+' → '+fmt(focus.to)+' mil　'+cross(focus).map(t=>'原板碰到 '+t.viaNet+' 过孔').join('、'):'选一个引脚查看原板和恢复位置，或从下方的异网接触列表定位。';
+ $('pins').replaceChildren();
+ for(const q of r.crossed){
+  const p=v.ports.find(t=>t.label===q.land),btn=add($('pins'),'button',q.land+' × '+q.viaNet);
+  btn.onclick=()=>pick(p);if(focus===p)btn.className='active';
+ }
+ $('drills').replaceChildren();
+ const edge=v.ports.flatMap(p=>p.holes.filter(t=>t.marginMil<0).map(t=>({p,t})));
+ $('edges').textContent=(z?'复检位置':'预计恢复位置')+'有 '+edge.length+' 处同网钻孔穿出焊盘边缘，黄色虚线圈标记';
+ for(const {p,t} of edge){
+  const btn=add($('drills'),'button',p.label+'　穿出 '+(-t.marginMil)+' mil');
+  btn.onclick=()=>pick(p);
+  if(focus===p)btn.style.background='#fff1c2';
+ }
+ $('rows').replaceChildren();
+ for(const t of v.ports.toSorted((a,b)=>a.label.localeCompare(b.label,'zh',{numeric:true}))){
+  if(!(t.label+' '+t.net).toLowerCase().includes($('search').value.toLowerCase().trim()))continue;
+  if(!({all:true,open:t.open,anchor:t.residual!==null,cross:cross(t).length,nc:!t.net})[$('filter').value])continue;
+  const row=add($('rows'),'tr','');if(t===focus)row.className='active';
+  add(add(row,'td',''),'button',t.label).onclick=()=>pick(t);
+  for(const s of [t.net||'未接网络',fmt(t.at)+' → '+fmt(t.to),t.open?'是':'—',t.residual??'—',t.touching.length])add(row,'td',s);
+ }
+}
+$('filter').onchange=render;$('search').oninput=render;
+$('reset').onclick=()=>{focus=null;$('filter').value='all';$('search').value='';render()};
+$('ack').onchange=()=>{$('download').disabled=!!z||!$('ack').checked};
+$('download').onclick=()=>{
+ if(z||!$('ack').checked)return;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));
+ a.download='restore-chip.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+render();
+</script></body></html>

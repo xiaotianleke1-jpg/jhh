@@ -137,6 +137,14 @@ if(r.moveCount&&!r.failed&&(!t||t.moves)){
   el($('plan'),'small','旧铺铜间距报错 '+m.drc[1]+' 项，重铺及重开后均为 0。核对 '+m.vias+' 个过孔、'+m.layers+' 层铜图与 '+m.drills+' 个钻孔。');
  }
 }
+if(r.chip&&!r.failed&&(!t||t.chip)){
+ const c=r.chip,v=t?.chip;
+ $('title').textContent=c.ref+(v?' 已恢复并重开复检':' 疑似错位 · 有可复核的位置');
+ $('result').textContent=c.anchors+' 个独立线头参与定位。封装角度 '+c.from+'° → '+c.to+'°，原板异网孔盘接触 '+c.crossed+' 处。';
+ $('why').textContent=v?'查看 poured 副本。'+v.warning:'请在对照页核对封装方向和引脚后导出请求。普通试修不会移动芯片。';
+ el($('plan'),'p','芯片位置专项检查保留全部原线，未运行通用差分线头和铜桥检查。');
+ if(v)el($('plan'),'p','重开后 DRC 和飞线均为 0。保留 '+v.sameNetHoles+' 处同网孔盘接触，其中 '+v.edgeHoles+' 处钻孔穿出焊盘边缘。');
+}
 if(r.seriesCount&&!r.failed&&(!t||t.series)){
  const v=t?.series;
  $('title').textContent=v?v.moves.length+' 只串联电阻和 '+v.routes.length+' 条信号网已布局布线并复检':'串联电阻自动布局与布线 · '+r.seriesCount+' 组候选';

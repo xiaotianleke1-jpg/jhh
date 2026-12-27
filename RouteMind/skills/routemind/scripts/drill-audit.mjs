@@ -113,7 +113,7 @@ export function verifyFlashes(lands,flashes,metal,np,onPad,embedded){
  check(!expected.length,'光绘与钻孔未确认全部交叠');
  return {flashes:used.size,intersections:count};
 }
-function boardEvidence(src,data,sch,readOnly=false,diagnose=false){
+function boardEvidence(src,data,sch,readOnly=false,diagnose=false,displaced){
  const scan=schematicCheck(src,data,sch),b=parseBoard(src);
  check(!scan.issues.length&&!scan.channels.length&&!b.ignored.length&&!b.guardFailures.length,'先核对原理图、通道与未建模图元');
  const geo=captureGeometry(src,data,scan.summary),status=inspected(data.drc,data.net.value.target);
@@ -137,7 +137,12 @@ function boardEvidence(src,data,sch,readOnly=false,diagnose=false){
   const {width,height,radius}=raw.defaultPad,pin=pins.get(p.id),xy=rel(row.xy);
   check(pin[8]===({RECT:'R',OVAL:'O',ELLIPSE:'C'})[row.kind]&&close(pin[9],width)&&close(pin[10],height)&&
    close((p.angle-pin[13])/360,Math.round((p.angle-pin[13])/360)),'飞针焊盘尺寸或方向不符 '+label);
-  sites.push({component:c.id,label,net:p.net,layer:p.layer,kind:row.kind,hole:row.hole,angle:p.angle,xy:row.xy,width,height,radius});
+  // The host can report 270 degrees as -90.00000000000001. Round only
+  // floating point noise at a right angle, after comparing the probe table.
+  check(Number.isFinite(p.angle),'原生焊盘角度无效 '+label);
+  const axis=Math.round(p.angle/90)*90;
+  const angle=Math.abs(p.angle-axis)<1e-9?axis:p.angle;
+  sites.push({component:c.id,label,net:p.net,layer:p.layer,kind:row.kind,hole:row.hole,angle,xy:row.xy,width,height,radius});
   if(row.hole){
    const d=raw.hole.width;
    check(row.hole==='ROUND'&&row.plated&&d>0&&raw.hole.height===d&&close(pin[11],d)&&close(pin[12],d)&&
@@ -162,7 +167,7 @@ function boardEvidence(src,data,sch,readOnly=false,diagnose=false){
   return circle(t.id,rel(t.a),t.value.holeDiameter);
  });
  const boardVias=vias.length;
- const onPad=[];
+ const onPad=[],crossed=[];
  for(const v of embedded)vias.push(circle(v.ref+'.'+v.local,v.xy,v.diameter));
  const read=k=>drillFile(files.get('Drill_'+k+'.DRL'),k);
  const metal=read('PTH_Through'),np=read('NPTH_Through');
@@ -177,7 +182,12 @@ function boardEvidence(src,data,sch,readOnly=false,diagnose=false){
   check(!mountHoles.some(touches)&&!through.some(touches),'额外钻孔接触贴片焊盘 '+site.label);
   for(const v of vias.filter(touches)){
    const inside=byId.get(v.id),t=b.items.get(v.id);
-   check(inside?(!t&&inside.land===site.label):t?.via&&t.net&&t.net===site.net,
+   if(readOnly&&displaced&&site.component===displaced&&!inside&&t?.via&&t.net&&t.net!==site.net){
+    const pad=host.get(state.rows.find(p=>p.ref+'.'+p.num===site.label)?.hostId)?.p;
+    check(pad&&pad.parent===displaced&&status.rows.some(e=>e.errorType==='Clearance Error'&&
+     e.objs?.includes(v.id)&&e.objs.includes(pad.id)),'缺少异网接触的原生间距证据 '+site.label);
+    crossed.push({land:site.label,padNet:site.net,via:v.id,viaNet:t.net});
+   }else check(inside?(!t&&inside.land===site.label):t?.via&&t.net&&t.net===site.net,
     '与贴片焊盘相交的过孔网络不符 '+site.label);
    if(!inside)onPad.push({land:site.label,net:t.net,id:v.id,xy:v.xy,diameter:v.diameter,
     marginMil:+holeMargin(site,v.xy,v.diameter).toFixed(5)});
@@ -205,7 +215,16 @@ function boardEvidence(src,data,sch,readOnly=false,diagnose=false){
  for(const label of labels)check(sites.filter(p=>p.label===label).length===1,'多焊盘编号不能唯一定位 '+label);
  const details={exposure,focus,embedded,onPad,offsets,aliases,boardVias,mounts:np.length,through:through.length,total:metal.length+np.length,
   pads:sites.length,probeRows:probe.pins.rows.length,viaFindings:dangling.length,format:geo.format};
- return {scan,geo,details,groups:[...groups.values()],virtual,status,origin};
+ return {scan,geo,details,groups:[...groups.values()],virtual,status,origin,crossed};
+}
+// Only for a suspected displaced component on the broken input. Keep all
+// mismatched drill contacts visible. Never use this to approve an output.
+export function displacedEvidence(src,data,sch,component){
+ check(typeof component==='string'&&component.length,'需要疑似错位器件');
+ const {details,geo,status,groups,scan,crossed}=boardEvidence(src,data,sch,true,false,component);
+ check(!groups.length&&status.rats.length&&details.embedded.every(v=>v.component!==component),
+  '错位复核需有飞线，目标器件不得含封装过孔，须先核实零孔焊盘');
+ return {details,geo,status,scan,crossed};
 }
 // For inspection with existing DRC errors. No virtual PCB, alternate pad
 // state or executable repair request leaves this boundary.
