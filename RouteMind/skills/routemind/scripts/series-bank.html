@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RouteMind · 串联电阻布局布线</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#173140;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main{width:min(1180px,94%);margin:auto;padding:28px 0 44px}
+h1{font-size:clamp(22px,4vw,32px);margin:6px 0}p{margin:6px 0 12px}small{color:#506574}
+header,nav,section,#keys{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header,section{justify-content:space-between}
+a{color:#006855;text-decoration:none}header b{letter-spacing:.08em;color:#875109}
+button,select{font:inherit;border-radius:7px;border:1px solid #bdcbd1;background:white;padding:8px 14px;color:inherit;cursor:pointer}
+button[aria-pressed=true]{border-color:#07796a;background:#e4f7f1;color:#005649;box-shadow:inset 0 0 0 1px #07796a}
+button:hover{border-color:#07796a}button:focus-visible,select:focus-visible{outline:3px solid #4598ce}
+article{border:1px solid #d3dde3;background:white;border-radius:14px;margin:18px 0;padding:18px}
+#stage{display:block;background:#102635;border-radius:10px;width:100%;margin:14px auto 10px}
+#keys{font-size:13px;gap:16px}i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:5px}
+#finding{background:#fff3dd;padding:10px 14px;border-radius:8px;margin-top:12px;color:#754313}
+#finding.checked{background:#dbf3e9;color:#075941}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid #e4ebef}th{color:#526676}td button{padding:3px 10px}
+tr[data-active=true]{background:#e6f6f0}#export{background:#006859;color:white;border:none}#export:disabled{background:#9aaab1;cursor:default}
+input{width:17px;height:17px;vertical-align:middle}#details{min-height:26px}footer{color:#536a75;overflow-wrap:anywhere;font-size:13px}
+@media(max-width:620px){article{padding:11px}nav button{font-size:13px;padding:7px 9px}#keys{gap:7px}}
+</style></head>
+<body><main>
+<header><a href="index.html">← RouteMind / 检查报告</a><b>HOLD · 待人工复核</b></header>
+<h1>串联电阻布局与两侧布线</h1>
+<p>按连接器的引脚顺序排布，保留电阻方向和位号偏移。切换方案可比较两排焊盘的间距、总线长和过孔数。</p>
+<nav id="variants" aria-label="布局方案"></nav>
+<div id="finding" role="status"></div>
+<article>
+<section><strong id="stats"></strong><label>显示铜层　<select id="layer"><option value="all">全部</option></select></label></section>
+<svg id="stage" role="img" aria-label="候选器件、信号焊盘与新增铜线局部图"></svg>
+<div id="keys"></div>
+<p id="details"></p>
+<small>只画参与布线的焊盘和新增走线。焊盘中心用圆点表示，虚线表示电阻焊盘外接框。其他铜、元件外形和丝印请在 EDA 中核对。</small>
+</article>
+<article>
+<section><strong>逐路对照 · 坐标单位 mil</strong><button id="all">查看全部通道</button></section>
+<div class="scroll"><table><thead><tr><th>高亮</th><th>引脚 / 支路</th><th>输入 → 输出</th><th>原位置 → 目标位置</th><th>角度</th><th>两侧线长</th><th>过孔</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="note"></p>
+<section id="controls"><label><input id="accept" type="checkbox"> 我已核对整组器件、位置与走线，确认在独立副本试验</label>
+<button id="export" disabled>导出整组请求</button></section>
+</article>
+<footer id="source"></footer>
+</main><script>
+const {options,verified:initial,others}=/*DATA*/;
+const results=initial?[initial,...others]:[];
+if(others.length)document.querySelector('header a').replaceWith('RouteMind / 多次复检对照');
+const $=id=>document.getElementById(id),svg=$('stage'),fmt=n=>Number(n.toFixed(2)),coord=p=>p.map(fmt).join(', ');
+const plans=options.plans;
+let choice=initial?plans.findIndex(p=>p.request.placed===initial.placed):0,focus=null;
+function el(parent,tag,value){
+ const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;
+}
+function draw(tag,attrs,text){
+ const e=document.createElementNS(svg.namespaceURI,tag);
+ for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
+ if(text)e.textContent=text;svg.append(e);
+}
+const color=k=>k===1?'#ff927e':k===2?'#71c0ff':'#bfa2ff',layerName=k=>k===1?'顶层':k===2?'底层':'内层 ID '+k;
+const vias=r=>r.after.filter(t=>t[0]==='via').length;
+const size=r=>r.reduce((s,t)=>s+t.newMil,0);
+function render(){
+ const p=plans[choice],{moves,routes,gap,sha256,placed}=p.request;
+ const verified=results.find(v=>v.placed===placed),done=!!verified;
+ for(const [i,t] of [...$('variants').children].entries())t.setAttribute('aria-pressed',String(choice===i));
+ $('finding').className=done?'checked':'';
+ $('finding').textContent=done?'此方案已在副本重开复检。布件、布线、重铺、重开四阶段的 DRC 为 '+verified.drc.join(' → ')+'，飞线为 '+verified.ratlines.join(' → ')+'。'+verified.warning:
+ '仅完成几何试算，未在此报告中通过原生复检。请检查装配空间、丝印、回流与工艺。';
+ if(initial)$('controls').style.display='none';
+ const spec=routes[0].spec,layer=$('layer').value;
+ $('stats').textContent=moves.length+' 只电阻 · '+routes.length+' 条信号网 · '+p.lines+' 段线 · '+p.vias+' 个孔 · '+fmt(p.mil)+' mil';
+ const group=m=>routes.filter(r=>[m.input,m.output].includes(r.net));
+ const selected=moves.find(m=>m.ref===focus),active=r=>!selected||[selected.input,selected.output].includes(r.net);
+ $('details').textContent=selected?selected.ref+'　'+group(selected).map(r=>r.net+'　'+r.pads.map(t=>t.label).join(' / ')+'　'+fmt(r.newMil)+' mil').join('　 · 　'):
+  '选择下方位号，单独查看一只电阻两侧的焊盘和走线。';
+ svg.replaceChildren();
+ const pts=routes.flatMap(r=>r.pads.map(p=>p.center).concat(r.after.flatMap(t=>t[0]==='via'?[t[1]]:[t[1],t[2]])));
+ const box=[0,1].map(i=>pts.map(p=>p[i]*(i?-1:1))).map(v=>[Math.min(...v)-54,Math.max(...v)+54]);
+ const [[x,X],[y,Y]]=box;
+ svg.setAttribute('viewBox',[x,y,X-x,Y-y].join(' '));
+ for(const r of routes.toSorted((a,b)=>Number(active(a))-Number(active(b)))){
+  const opacity=active(r)?1:.14;
+  for(const [k,a,b,w] of r.after){
+   if(k==='via')draw('circle',{cx:a[0],cy:-a[1],r:b/2,fill:'#ffdb81',stroke:'#152a39','stroke-width':2,opacity});
+   else if(layer==='all'||layer===String(k))draw('line',{x1:a[0],y1:-a[1],x2:b[0],y2:-b[1],stroke:color(k),'stroke-linecap':'round','stroke-width':w,opacity});
+  }
+  for(const {center:[x,y]} of r.pads)draw('circle',{cx:x,cy:-y,r:8,fill:'#f4fafb',stroke:'#173443','stroke-width':2,opacity});
+ }
+ for(const m of moves){
+  const [x,y,X,Y]=m.box,stroke=!selected||focus===m.ref?'#6feac5':'#678491';
+  draw('rect',{x:x-4,y:-Y-4,width:X-x+8,height:Y-y+8,rx:6,stroke,'stroke-width':2,fill:'none','stroke-dasharray':'6 4'});
+  draw('text',{x:X+9,y:-(Y+y)/2+20,fill:stroke,'font-size':17,stroke:'#102635','paint-order':'stroke','stroke-width':4},m.ref);
+ }
+ $('rows').replaceChildren();
+ for(const m of moves){
+  const lines=group(m),row=el($('rows'),'tr','');row.dataset.active=m.ref===focus;
+  const btn=el(el(row,'td',''),'button',m.ref);btn.setAttribute('aria-pressed',String(focus===m.ref));
+  btn.onclick=()=>{focus=focus===m.ref?null:m.ref;render()};
+  for(const t of [m.pin+' / '+m.tap,m.input+' → '+m.output,coord(m.from)+' → '+coord(m.to),m.angle+'°',fmt(size(lines)),lines.reduce((s,r)=>s+vias(r),0)])el(row,'td',t);
+ }
+ $('note').textContent='排间净距 '+gap+' mil，线宽 '+spec.width+' mil，过孔外径 / 钻径 '+spec.diameter+' / '+spec.hole+' mil。工程坐标显示至小数点后两位。'+
+  (done?'格式提示 '+verified.format.info+' 项，文件中有 '+verified.diskOnly+' 段线未出现在宿主走线清单中，请人工复核。':'');
+ $('source').textContent='板图 SHA-256　'+sha256+(done?'　复检副本 SHA-256　'+verified.hash:'')+
+  '　·　'+(initial?'切换方案只改变当前视图。':'导出后，在试修时选择 place-series.json 并启用重铺。');
+}
+for(const [i,p] of plans.entries()){
+ const r=p.request,t=el($('variants'),'button',r.gap+' mil　'+fmt(p.mil)+' mil / '+p.vias+' 孔'+(results.some(v=>v.placed===r.placed)?'　已复检':''));
+ t.onclick=()=>{choice=i;$('accept').checked=false;$('export').disabled=true;render()};
+}
+for(const k of plans[0].request.routes[0].spec.layers){
+ el($('layer'),'option',layerName(k)).value=k;
+ const entry=el($('keys'),'span','');el(entry,'i','').style.background=color(k);entry.append(layerName(k));
+}
+for(const [name,c] of [['过孔','#ffdb81'],['电阻位置','#39bb95']]){
+ const entry=el($('keys'),'span','');el(entry,'i','').style.background=c;entry.append(name);
+}
+$('all').onclick=()=>{focus=null;render()};
+$('layer').onchange=render;
+$('accept').onchange=()=>{$('export').disabled=!!initial||!$('accept').checked};
+$('export').onclick=()=>{
+ if(initial||!$('accept').checked)return;
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(plans[choice].request,null,2)],{type:'application/json'}));
+ a.download='place-series.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+render();
+</script></body></html>

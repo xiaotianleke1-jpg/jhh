@@ -26,6 +26,7 @@ import {viaProbeNets,packagePlan,packagePage,verifyPackage} from './package-link
 import {floatingPlan,verifyFloating} from './floating-vias.mjs';
 import {lockPlan,verifyLocked,lockPage} from './lock-vias.mjs';
 import {wireOptions,wirePlan,verifySignals} from './wire-signals.mjs';
+import {seriesOptions,seriesPlan,checkRow,verifySeries,seriesPage} from './series-bank.mjs';
 import {reviewCopper,planePlan,verifyPlane} from './plane.mjs';
 import {copperPage} from './copper-page.mjs';
 import {treeOptions,treePlan,treePage} from './tree-route.mjs';
@@ -70,7 +71,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
- let original,channels,padPreview,trees,copper,stitch,signals,packages,lock;
+ let original,channels,padPreview,trees,copper,stitch,signals,packages,lock,series;
  if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
@@ -119,17 +120,30 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
    }
    const pendingNets=[...new Set(report.opens.map(r=>r.net))];
    const hasLeads=b.shapes.some(t=>pendingNets.includes(t.net));
+   const pendingRow=!hasLeads&&pendingNets.length>=4&&pendingNets.length<=12&&
+    pendingNets.length%2===0&&report.ratlines===2*pendingNets.length&&report.drc===3*pendingNets.length&&
+    report.errors.every(e=>e.type==='Connection Error')&&report.errors.filter(e=>e.kind==='TH Pad').length*2===pendingNets.length;
    const pendingSignals=report.ratlines>0&&report.drc>report.ratlines&&report.drc<=96&&pendingNets.length<=6&&
     report.errors.every(e=>e.type==='Connection Error')&&pendingNets.every(net=>
      b.features.filter(f=>f.net===net&&f.kind==='PAD'&&f.layer===1).length>=3&&
      b.shapes.every(t=>t.net!==net||t.via||t.layer===1));
    if(!original.issues.length&&!original.channels.length&&data.cam&&
-      !packages?.view.changes.length&&(pendingSignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
+      !packages?.view.changes.length&&(pendingRow||pendingSignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
     if(report.ratlines===1&&report.drc===2)
      stitch=attempt('地网补孔条件',()=>planePlan(src,data,schematic));
     copper=stitch?.review??attempt('铜层、封装过孔与钻孔',()=>reviewCopper(src,data,schematic));
     if(copper){
      report.copper=copper.report;
+     if(pendingRow&&(!request||request.action==='place-series')){
+      log('按连接器引脚和固定支路排列板外串联电阻，联合试布两侧信号');
+      series=attempt('串联电阻自动布局与布线',()=>seriesOptions(src,data,schematic,copper));
+      if(series){
+       const {moves}=series.plans[0].request;
+       report.seriesCount=series.plans.length;
+       report.actions.push({type:'place-series',items:moves.map(t=>t.ref)});
+       page('series.html','对照串联电阻布局与布线',seriesPage(series));
+      }
+     }
      if(pendingSignals&&!stitch&&(!request||request.action==='wire-signals')){
       log('识别未布线的多端信号，核对飞线和焊盘并试算线宽');
       signals=attempt('多端信号自动布线',()=>wireOptions(src,data,schematic,copper,request?.zones,request?request.minimums:[]));
@@ -267,7 +281,37 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(['move-vias','route-trees','stitch-plane','wire-signals'].includes(request?.action)){
+  if(request?.action==='place-series'){
+   try{
+    check(repour&&series?.plans.some(p=>equal(p.request,request)),'须选择本次试算的完整布局与布线方案并指定 --repour');
+    const staged=seriesPlan(src,data,schematic,request);
+    save('selected.json',request);unchanged();
+    log('在布件副本中复核位号、引脚、铜层与飞线');
+    const mid=inspect(join(dir,'placed'),meta,staged.placed,witness,undefined,true,schematic).data;
+    for(const [k,v] of Object.entries(mid))save('placed/host-'+k+'.json',JSON.stringify(v));
+    checkRow(staged,src,data,schematic,mid);
+    unchanged();
+    log('连接串联电阻两侧信号，在独立工程重铺并重开');
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,staged.candidate,undefined,schematic);
+    save('rebuild/repour.json',raw);unchanged();
+    const isolated=isolatePours(staged.candidate,saved,raw,true,true).candidate;
+    const final=join(dir,'poured');
+    const last=inspect(final,meta,isolated,request.routes.map(t=>t.net),undefined,true,schematic).data;
+    for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
+    const reopened=project(final);
+    check(reopened.src===isolated&&reopened.schematic?.digest===schematic.digest,'布局布线副本或原理图已改变');
+    const {verified:v,after,review}=verifySeries(src,data,schematic,request,mid,staged.candidate,saved,raw,isolated,last);
+    reopened.unchanged();unchanged();
+    save('poured/verified.json',v);save('recheck.json',v);
+    page('series-checked.html','复核已布器件与两侧信号',seriesPage(series,v));
+    page('copper-checked.html','布局布线后的铜区',copperPage(review,null,null,v));
+    report.trial={type:request.action,items:v.items,hash:v.hash,schematic:after.summary,series:v,drc:0,ratlines:0,
+     warning:v.warning,poured:{hash:v.hash,changed:v.repoured,outlines:v.outlines,drc:0,ratlines:0}};
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'布局布线复检未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(['move-vias','route-trees','stitch-plane','wire-signals'].includes(request?.action)){
    const signal=request.action==='wire-signals',tree=request.action==='route-trees',plane=request.action==='stitch-plane';
    const label=signal?'多端信号自动布线':plane?'地网补孔':tree?'整网重布':'移孔';
    try{

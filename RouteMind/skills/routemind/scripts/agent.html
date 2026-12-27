@@ -115,6 +115,7 @@ if(r.copper){
  el($('plan'),'p','原板光绘复核　'+c.plots.layers+' 层 · '+c.plots.tracks+' 段线 · '+c.plots.viaFlashes+' 次过孔曝光 · '+c.pins+' 条飞针记录');
  for(const g of c.groups)el($('plan'),'small',g.ref+'　'+g.mappings+' 条映射 = '+g.pads+' 个焊盘 + '+g.holes.length+' 个封装过孔');
  if(c.embedded)el($('plan'),'small','含封装过孔的板图使用专项检查。通用铜桥和差分线头检查未运行。');
+ if(c.diskOnly)el($('plan'),'small','文件中有 '+c.diskOnly+' 段线未出现在宿主走线清单中。请在 EDA 中复核，专项检查保留这些记录。');
  if(!r.failed&&r.actions.some(a=>a.type==='stitch-plane')&&(!t||t.plane)){
   $('title').textContent=t?'地网补孔已复检':'地网断路 · 可试算补孔';
   $('result').textContent=t?t.items.join('、')+'。'+t.warning:'打开「查看地网断路和补孔」，核对底层铜区与顶层补线，再导出请求。';
@@ -134,6 +135,16 @@ if(r.moveCount&&!r.failed&&(!t||t.moves)){
   $('why').textContent='请核对 poured 副本。rebuild 是重铺中间文件。';
   el($('plan'),'p','板级过孔交叠 '+m.overlaps.join(' → ')+'　孔边伸出 '+m.edges.join(' → ')+'　走线 '+m.tracks.join(' → ')+' 段。');
   el($('plan'),'small','旧铺铜间距报错 '+m.drc[1]+' 项，重铺及重开后均为 0。核对 '+m.vias+' 个过孔、'+m.layers+' 层铜图与 '+m.drills+' 个钻孔。');
+ }
+}
+if(r.seriesCount&&!r.failed&&(!t||t.series)){
+ const v=t?.series;
+ $('title').textContent=v?v.moves.length+' 只串联电阻和 '+v.routes.length+' 条信号网已布局布线并复检':'串联电阻自动布局与布线 · '+r.seriesCount+' 组候选';
+ $('result').textContent=v?v.warning:'按连接器脚位和板内固定支路放置电阻。打开对照页，核对器件、间距和走线后导出请求。';
+ $('why').textContent=v?'请人工复核 poured 目录。placed 和 rebuild 都是中间副本。':'候选仅完成几何试算。普通试修不会移动器件。';
+ if(v){
+  el($('plan'),'p',v.moves.map(m=>m.ref).join('、')+'　间距 '+v.gap+' mil　新增 '+v.addedLines+' 段走线、'+v.addedVias+' 个通孔');
+  el($('plan'),'p','布件后、布线后、重铺后、重开后　DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → '));
  }
 }
 if(r.signalCount&&!r.failed&&(!t||t.signals)){

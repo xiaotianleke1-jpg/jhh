@@ -1,0 +1,97 @@
+{
+  "sample": "FOC840 / off-board series resistors, both sides unrouted",
+  "status": "HOLD",
+  "sha256": "9fdc7889d70e219b88a423fff3699d87ae21b74d15b9fbfe68c0e45da7a61d1b",
+  "stagedComponents": 6,
+  "signals": 12,
+  "signalPads": 36,
+  "inputs": {
+    "drc": 36,
+    "ratlines": 24
+  },
+  "stages": [
+    "placed",
+    "routed",
+    "repoured",
+    "reopened"
+  ],
+  "ratlines": [
+    24,
+    0,
+    0,
+    0
+  ],
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "width": 10,
+  "hole": 11.811,
+  "diameter": 19.685,
+  "layers": 4,
+  "addedVias": 4,
+  "repoured": 49,
+  "drills": [
+    608,
+    612
+  ],
+  "protectedGroups": 49,
+  "flashes": 2340,
+  "diskOnly": 1,
+  "probeRows": 741,
+  "pins": 711,
+  "variants": [
+    {
+      "gapMil": 18,
+      "placed": "e1aff1c1347ef759085c96c4f6c8378668ba9a52c673c8681680662b25e05919",
+      "hash": "49f9c2bdd8827ecaab7cf1cf5173a7f0a39559f26d83ee8e7090878cfb6c3435",
+      "addedLines": 65,
+      "totalMil": 3895.5855,
+      "drc": [
+        36,
+        15,
+        0,
+        0
+      ],
+      "tracks": [
+        1391,
+        1456
+      ]
+    },
+    {
+      "gapMil": 24,
+      "placed": "e8dbb105779e4e220f32614be1fbeefb553d760c71c99e24eae18a76faffd907",
+      "hash": "68c3082c0b9be498b2525da709dff9c1d3dc44a76cde6288e81505de54d7c650",
+      "addedLines": 66,
+      "totalMil": 3888.663,
+      "drc": [
+        36,
+        15,
+        0,
+        0
+      ],
+      "tracks": [
+        1391,
+        1457
+      ]
+    },
+    {
+      "gapMil": 30,
+      "placed": "0ea41a305f7838d2df05e28bdde5a353dbaa589282f9f1a783fb43e81bdca6d4",
+      "hash": "90eb53874f941361ee6e07b43c07263967b6fd60547459a8d559e7c3a0e0e8de",
+      "addedLines": 61,
+      "totalMil": 3899.207,
+      "drc": [
+        36,
+        20,
+        0,
+        0
+      ],
+      "tracks": [
+        1391,
+        1452
+      ]
+    }
+  ]
+}

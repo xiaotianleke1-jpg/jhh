@@ -15,14 +15,15 @@ const body=l=>JSON.parse(l.split('||')[1].trim().replace(/\|$/,''));
 // Confirm that the native minimum spanning tree really covers these pads.
 // Repeated endpoints, disjoint cycles, shifted locations and unrelated errors
 // must not turn an ambiguous board into a routing request.
-export function openGroup(pads,rows,rats,net){
+export function openGroup(pads,rows,rats,net,allowThrough=false){
  const map=new Map(pads.map(p=>[id(p),p])),left=new Set(map.keys());
  const links=rats.filter(r=>r.net===net),errors=rows.filter(e=>e.net===net);
  check(map.size===pads.length&&links.length===pads.length-1&&errors.length===pads.length,'焊盘、飞线或错误数不符 '+net);
  for(const e of errors){
   const q=e.explanation?.errData;
-  check(e.errorType==='Connection Error'&&e.errorObjType==='SMD Pad'&&e.explanation?.param?.type==='ConnectError'&&
-   q?.obj1Type==='SMD Pad'&&q.net===net&&eq(q.layerIds,[1])&&eq(e.objs,[q.obj1])&&left.delete(q.obj1),'焊盘断路身份不符 '+net);
+  const through=allowThrough&&map.get(q?.obj1)?.layer===null,type=through?'TH Pad':'SMD Pad';
+  check(e.errorType==='Connection Error'&&e.errorObjType===type&&e.explanation?.param?.type==='ConnectError'&&
+   q?.obj1Type===type&&q.net===net&&eq(q.layerIds,[through?12:1])&&eq(e.objs,[q.obj1])&&left.delete(q.obj1),'焊盘断路身份不符 '+net);
  }
  const group=new Map([...map.keys()].map(k=>[k,k]));
  const air=links.map(r=>{
@@ -95,12 +96,12 @@ export function returnGuards(regions,pads){
  }
  return list.sort((a,b)=>a.at[0]-b.at[0]||a.at[1]-b.at[1]);
 }
-function context(src,data,sch,review,zones=[]){
+function context(src,data,sch,review,zones=[],bank=false){
  const {b,audit}=review;
  const {rows,rats}=audit.status;
  const nets=[...new Set(rats.map(t=>t.net))];
- check(nets.length>=1&&nets.length<=6&&rows.every(e=>nets.includes(e.net))&&rows.length<=96,
-  '仅支持一至六个未布完的信号网络');
+ check(nets.length>=1&&nets.length<=(bank?12:6)&&rows.every(e=>nets.includes(e.net))&&rows.length<=96,
+  bank?'仅支持至多十二条未布线的串联信号':'仅支持一至六个未布完的信号网络');
  check(!audit.definitions&&!b.arcs.length&&!b.unsupported.length&&!b.guards.length&&!b.guardFailures.length&&
   !b.lockedLayers.has(12)&&b.digest===sha(src),'不支持当前板图、图元或锁定层');
  const {rules,selectors,regions}=boardRules(b);
@@ -116,10 +117,12 @@ function context(src,data,sch,review,zones=[]){
   const sel=selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',net]]));
   check((!sel||!sel.parent&&eq(sel.ruleKeyValue,{})&&eq(sel.copperValue,{})&&eq(sel.innerPlaneValue,{}))&&
    eq(design.netRule[net]?.ruleMap,{TrackPhysics:''}),'网络有专用规则 '+net);
-  check(pads.length>=3&&pads.length<=8&&new Set(pads.map(p=>p.label)).size===pads.length&&
-   pads.every(p=>p.mapped&&p.kind==='PAD'&&p.layer===1&&host.get(p.componentId)?.locked===false)&&
-   b.features.filter(f=>f.net===net).length===pads.length,'需要唯一、未锁定的顶层贴片焊盘 '+net);
-  return {net,pads,holes:[],old:[],unwired:true,...(tracks.length?leadGroup(group,rows,rats,net):openGroup(pads,rows,rats,net))};
+  const supported=p=>p.layer===1||bank&&p.layer===null&&host.get(p.componentId)?.pads.some(t=>
+   t.id===id(p)&&t.layer===12&&t.plated===true&&t.hole?.[0]==='ROUND'&&t.net===net);
+  check((!bank||!tracks.length&&pads.length===3)&&pads.length>=3&&pads.length<=8&&new Set(pads.map(p=>p.label)).size===pads.length&&
+   pads.every(p=>p.mapped&&p.kind==='PAD'&&supported(p)&&host.get(p.componentId)?.locked===false)&&
+   b.features.filter(f=>f.net===net).length===pads.length,bank?'需要未布线的三端信号网和可识别的焊盘 '+net:'需要唯一、未锁定的顶层贴片焊盘 '+net);
+  return {net,pads,holes:[],old:[],unwired:true,...(tracks.length?leadGroup(group,rows,rats,net):openGroup(pads,rows,rats,net,bank))};
  });
  if(jobs.some(j=>j.seed)){
   const witness=data.bus?.value?.lengths;
@@ -155,10 +158,13 @@ function context(src,data,sch,review,zones=[]){
  check(b.layers.get(1)==='TOP'&&b.layers.get(2)==='BOTTOM'&&layers.every(i=>!b.lockedLayers.has(i)),'铜层锁定或缺失');
  const widthList=[...new Set([rule.stroDef,8,6,Math.max(5,rule.stroMin)])].filter(v=>v>=5&&v>=rule.stroMin&&
   v<=Math.min(rule.stroDef,rule.stroMax,diameter-4,16));
- const {order,parts}=pinOrder(jobs);
+ const {order,parts}=bank?{order:nets,parts:[]}:pinOrder(jobs);
  const fences=signalFences(zones,layers,jobs.flatMap(t=>t.pads.map(p=>p.center)));
  const guards=returnGuards(review.regions,jobs.flatMap(t=>t.pads));
  return {b,audit,sch,unwired:true,order,parts,jobs,diameter,hole,layers,widthList,rule,fences,zones,guards};
+}
+export function seriesContext(src,data,sch,review){
+ return context(src,data,sch,review,[],true);
 }
 // The first preview can request board minima with an empty list. Replays
 // carry a complete, ordered set of limits tied to the physical pin order.
