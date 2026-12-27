@@ -325,16 +325,18 @@ if(r.clearance&&!r.failed&&(!t||t.type==='repair-clearance')){
 }
 if(r.lengthIssues&&!r.failed){
  const m=r.lengthIssues;
- $('title').textContent='本批目标需要调整';
- $('result').textContent=m.ready.length+' 条单独可行，'+(m.blocked.length?m.blocked.length+' 条未找到位置。':'这些位置无法同时使用。');
- $('why').textContent='本次未修改工程。打开调整页查看原因，修改目标后重新试算。';
+ $('title').textContent=m.met?'所选分组均在容差内':'本批目标需要调整';
+ $('result').textContent=m.met?'没有需要修改的走线。':m.ready.length+' 条单独可行，'+(m.blocked.length?m.blocked.length+' 条未找到位置。':'这些位置无法同时使用。');
+ $('why').textContent=m.met?'保留原工程。可在结果页查看或重新设置偏差和容差。':'本次未修改工程。打开调整页查看原因，修改目标后重新试算。';
 }
 if(r.lengthPlan&&!r.failed){
  const m=r.lengthPlan,v=t?.memory;
- $('title').textContent=v?'选段补长已复检':'补长位置待确认';
- $('result').textContent=v?'复检 '+m.count+' 条，目标长度最大偏差 '+v.maxError+' mil。DRC '+v.drc.join(' → '):
-  m.count+' 条网络已找到位置，'+m.changedSite+' 条选用了较短的可行直段。';
- $('why').textContent=v?'请复核 poured 副本。'+v.warning:'打开补长预览，核对替换位置。可以排除当前直段并另选位置。';
+ $('title').textContent=v?'长度调整已复检':'调整位置待确认';
+ $('result').textContent=v?'复检 '+m.count+' 条，相对确认路径的最大长度偏差 '+v.maxError+' mil。DRC '+v.drc.join(' → '):
+  m.count+' 条网络已找到位置，'+m.changedSite+' 条改用其他可行位置。';
+ $('why').textContent=v?'请复核 poured 副本。'+v.warning:'打开路径预览，逐条核对替换位置。可以排除当前位置并重新试算。';
+ if(m.constraints)el($('plan'),'p',m.shorter+' 条缩短，'+(m.count-m.shorter)+' 条补长，'+m.untouched+' 条已在容差内。'+
+  (v?.limits?'重开后 '+v.limits.length+' 条数据线均符合设定范围。':''));
  if(v?.pendingFills)el($('plan'),'p','试布时 '+v.pendingFills+' 条旧铺铜间距告警均在重铺和重开后消失。');
  if(m.conflictingPairs)el($('plan'),'p','选段时发现 '+m.conflictingPairs+' 对路径冲突，已换线段并重新检查。');
  el($('plan'),'p','锁定对象 '+m.locked+' 个，保留待查铜桥 '+m.bridges+' 处。所有结果待人工复核。');

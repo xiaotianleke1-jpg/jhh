@@ -235,3 +235,23 @@ console.log('Off-center tuning pocket found and same-net copper overlap rejected
  trial(pair,'incomplete')
 }
 console.log('Folded paths rechecked against rails, length, exact plan, budget and conflicting peers')
+
+// A zero-extension fixed interval permits exactly the original two tips.
+// The shorter overall net may only use a legal straight chord here.
+{
+ const q=gapSample()
+ const ds=q.request.routing.demands
+ ds[1].gap.extraMil=8
+ const candidate=trial(q).candidates[0]
+ for(const [i,d] of ds.entries())d.gap.planned=candidate.routes[i].routes[0].points
+ assert.deepEqual(trial(q).candidates[0].routes,candidate.routes)
+ const first=ds[0].gap
+ first.planned=[[30,70],[150,70],[270,70]]
+ trial(q,'fail')
+ first.planned=[[30,70],[270,71]]
+ trial(q,'incomplete')
+ first.planned=[[30,70],[270,70]]
+ q.board.tracks.push({primitiveId:'cross',net:'BLOCK',layer:16,width:4,points:[[140,40],[140,90]]})
+ trial(q,'incomplete')
+}
+console.log('Straight shortcuts and folded routes jointly checked, changed or obstructed shortcut rejected')

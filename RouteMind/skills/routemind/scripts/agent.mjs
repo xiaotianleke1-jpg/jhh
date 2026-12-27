@@ -58,7 +58,7 @@ export function runAgent(input,options={}){
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
  if(!options.solver){
   const bundled=fileURLToPath(new URL('../../../solver/jhhsolver.exe',import.meta.url));
-  if(existsSync(bundled)&&sha(readFileSync(bundled))==='6c678b268bedddc272dda80c34c2323bf271609ae66839294bdec33a7d047545')
+  if(existsSync(bundled)&&sha(readFileSync(bundled))==='d3f91d6656d6a4c69a11d6d7eea059e792c4e4344d6be89b1af796f0e0f3eef5')
    options={...options,solver:bundled};
  }
  if(Object.hasOwn(options,'constraints')){
@@ -334,19 +334,19 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const lengths=solver&&map&&schematic&&!draftStep?createRequire(import.meta.url)('../../../solver/lengths.mjs'):null;
  let placement;
  if(chooseLength||applyLength){
-  placement=attempt('搜索同网补长位置',()=>{
+  placement=attempt('搜索同网长度调整位置',()=>{
    check(solver&&lengths&&data.pair&&data.cam&&data.bus,'需要多层求解器、内存线、完整图纸和制版输出');
-   log('在可用直段上寻找补长位置，检查各网络能否同时布通');
+   log('搜索可用走线，检查各网络能否同时达到目标长度');
    return lengths.lengthPlan(solver,src,data,schematic,request);
   });
   if(chooseLength&&placement?.retry){
    const {blocked,ready,tests,pairs}=placement.retry;
-   report.lengthIssues={blocked,ready,tests,pairs};
-   page('length-review.html','调整未通过试算的目标',lengths.lengthPage(placement));
-   report.actions.push({type:'plan-lengths',items:ready});
+   report.lengthIssues={blocked,ready,tests,pairs,met:!!placement.retry.met};
+   page('length-review.html',placement.retry.met?'查看已达标分组':'调整未通过试算的目标',lengths.lengthPage(placement));
+   if(!placement.retry.met)report.actions.push({type:'plan-lengths',items:ready});
   }else if(placement){
    report.lengthPlan=placement.summary;
-   page('length-preview.html','逐线确认补长位置与路径',lengths.lengthPage(placement));
+   page('length-preview.html','逐线确认长度调整位置与路径',lengths.lengthPage(placement));
    report.actions.push({type:'tune-lengths',items:placement.records.map(t=>t.net)});
   }
  }
@@ -416,7 +416,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   if(!request&&!trial&&solver&&lengths&&data.pair&&data.cam&&!report.ratlines&&
     report.errors.every(e=>['Netlist Error','Clearance Error in the same footprint'].includes(e.type))){
    const menu=lengths.lengthInputs(audit,schematic.digest);
-   page('lengths.html','按目标总长选择内存数据线',lengths.lengthPage(menu));
+   page('lengths.html','逐线补长或按 DQS 偏差调整内存数据线',lengths.lengthPage(menu));
    report.actions.push({type:'plan-lengths',items:menu.rows.map(t=>t.net)});
   }
  });
@@ -436,10 +436,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
   if(chooseLength){
    if(!placement){
-    failure=Error('没有通过检查的补长位置，详见报告');report.failed=true;
+    failure=Error('没有通过检查的调整位置，详见报告');report.failed=true;
    }else if(placement.retry){
-    report.notes.push({title:'补长需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
-   }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换直段。请在预览中逐线确认后再执行补长。'});
+    report.notes.push(placement.retry.met?{title:'达到指定范围',reason:'没有超出容差的数据线，无需修改。'}:{title:'长度目标需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
+   }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换走线。请在预览中逐线确认后再执行。'});
   }else if(identityRequest){
    try{
     check(identities?.candidate,'请核对器件标识、实际引脚和请求条件');
@@ -497,7 +497,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
      lengths.lengthVerify(placement,restore,opened,schematic,first,saved,raw,isolated,last):clearanceRequest?
      clear.clearanceVerify(conflict,restore,opened,schematic,first,saved,raw,isolated,last):
      memory.memoryVerify(restore,src,data,schematic,candidate,first,saved,raw,isolated,last);
-    if(applyLength)page('length-checked.html','核对实际补长、位置和长度偏差',lengths.lengthPage(placement,v));
+    if(applyLength)page('length-checked.html','核对实际路径、位置和长度偏差',lengths.lengthPage(placement,v));
     else if(clearanceRequest){
      page('clearance-checked.html','逐处对比走线、间距及线长',clear.clearancePage(conflict,v));
      page('lengths.html','在修复版上选择总长或沿用原线长',lengths.lengthPage(lengths.lengthInputs(audit,schematic.digest,v)));
@@ -515,7 +515,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     report.trial={type:request.action,hash:v.hash,drc:v.drc.at(-1),ratlines:v.ratlines.at(-1),
      items:v.items,stages:v.drc,warning:v.warning,memory:v};
    }catch(e){
-    failure=e;report.failed=true;report.notes.push({title:applyLength?'选段补长未通过，请勿使用中间文件':clearanceRequest?'走线冲突修复未通过，请勿使用中间文件':'内存断点修复未通过，请勿使用中间文件',reason:message(e)});
+    failure=e;report.failed=true;report.notes.push({title:applyLength?'长度调整未通过，请勿使用中间文件':clearanceRequest?'走线冲突修复未通过，请勿使用中间文件':'内存断点修复未通过，请勿使用中间文件',reason:message(e)});
    }
   }else if(request?.action==='restore-chip'){
    try{

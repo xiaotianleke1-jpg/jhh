@@ -1,0 +1,118 @@
+{
+  "case": "X86-PC shortening and extending data lines using experimental strobe offsets",
+  "stages": [
+    "restored",
+    "opened",
+    "routed",
+    "repoured",
+    "reopened"
+  ],
+  "units": "mil",
+  "selected": {
+    "count": 26,
+    "tests": 27,
+    "shorter": 10,
+    "removed": 97,
+    "constraints": [
+      [
+        "A/4",
+        300,
+        6
+      ],
+      [
+        "A/6",
+        300,
+        6
+      ],
+      [
+        "B/3",
+        0,
+        6
+      ],
+      [
+        "B/5",
+        0,
+        6
+      ]
+    ],
+    "untouched": 6,
+    "conflictingPairs": 0,
+    "changedSite": 0,
+    "added": 330,
+    "locked": 40,
+    "bridges": 14
+  },
+  "retained": 41360,
+  "otherNets": 134,
+  "checkedNets": 160,
+  "groups": [
+    {
+      "group": "A/4",
+      "before": 113.791386,
+      "after": 6.817724,
+      "strobe": "UNDECLARED",
+      "priorOffset": 302.236603,
+      "finalOffset": 299.999984,
+      "worstBefore": 65.551052,
+      "worstAfter": 4.870292
+    },
+    {
+      "group": "A/6",
+      "before": 106.778733,
+      "after": 2.291448,
+      "strobe": "UNDECLARED",
+      "priorOffset": 295.148817,
+      "finalOffset": 299.999996,
+      "worstBefore": 57.90886,
+      "worstAfter": 2.291373
+    },
+    {
+      "group": "B/3",
+      "before": 114.053222,
+      "after": 5.471909,
+      "strobe": "UNDECLARED",
+      "priorOffset": -5.757483,
+      "finalOffset": 0.000058,
+      "worstBefore": 62.956909,
+      "worstAfter": 4.818551
+    },
+    {
+      "group": "B/5",
+      "before": 174.72254,
+      "after": 1.147592,
+      "strobe": "REVERSED",
+      "priorOffset": -41.651618,
+      "finalOffset": -0.000024,
+      "worstBefore": 103.63077,
+      "worstAfter": 1.14751
+    }
+  ],
+  "maxErrorMil": 0.000111,
+  "minimumMil": 4,
+  "provisionalFillErrors": 0,
+  "drc": [
+    43,
+    95,
+    43,
+    43,
+    43
+  ],
+  "ratlines": [
+    0,
+    26,
+    0,
+    0,
+    0
+  ],
+  "unchangedDrills": 5659,
+  "repoured": 94,
+  "existingPinDifferences": 88,
+  "existingChannelDifferences": 14,
+  "topStrokes": 16842,
+  "changedInnerPlots": 2,
+  "relocation": {
+    "protected": 19,
+    "preview": true
+  },
+  "status": "HOLD"
+}

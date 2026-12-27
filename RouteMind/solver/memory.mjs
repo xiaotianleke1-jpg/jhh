@@ -149,10 +149,20 @@ function checkPath(context,j,cut,copper,fixed,features){
 // as the subsequent solve on independently measured open tips.
 export function searchWindows(exe,c,extras,zones=[],plans){
  const {b,layers,jobs}=c
- const config={source:b.digest,width:4,step:4,detour:32,layers,maxVias:0,zones}
+ // If a previously occupied loop extends beyond the default search box,
+ // include the entire fixed path and all obstacles in the larger box.
+ let detour=32
+ if(plans)for(const points of plans.values()){
+  const a=points[0],z=points.at(-1)
+  for(const p of points){
+   const d=p.map((x,i)=>Math.max(0,Math.min(a[i],z[i])-x,x-Math.max(a[i],z[i])))
+   detour=Math.max(detour,Math.ceil(Math.hypot(...d)))
+  }
+ }
+ const config={source:b.digest,width:4,step:4,detour,layers,maxVias:0,zones}
  const job=problem(c,config)
- for(const d of job.request.routing.demands)if(extras.has(d.net)){
-  d.gap.extraMil=extras.get(d.net)
+ for(const d of job.request.routing.demands){
+  if(extras.has(d.net))d.gap.extraMil=extras.get(d.net)
   if(plans){
    check(plans.has(d.net),'缺少待核对的路径 '+d.net)
    d.gap.planned=plans.get(d.net)

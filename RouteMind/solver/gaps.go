@@ -28,7 +28,7 @@ func gapEnds(b pcbmodel.Board, d Demand) (tips, error) {
 	if g == nil || g.FromID == "" || g.ToID == "" || g.FromID == g.ToID || len(d.Layers) != 1 || d.MaxVias != 0 {
 		return ends, fmt.Errorf("gap requires two distinct track IDs on one layer without new vias")
 	}
-	if g.Planned != nil && (g.ExtraMil <= 0 || len(g.Planned) < 2 || len(g.Planned) > 160) {
+	if g.Planned != nil && (len(g.Planned) < 2 || len(g.Planned) > 160 || g.ExtraMil == 0 && len(g.Planned) != 2) {
 		return ends, fmt.Errorf("invalid fixed length plan")
 	}
 	for i, id := range []string{g.FromID, g.ToID} {

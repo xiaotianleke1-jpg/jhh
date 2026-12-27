@@ -1,5 +1,6 @@
 // Search intact straight sections on the same net. No cross-net length
 // borrowing, inferred timing budget or implicit change to an approved route.
+import {offsetGoals,offsetSites,offsetCheck,excludeSites} from './offset.mjs'
 import {readFileSync} from 'node:fs'
 import {isDeepStrictEqual as eq} from 'node:util'
 import {memoryInspection,clearanceRules,sameTrack,searchWindows} from './memory.mjs'
@@ -16,7 +17,6 @@ const length=t=>Math.hypot(t.a[0]-t.b[0],t.a[1]-t.b[1])
 const line=t=>({a:t.a,b:t.b,width:t.r*2})
 const pathOf=j=>j.copper.map(line)
 const inner=t=>t.type==='LINE'&&t.layer>=15&&!t.via
-const windowKey=j=>j.old[0].id
 
 // Never split into the middle of an existing segment or cut past a T.
 export function straightWindows(graph,net,layer){
@@ -38,7 +38,7 @@ export function straightWindows(graph,net,layer){
   sites.push({net,layer,old:[t],span:length(t),pads,seed:tracks.filter(s=>s!==t),
    breaks:[{from,to,layer,width:2*t.r}]})
  }
- return sites.sort((a,b)=>b.span-a.span||windowKey(a).localeCompare(windowKey(b)))
+ return sites.sort((a,b)=>b.span-a.span||a.old[0].id.localeCompare(b.old[0].id))
 }
 
 export function targets(request,template,allowed){
@@ -134,7 +134,8 @@ export function lengthPlan(exe,src,data,sch,command){
  const {template,rows}=lengthInputs(audit,sch.digest)
  const approved=command?.action==='tune-lengths'
  const request=approved?command.plan:command
- const extras=targets(request,template,new Map(rows.map(t=>[t.net,lengths.get(t.net)])))
+ const band=Object.hasOwn(request??{},'bands')?offsetGoals(request,template,rows):null
+ const extras=band?.goals??targets(request,template,new Map(rows.map(t=>[t.net,lengths.get(t.net)])))
  const idx=boardRules(b),memory=clearanceRules(idx),baseline=proof.errors
  check(!proof.rats.length&&baseline.every(e=>['Netlist Error','Clearance Error in the same footprint'].includes(e.errorType)&&
   !extras.has(e.net)),'只能对已连通、没有其他布线故障的板图选段')
@@ -144,6 +145,10 @@ export function lengthPlan(exe,src,data,sch,command){
  const settings=widths[0].strokeValue
  const skip=new Set(request.skip),excluded=[]
  const order=all.filter(n=>extras.has(n))
+ if(band&&!order.length){
+  check(!approved&&!skip.size,'没有需要调整的网络')
+  return {template,rows,retry:{bands:request.bands,targets:[],pairs:[],excluded:[],blocked:[],ready:[],tests:0,met:true}}
+ }
  const groups=order.map(n=>{
   const t=rows.find(t=>t.net===n),g=topology(b,n),{layer}=t
   requireOrdinary(proof,idx,n)
@@ -152,17 +157,17 @@ export function lengthPlan(exe,src,data,sch,command){
    !link.mismatch.includes(n)&&!link.differences.some(d=>[d.pcb,d.sch].includes(n)||
     [t.from,t.to].includes(d.ref+'.'+d.num)),'布线、引脚或原生数据不完整 '+n)
   const rule=settings[layer]
-  const sites=straightWindows(g,n,layer).filter(j=>j.breaks[0].width>=Math.max(rule.min,3)&&j.breaks[0].width<=rule.max)
-  const available=sites.filter(j=>{
-   if(!skip.delete(windowKey(j)))return true
-   excluded.push([n,windowKey(j)])
-   return false
-  })
+  const sites=(band?offsetSites(g,t,extras.get(n),straightWindows):straightWindows(g,n,layer)).filter(j=>j.breaks[0].width>=Math.max(rule.min,3)&&j.breaks[0].width<=rule.max)
+  const eligible=band?g.tracks.filter(s=>inner(s)&&s.layer===layer):sites.map(j=>j.old[0])
+  for(const t of eligible)if(skip.has(t.id))excluded.push([n,t.id])
+  const available=excludeSites(sites,skip)
   if(approved)check(available.length,'该网络没有可替换的普通内层直段 '+n)
   return available
  })
- check(!skip.size,'排除的直段不在所选网络内')
+ for(const [,k] of excluded)skip.delete(k)
+ check(!skip.size,'排除的线段不在所选网络内')
  const fixed=!approved||command.method==='fixed'
+ check(!band||fixed,'分组调整必须逐线确认路径')
  const saved=new Map(),clashes=new Set()
  const collision=jobs=>{
   const hit=firstCollision(jobs.map(j=>saved.get(j)),memory.clearance)
@@ -170,7 +175,7 @@ export function lengthPlan(exe,src,data,sch,command){
   return hit
  }
  const attempt=jobs=>{
-  const remove=new Set(jobs.map(windowKey)),layers=[1,...new Set(jobs.map(j=>j.layer))]
+  const remove=new Set(jobs.flatMap(j=>j.old.map(t=>t.id))),layers=[1,...new Set(jobs.map(j=>j.layer))]
   const rules=layers.slice(1).map(layer=>settings[layer])
   const rule={stroMin:Math.min(...rules.map(r=>r.min)),stroMax:Math.max(...rules.map(r=>r.max))}
   const proxy={...b,shapes:b.shapes.filter(s=>!remove.has(s.id))}
@@ -178,46 +183,53 @@ export function lengthPlan(exe,src,data,sch,command){
   const plans=fixed&&jobs.length>1?new Map(jobs.map(j=>{
    const p=saved.get(j).copper
    return [j.net,[p[0].a,...p.map(t=>t.b)]]
-  })):undefined
-  const result=searchWindows(exe,c,extras,[],plans)
+  })):jobs[0].fixedPath?new Map([[jobs[0].net,jobs[0].fixedPath]]):undefined
+  const amounts=band?new Map(jobs.filter(j=>j.extension>0).map(j=>[j.net,j.extension])):extras
+  const result=searchWindows(exe,c,amounts,[],plans)
   if(result.paths&&jobs.length===1)saved.set(jobs[0],result.paths[0])
   return result.paths?result:null
  }
  const {jobs,solved,tests,issues}=selectSites(groups,attempt,160,fixed?collision:undefined,approved?undefined:order)
- if(issues)return {template,rows,retry:{...issues,targets:request.targets,excluded,pairs:[...clashes].map(s=>JSON.parse(s))}}
+ if(issues)return {template,rows,retry:{...issues,bands:request.bands,targets:request.targets,excluded,pairs:[...clashes].map(s=>JSON.parse(s))}}
  const changes=jobs.map((j,i)=>{
   const t=j.old[0],cut=j.breaks[0]
-  return {net:j.net,id:t.id,from:cut.from.id,to:cut.to.id,copper:pathOf(solved.paths[i])}
+  return {net:j.net,id:t.id,...(band?{remove:j.old.map(s=>s.id)}:{}),from:cut.from.id,to:cut.to.id,copper:pathOf(solved.paths[i])}
  })
  const approval={action:'tune-lengths',sha256:b.digest,plan:request,changes,...(fixed?{method:'fixed'}:{})}
  if(approved)check(eq(approval,command),'直段、目标或求解路线变化，请重新预览')
- const removed=new Set(jobs.map(j=>j.old[0].index))
+ const removed=new Set(jobs.flatMap(j=>j.old.map(t=>t.index)))
  const cut=b.rows.map((l,i)=>removed.has(i)?l.slice(0,l.indexOf('||'))+'|||':l).join('\n')
  const opened=parseBoard(cut)
- check(opened.shapes.length===b.shapes.length-jobs.length,'开窗记录数量不符')
+ check(opened.shapes.length===b.shapes.length-removed.size,'开窗记录数量不符')
  const records=jobs.map((j,i)=>{
   const t=j.old[0],{net,layer}=t
   const g=topology(opened,net),{from,to,copper}=changes[i]
   check(g.parts===2&&g.ends.length===2&&eq(g.ends.map(([id])=>id).sort(),[from,to].sort()),
    '实际走线断点不符合计划 '+net)
   const item=rows.find(r=>r.net===net)
-  const target=round(lengths.get(net)+extras.get(net))
-  const xs=[t.a[0],t.b[0]],ys=[t.a[1],t.b[1]],pad=35
-  const nearby=b.shapes.filter(s=>s!==t&&(s.via||s.layer===layer)&&s.left<Math.max(...xs)+pad&&
+  const spec=band?.goals.get(net)
+  const extra=band?round(j.extension-(j.saving??0)):extras.get(net)
+  const target=round(lengths.get(net)+extra)
+  if(spec)check(Math.abs(target-spec.target)<spec.tolerance,'方案不满足组内目标')
+  const points=[...j.old,...copper].flatMap(t=>[t.a,t.b])
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),pad=35
+  const nearby=b.shapes.filter(s=>!j.old.includes(s)&&(s.via||s.layer===layer)&&s.left<Math.max(...xs)+pad&&
    s.right>Math.min(...xs)-pad&&s.low<Math.max(...ys)+pad&&s.high>Math.min(...ys)-pad)
-  return {...item,target,layer,remove:[t.id],tips:[t.a,t.b],removedMil:j.span,old:line(t),copper,
-   extra:extras.get(net),rank:groups[i].indexOf(j)+1,locations:groups[i].length,
+  return {...item,target,layer,remove:j.old.map(s=>s.id),tips:[j.breaks[0].from.at,j.breaks[0].to.at],
+   removedMil:j.removed??j.span,old:line(t),copper,extra,
+   ...(band?{prior:j.old.map(line),extension:j.extension,spec}:{}),rank:groups[i].indexOf(j)+1,locations:groups[i].length,
    nearby:nearby.map(s=>({...line(s),same:s.net===net,locked:s.value.locked,replaced:removed.has(s.index)}))}
  })
- const summary={count:records.length,tests,...(fixed?{conflictingPairs:clashes.size}:{}),changedSite:records.filter(r=>r.rank>1).length,
+ const summary={count:records.length,tests,...(band?{shorter:records.filter(t=>t.extra<0).length,removed:removed.size,
+  constraints:request.bands,untouched:band.members.size-records.length}:{}),...(fixed?{conflictingPairs:clashes.size}:{}),changedSite:records.filter(r=>r.rank>1).length,
   added:changes.reduce((sum,c)=>sum+c.copper.length,0),locked:b.shapes.filter(t=>t.value.locked).length,
   bridges:cam.report.cases.filter(t=>t.kind==='BRIDGE_REVIEW').length}
- return {approval,template,cut,original,all,baseline,lengths,records,summary,rows}
+ return {approval,template,cut,original,all,baseline,lengths,records,summary,rows,band}
 }
 
 export function realizeLengths(exe,plan,data,opened,sch,command){
  check(eq(command,plan.approval),'需要同一组确认后的目标和线段')
- const extensions=plan.records.map(t=>[t.net,t.extra])
+ const extensions=plan.records.map(t=>[t.net,t.extension??t.extra]).filter(([,n])=>n>0)
  const directions=new Map(command.changes.map(t=>[t.net,t.from]))
  const input={action:'memory-gaps',sha256:sha(plan.cut),schematicHash:sch.digest,zones:[],extensions}
  const plans=command.method==='fixed'?new Map(command.changes.map(({net,copper})=>
@@ -240,12 +252,13 @@ export function realizeLengths(exe,plan,data,opened,sch,command){
 export function lengthVerify(plan,stage,opened,sch,trial,saved,raw,isolated,last){
  const {verified:v,audit}=checkReplacements(plan,stage,opened,sch,trial,saved,raw,isolated,last,
   (t,tracks,b,after)=>{
-   check(eq(tracks.map(line),t.copper)&&!b.items.has(t.remove[0])&&Math.abs(t.target-after)<=.003,
+   check(eq(tracks.map(line),t.copper)&&t.remove.every(id=>!b.items.has(id))&&Math.abs(t.target-after)<=.003,
     '实际线长、图元或路线与已确认请求不符 '+t.net)
    return {target:t.target,error:round(after-t.target)}
   })
+ const limits=plan.band?offsetCheck(plan.band.members,plan.rows,lengthInputs(audit,sch.digest).rows):null
  const errors=v.repairs.map(t=>Math.abs(t.error))
- return {verified:{...v,engine:'jhh-lengths-v1',selection:plan.summary,maxError:Math.max(...errors),
+ return {verified:{...v,engine:'jhh-lengths-v1',...(limits?{limits}:{}),selection:plan.summary,maxError:Math.max(...errors),
   warning:'仅复核平面走线几何及长度。原有图纸差异和 DRC 仍需处理，时序、阻抗与回流待验证。'},audit}
 }
 
