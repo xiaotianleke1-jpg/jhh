@@ -34,10 +34,11 @@ function heap(n){
  }
  return {pop,add,reset(){size=0;pos.fill(0)}};
 }
-export function treeGrid(b,pads,spec){
+export function treeGrid(b,pads,spec,pin){
  const {step,margin,width,diameter,layers}=spec;
+ const bottomCost=pin||spec.reserveBottom?0.45:0.06;
  const links=pads.map(pad=>({pad,at:pad.center}));
- const params={stepMil:step,marginMil:margin,widthMil:width,clearanceMil:spec.trackGap??8,padGapMil:6,edgeMil:12};
+ const params={anchor:pin?.a,stepMil:step,marginMil:margin,widthMil:width,clearanceMil:spec.trackGap??8,padGapMil:6,edgeMil:12};
  const span=i=>Math.ceil((Math.max(...pads.map(p=>p.center[i]))+margin)/step)-Math.floor((Math.min(...pads.map(p=>p.center[i]))-margin)/step)+1;
  check(span(0)*span(1)*layers.length<4500000,'局部布线网格超出上限');
  const masks=layers.map(layer=>channelGrid(b,links,{...params,layer},[],true));
@@ -53,17 +54,23 @@ export function treeGrid(b,pads,spec){
   const from=index([pad.left-r,pad.low-r]),to=index([pad.right+r,pad.high+r]);
   for(let j=Math.floor(from/W);j<=Math.floor(to/W);j++)drills.fill(1,j*W+from%W,j*W+to%W+1);
  }
- const steps=[1,W+1,W,W-1,-1,-W-1,-W,1-W],terminals=pads.map(p=>index(p.center));
- check(new Set(terminals).size===pads.length&&terminals.every(i=>!masks[0].mask[i]),'焊盘中心过密或出线区域被挡');
+ const steps=[1,W+1,W,W-1,-1,-W-1,-W,1-W],terminals=pads.map(p=>p===pin?.land?index(pin.a)+N:index(p.center));
+ check(new Set(terminals).size===pads.length&&terminals.every(i=>!masks[Math.floor(i/N)].mask[i%N]),'焊盘中心过密或出线区域被挡');
  const frontier=heap(n),seen=new Uint8Array(n),cost=new Float64Array(n),prev=new Int32Array(n),dir=new Int8Array(n);
  const at=u=>xy(u%N),layer=u=>Math.floor(u/N);
  function solve(first){
   const tree=new Set([terminals[first]]),paths=[],holes=new Set(),left=new Set(terminals);
   left.delete(terminals[first]);
+  if(pin&&terminals[first]>=N){
+   for(let j=0;j<layers.length;j++){
+    check(!masks[j].mask[index(pin.a)],'保留过孔出线受阻');
+    tree.add(j*N+index(pin.a));
+   }
+  }
   let work=0;
   while(left.size){
    frontier.reset();seen.fill(0);cost.fill(Infinity);
-   const targets=[...left].map(i=>[i%W,Math.floor(i/W)]);
+   const targets=[...left].map(i=>i%N).map(i=>[i%W,Math.floor(i/W)]);
    function push(u,parent,d,g){
     if(seen[u]||cost[u]<=g)return;
     const p=u%N,x=p%W,y=Math.floor(p/W);
@@ -86,7 +93,7 @@ export function treeGrid(b,pads,spec){
     const z=layer(u),p=u%N,incoming=dir[u];
     for(let k=0;k<(incoming<0?8:3);k++){
      const d=incoming<0?k:(incoming+(k===2?-1:k)+8)&7;
-     if(!masks[z].mask[p+steps[d]])push(u+steps[d],u,d,cost[u]+(layers[z]===2?0.06:0)+(d&1?Math.SQRT2:1)+(incoming<0||d===incoming?0:5));
+     if(!masks[z].mask[p+steps[d]])push(u+steps[d],u,d,cost[u]+(layers[z]===2?bottomCost:0)+(d&1?Math.SQRT2:1)+(incoming<0||d===incoming?0:5));
     }
     if(!drills[p]&&incoming>=0){
      for(let i=0;i<layers.length;i++)if(i!==z&&!masks[i].mask[p])push(i*N+p,u,-1,cost[u]+75/step);

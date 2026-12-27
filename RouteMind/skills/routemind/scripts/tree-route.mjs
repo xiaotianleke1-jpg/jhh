@@ -1,5 +1,5 @@
-// Full rip-up and reroute of explicitly reviewed signal nets. No old
-// same-net wire or via is retained as an obstacle or path-search hint.
+// Replace the selected signal networks. An optional existing via inside
+// a pad can remain as a fixed escape through congested package pins.
 import {isDeepStrictEqual as eq} from 'node:util';
 import {readFileSync} from 'node:fs';
 import {parseBoard,sha,topology,protectedRoute,lineDistance} from './copper.mjs';
@@ -63,6 +63,7 @@ export function checkTree(fixed,job,copper){
  for(const [i,v] of holes.entries())for(const h of holes.slice(i+1))
   check(gap(v,h)>=6&&gap(v,h)+spec.diameter-spec.hole>=11.811,'新孔间距不足 '+net);
  for(const q of copper){
+  if(q===job.pin)continue; // existing via, already checked on the input board
   for(const v of fixed.shapes){
    if(!q.via&&!v.via&&v.layer!==q.layer)continue;
    const clearance=(q.via||v.via)?6:8;
@@ -75,7 +76,7 @@ export function checkTree(fixed,job,copper){
    check(hit(q,f,{clearanceMil:margin,keepoutMarginMil:12,edgeMarginMil:12},lineDistance,true)===undefined,'焊盘或区域间距不足 '+net);
   }
  }
- for(const p of pads)check(copper.some(t=>!t.via&&t.layer===1&&[t.a,t.b].some(a=>
+ for(const p of pads)if(p!==job.pin?.land)check(copper.some(t=>!t.via&&t.layer===1&&[t.a,t.b].some(a=>
    separation({a,b:a,r:0},p,lineDistance)<-t.r)),'走线端点没有进入焊盘 '+p.label);
  connected({...fixed,shapes:fixed.shapes.concat(copper)},net);
 }
@@ -86,48 +87,69 @@ function materialize(r,job){
 }
 function routeOne(fixed,job){
  const {pads,spec,net,old,holes}=job;
- const grid=treeGrid(fixed,pads,spec);
+ const grid=treeGrid(fixed,pads,{...spec,reserveBottom:job.reserveBottom},job.pin);
  const score=s=>length(s.lines)+60*s.vias.length;
  const choices=pads.map((p,i)=>grid.solve(i)).filter(Boolean).sort((a,b)=>score(a)-score(b));
  let reason='现有空间未找到完整出线 '+net;
  for(const choice of choices){
   const copper=materialize(choice,job);
+  if(job.pin)copper.push(job.pin);
   try{
-   check(length(copper)<=length(old)*1.28&&choice.vias.length<=holes.length,'新增线长或孔数超过限制 '+net);
+   check(length(copper)<=length(old)*1.28&&choice.vias.length+(job.pin?1:0)<=holes.length,'新增线长或孔数超过限制 '+net);
    checkTree(fixed,job,copper);
    return {...job,copper};
   }catch(e){reason=e.message}
  }
  throw Error(reason);
 }
-function solve(context,order){
+function anchoredJob(job,land,audit){
+ const pad=job.pads.find(p=>p.label===land);
+ const sites=audit.onPad.filter(t=>t.net===job.net&&t.land===land);
+ const via=job.holes.find(t=>t.id===sites[0]?.id);
+ check(pad&&sites.length===1&&sites[0].marginMil>=0&&via&&
+  audit.onPad.filter(t=>t.id===via.id).length===1&&via.r*2===job.spec.diameter&&
+  via.value.holeDiameter===job.spec.hole&&job.spec.layers[1]===2&&
+  via.a.every(x=>x===round(x)),'只能保留焊盘内已核实的同规格通孔');
+ return {...job,pin:{...via,land:pad}};
+}
+function solve(context,order,anchors=[]){
  const {b,sch}=context;
  check(Array.isArray(order)&&order.length>=1&&order.length<=6&&new Set(order).size===order.length,'需要一至六个不同网络');
- const jobs=order.map(context.describe);
- const fixed={...b,shapes:b.shapes.filter(t=>!order.includes(t.net))};
+ check(Array.isArray(anchors)&&anchors.length<=order.length&&new Set(anchors).size===anchors.length,'保留孔选择重复或超限');
+ const jobs=order.map(context.describe).map(j=>{
+  const pins=j.pads.filter(p=>anchors.includes(p.label));
+  check(pins.length<=1,'每网最多保留一个孔');
+  return pins.length?anchoredJob(j,pins[0].label,context.audit):j;
+ });
+ const retained=jobs.flatMap(j=>j.pin?[j.pin]:[]);
+ check(retained.length===anchors.length,'保留孔与网络不符');
+ const fixed={...b,shapes:b.shapes.filter(t=>!order.includes(t.net)).concat(retained)};
  const routes=[];
  for(const job of jobs){
-  const result=routeOne(fixed,job);
+  if(job.pin)fixed.shapes=fixed.shapes.filter(t=>t!==job.pin);
+  const result=routeOne(fixed,{...job,reserveBottom:retained.length>0});
   routes.push(result);
   fixed.shapes.push(...result.copper);
  }
  const pack=t=>t.via?['via',t.a,t.r*2,t.value.holeDiameter]:[t.layer,t.a,t.b,t.r*2];
  const request={action:'route-trees',sha256:b.digest,schematicHash:sch.digest,
-  routes:routes.map(({net,spec,pads,old,copper})=>({net,spec,pads:pads.map(p=>({label:p.label,center:p.center})),
+  routes:routes.map(({net,spec,pads,old,copper,pin})=>({net,spec,
+   ...(pin?{anchor:{land:pin.land.label,id:pin.id,at:pin.a}}:{}),pads:pads.map(p=>({label:p.label,center:p.center})),
    before:old.map(pack),after:copper.map(pack),oldMil:round(length(old)),newMil:round(length(copper))}))};
  return {routes,request};
 }
-export function treePlan(src,data,sch,order,approval){
+export function treePlan(src,data,sch,order,approval,anchors=approval?.routes.flatMap(t=>t.anchor?[t.anchor.land]:[])){
  const context=inputs(src,data,sch);
- const {b,audit}=context,{routes,request}=solve(context,order);
+ const {b,audit}=context,{routes,request}=solve(context,order,anchors);
  if(!approval)return {request};
  check(eq(approval,request),'原理图、板图或整网布线方案与复核请求不符');
- const removed=new Set(routes.flatMap(j=>j.old.map(t=>t.index))),rows=[],ids=[],newLines=[];
+ const removed=new Set(routes.flatMap(j=>j.old.filter(t=>t.id!==j.pin?.id).map(t=>t.index))),rows=[],ids=[],newLines=[];
  let ticket=0;
  for(const l of b.rows)if(l.trim())ticket=Math.max(ticket,head(l).ticket||0);
  check(Number.isSafeInteger(ticket)&&ticket<2**31-5000,'无法分配新记录号');
  const cr=b.rows[b.routeIndex].endsWith('\r')?'\r':'';
- for(const {net,copper,spec} of routes)for(const t of copper){
+ for(const {net,copper,spec,pin} of routes)for(const t of copper){
+  if(t===pin)continue;
   const id=sha(JSON.stringify(['tree',b.digest,net,t.layer,t.a,t.b])).slice(0,16);
   check(!src.includes(id)&&!ids.includes(id),'新图元编号冲突');
   ids.push(id);
@@ -210,29 +232,61 @@ export function permutations(nets){
  put(edge.slice(0,3));put(edge.slice(0,2));
  return orders;
 }
+// Keep the intact via-in-pad connections of one package. Escape their
+// intervening pins first, then visit the pins outside this span.
+export function escapeOrders(group,audit){
+ const nets=group.jobs.map(j=>j.net),choices=[];
+ for(const packageName of group.parts){
+  const pins=[];
+  for(const [i,j] of group.jobs.entries()){
+   for(const p of j.pads){
+    if(p.label.split('.')[0]!==packageName)continue;
+    const v=audit.onPad.find(t=>t.net===j.net&&t.land===p.label);
+    if(v&&v.marginMil>=0)pins.push({i,land:p.label});
+   }
+  }
+  if(!pins.length||pins.length>=nets.length)continue;
+  const first=pins[0].i,last=pins.at(-1).i;
+  const held=pins.map(p=>nets[p.i]),anchors=pins.map(p=>p.land);
+  const mid=nets.slice(first,last+1).filter(n=>!held.includes(n));
+  const right=nets.slice(last+1),left=nets.slice(0,first).toReversed();
+  // Alternate around the centre of the pin row to keep both edge
+  // channels open. Try the preserved vias first as an alternative.
+  const pivot=Math.floor(nets.length/2),centre=[];
+  for(let i=0;i<nets.length;i++){
+   const j=pivot+(i%2?-(i+1)/2:i/2);
+   centre.push(nets[j]);
+  }
+  const orders=[centre,[...held,...mid,...right,...left],[...held.toReversed(),...mid.toReversed(),...left,...right]];
+  for(const order of orders)if(!choices.some(c=>eq(c,{order,anchors})))choices.push({order,anchors});
+ }
+ return choices;
+}
 const viaCount=tracks=>tracks.filter(t=>t[0]==='via').length;
-export function treeOptions(src,data,sch){
+export function treeOptions(src,data,sch,{retain=true}={}){
  const c=inputs(src,data,sch),groups=treeGroups(c.b,c.describe),plans=[],attempts=[];
  for(const group of groups.slice(0,2)){
   const all=group.jobs.map(t=>t.net),ranked=new Map();
-  for(const order of permutations(all)){
+  const trials=permutations(all).map(order=>({order,anchors:[]}));
+  if(retain)trials.push(...escapeOrders(group,c.audit));
+  for(const {order,anchors} of trials){
    try{
-    const {request}=solve(c,order);
+    const {request}=solve(c,order,anchors);
     const r=request.routes,stats={oldMil:0,newMil:0,oldVias:0,newVias:0};
     for(const t of r){
      stats.oldMil+=t.oldMil;stats.newMil+=t.newMil;
      stats.oldVias+=viaCount(t.before);stats.newVias+=viaCount(t.after);
     }
-    const removed=c.audit.onPad.filter(t=>order.includes(t.net)).length;
+    const removed=c.audit.onPad.filter(t=>order.includes(t.net)&&!anchors.includes(t.land)).length;
     check(stats.newMil<=stats.oldMil*1.06&&removed>0,'总线长增长过多或未消除交叠');
     const bottom=k=>r.flatMap(t=>t[k]).filter(l=>l[0]===2)
      .reduce((s,[,p,q])=>s+Math.hypot(p[0]-q[0],p[1]-q[1]),0);
     check(bottom('after')<=bottom('before'),'底层线长增长，需复核铜区连通性');
-    const score=stats.newMil-stats.oldMil+60*(stats.newVias-stats.oldVias);
-    const key=JSON.stringify(order.toSorted());
+    const score=stats.newMil-stats.oldMil+60*(stats.newVias-stats.oldVias)+(anchors.length ? 0.2*bottom('after') : 0);
+    const key=JSON.stringify([order.toSorted(),anchors]);
     if(!ranked.has(key)||ranked.get(key).score>score)ranked.set(key,{request,score,stats,removed,parts:group.parts,unchanged:all.filter(n=>!order.includes(n))});
-    attempts.push({order,ok:true});
-   }catch(e){attempts.push({order,reason:e.message})}
+    attempts.push({order,anchors,ok:true});
+   }catch(e){attempts.push({order,anchors,reason:e.message})}
   }
   // Prefer the plan with fewer edits unless a superset removes at least
   // the same overlaps with both a larger length saving and no extra vias.
@@ -240,7 +294,7 @@ export function treeOptions(src,data,sch){
   const holes=p=>p.stats.oldVias-p.stats.newVias;
   for(const p of ranked.values()){
    const names=p.request.routes.map(r=>r.net);
-   const better=[...ranked.values()].some(q=>q!==p&&q.removed>=p.removed&&saved(q)>saved(p)&&holes(q)>=holes(p)&&
+   const better=[...ranked.values()].some(q=>q!==p&&!q.request.routes.some(t=>t.anchor)&&q.removed>=p.removed&&saved(q)>saved(p)&&holes(q)>=holes(p)&&
     names.every(n=>q.request.routes.some(r=>r.net===n)));
    if(better)attempts.find(t=>t.ok&&eq(t.order,names)).reason='同组有覆盖更多网络且节省更多线长的方案';
    else plans.push(p);

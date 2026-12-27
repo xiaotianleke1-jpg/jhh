@@ -118,6 +118,10 @@ if(r.treeCount&&!r.failed&&(!t||t.trees)){
   $('result').textContent=t.items.join('、')+'。'+t.warning;
   $('why').textContent='请核对 poured 副本。rebuild 是重铺中间文件。';
   el($('plan'),'p','所选网络过孔 '+m.routedVias.join(' → ')+'　板级过孔与焊盘交叠 '+m.overlaps.join(' → ')+'　全板 DRC '+m.drc.join(' → '));
+  if(m.retained){
+   el($('plan'),'p','原位保留孔　'+m.retained.join('、')+'　全板孔边伸出 '+m.edges.join(' → ')+'。请核对填孔与焊接工艺。');
+   el($('plan'),'small','所选网络底层线长 '+m.bottomMil.join(' → ')+' mil。回流和时序仍需复核。');
+  }
   for(const q of m.routes)el($('plan'),'small',q.net+'　'+q.pads+' 个焊盘　'+q.oldMil+' → '+q.newMil+' mil');
  }
 }

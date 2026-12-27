@@ -121,7 +121,14 @@ function verifyCopper(plan,tree,src,data,sch,request,candidate,saved,raw,isolate
  for(const k of ['groups','embedded','offsets','aliases','mounts','through','pads','probeRows','viaFindings'])
   check(eq(a[k],z[k]),'钻孔或飞针有意外差异 '+k);
  check((tree?delta<=0:delta===0)&&z.total===a.total+delta&&z.boardVias===a.boardVias+delta,'板级钻孔变化不符');
- const selected=new Set(tree?a.onPad.filter(t=>nets.has(t.net)).map(t=>t.id):request.moves.map(m=>m.id));
+ const retained=tree?request.routes.flatMap(t=>t.anchor?[t.anchor]:[]):[];
+ for(const p of retained){
+  const oldVia=board.items.get(p.id),newVia=b.items.get(p.id);
+  check(oldVia?.via&&newVia?.via&&eq(oldVia.value,newVia.value)&&eq(p.at,newVia.a)&&
+   board.rows[oldVia.index]===b.rows[newVia.index]&&
+   a.onPad.some(t=>t.land===p.land&&t.id===p.id&&t.marginMil>=0),'保留孔的位置、属性或焊盘不符');
+ }
+ const selected=new Set(tree?a.onPad.filter(t=>nets.has(t.net)&&!retained.some(v=>v.id===t.id)).map(t=>t.id):request.moves.map(m=>m.id));
  check(selected.size&&eq(a.onPad.filter(t=>!selected.has(t.id)),z.onPad)&&a.onPad.length===z.onPad.length+selected.size,'指定交叠未消除或其他孔边关系变化');
  const viaCount=hostVias(b,last,z,new Set(nets));
  const start=plotCheck(board,data,old,a),end=plotCheck(b,last,next,z);
@@ -131,7 +138,11 @@ function verifyCopper(plan,tree,src,data,sch,request,candidate,saved,raw,isolate
  check(eq(Object.keys(old.files).sort(),Object.keys(next.files).sort())&&changedFiles.every(k=>allowed.test(k))&&
   ['Drill_PTH_Through.DRL','Drill_PTH_Through_Via.DRL'].every(k=>changedFiles.includes(k)),'制版变更范围不符');
  const negatives=o=>o.onPad.filter(t=>t.marginMil<0).length;
+ const bottomMil=[board,b].map(p=>+p.shapes.filter(t=>nets.has(t.net)&&t.layer===2)
+  .reduce((s,t)=>s+Math.hypot(t.a[0]-t.b[0],t.a[1]-t.b[1]),0).toFixed(4));
+ if(retained.length)check(bottomMil[1]<=bottomMil[0],'底层占用超出原线长');
  const verified={status:'HOLD',source:board.digest,candidate:sha(candidate),hash:b.digest,items:tree?[...nets]:request.moves.map(t=>t.land),
+  ...(retained.length?{retained:retained.map(p=>p.land),bottomMil}:{}),
   ...(tree?{routes:request.routes.map(t=>({net:t.net,pads:t.pads.length,oldMil:t.oldMil,newMil:t.newMil})),
    routedVias:[count(board,true),count(b,true)],routedLines:[count(board,false),count(b,false)]}:{moved:selected.size,added}),drills:z.total,vias:viaCount,flashes:end.viaFlashes,layers:end.layers,
   tracks:[start.tracks,end.tracks],overlaps:[a.onPad.length,z.onPad.length],edges:[negatives(a),negatives(z)],

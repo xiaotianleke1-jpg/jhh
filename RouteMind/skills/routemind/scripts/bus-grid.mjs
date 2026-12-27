@@ -7,10 +7,16 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
   const points=links.flatMap(t=>[t.at,t.pad.center]).concat(existing);
   const min=i=>Math.floor((Math.min(...points.map(p=>p[i]))-margin)/step);
   const max=i=>Math.ceil((Math.max(...points.map(p=>p[i]))+margin)/step);
-  const x0=min(0),y0=min(1),W=max(0)-x0+1,H=max(1)-y0+1,N=W*H;
+  // A retained through via must be an exact grid point on every layer.
+  const anchor=rasterOnly&&r.anchor;
+  const offset=i=>anchor?anchor[i]/step-Math.round(anchor[i]/step):0;
+  const x0=min(0)+offset(0),y0=min(1)+offset(1),W=max(0)-min(0)+1,H=max(1)-min(1)+1,N=W*H;
   check(Number.isSafeInteger(N)&&N>0&&N<=12000000,'网格超出上限');
-  const index=p=>(Math.round(p[1]/step)-y0)*W+Math.round(p[0]/step)-x0;
-  const xy=u=>[(u%W+x0)*step,(Math.floor(u/W)+y0)*step];
+  const index=p=>(Math.round(p[1]/step-y0))*W+Math.round(p[0]/step-x0);
+  const xy=u=>{
+    const p=[(u%W+x0)*step,(Math.floor(u/W)+y0)*step];
+    return anchor?p.map(n=>+n.toFixed(4)):p;
+  };
   const mask=new Uint8Array(N);
   const moves=[1,1+W,W,W-1,-1,-1-W,-W,1-W];
   const radius=(r0,c)=>Math.sqrt(sq((rad+r0+c)/step)+.50001);
@@ -32,10 +38,10 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
     if(f.kind==='OUTLINE'||f.layer!==null&&f.layer!==r.layer||f.kind==='KEEP_OUT'&&!f.track)return;
     if(f.vertices){
       // Reject the entire box of an unmodeled area. A boxed rectangle is exact.
-      const l=Math.max(0,Math.floor((f.left-rad-r.padGapMil)/step)-x0);
-      const h=Math.min(W,Math.ceil((f.right+rad+r.padGapMil)/step)-x0+1);
+      const l=Math.max(0,Math.floor((f.left-rad-r.padGapMil)/step-x0));
+      const h=Math.min(W,Math.ceil((f.right+rad+r.padGapMil)/step-x0)+1);
       if(l>=h)return;
-      for(let j=Math.max(0,Math.floor((f.low-rad-r.padGapMil)/step)-y0);j<=Math.min(H-1,Math.ceil((f.high+rad+r.padGapMil)/step)-y0);j++)
+      for(let j=Math.max(0,Math.floor((f.low-rad-r.padGapMil)/step-y0));j<=Math.min(H-1,Math.ceil((f.high+rad+r.padGapMil)/step-y0));j++)
         mask.fill(1,j*W+l,j*W+h);
     }else stroke(mask,f.a,f.b,radius(f.r,f.guard?Math.max(r.edgeMil,r.padGapMil):r.padGapMil));
   }

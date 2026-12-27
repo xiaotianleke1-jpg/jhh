@@ -11,10 +11,13 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 325px;gap:22px;margin-top:
 section,aside{background:white;padding:17px;border-radius:12px;min-width:0}
 svg{width:100%;display:block;background:#102933;margin:12px 0;border-radius:8px}
 #list button{text-align:left;width:100%;margin-bottom:6px}small{display:block}#legend{background:#102933;color:white;padding:8px;border-radius:6px}
+#compare{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}#compare button{text-align:left;flex:1 1 270px}
+#keep{background:#f1fbf8;border-left:4px solid #138778;padding:10px;margin-bottom:12px}#keep button{display:block;margin:6px 0;font-size:14px}
 #summary{font-weight:bold}#save{margin-top:14px;width:100%}#scope{color:#904816}summary{cursor:pointer}
 @media(max-width:810px){main{grid-template-columns:1fr}body{padding:10px}section,aside{padding:12px}}
 </style>
 <header><div>jhh　/　RouteMind　·　HOLD<h1>多端信号跨层重布</h1></div><select aria-label="试算方案" id="pick"></select></header>
+<div id="compare" aria-label="方案对照"></div>
 <main><section>
 <nav id="views"><button>原线</button><button>叠加</button><button>新线</button><select id="layer" aria-label="铜层"></select></nav>
 <svg id="map" role="img" aria-label="所选网络走线和焊盘中心"></svg>
@@ -23,6 +26,7 @@ svg{width:100%;display:block;background:#102933;margin:12px 0;border-radius:8px}
 <small>只显示所选网络。白点标焊盘中心，圆环标通孔，叠加时原线用灰色虚线。线长按各层平面线段合计，不计孔深。</small>
 </section><aside><div id="summary"></div><p id="scope"></p><div id="list"></div>
 <p id="untouched"></p>
+<div id="keep" hidden></div>
 <label><input type="checkbox" id="accept"> 已核对整组替换范围，同意在独立副本试算</label>
 <button id="save" disabled>导出整组请求</button></aside></main>
 <p>当前为几何试算，重铺后可能切断其他网络。请使用 --request 和 --repour 做全板复检，失败时弃用该副本。通过后仍需人工检查回流、时序与工艺。</p>
@@ -60,12 +64,31 @@ function draw(){
   const dot=mark('circle',{cx:p.center[0],cy:-p.center[1],r:7,fill:'#fff',stroke:'#142e3b','stroke-width':2});
   const hint=document.createElementNS(svg.namespaceURI,'title');hint.textContent=p.label;dot.append(hint);
  }
+ for(const t of group)if(t.anchor){
+  const [x,y]=t.anchor.at;
+  mark('circle',{cx:x,cy:-y,r:t.spec.diameter/2+6,stroke:'#4ff2c3','stroke-width':3,fill:'none','data-land':t.anchor.land});
+ }
  $('pads').textContent=group.map(t=>t.net+'　'+t.pads.map(p=>p.label).join(' · ')).join('　/　');
 }
 function choose(){
  plan=plans[$('pick').selectedIndex];focus=-1;
  $('accept').checked=false;$('save').disabled=true;
  const {stats:s,request:{routes:r}}=plan;
+ [...$('compare').children].forEach((b,i)=>b.setAttribute('aria-pressed',plans[i]===plan));
+ const pins=r.filter(t=>t.anchor);
+ const keep=$('keep');keep.replaceChildren();keep.hidden=!pins.length;
+ if(pins.length){
+  el(keep,'strong','保留原孔 · '+pins.length+' 处');
+  el(keep,'small','绿色外圈为保留孔。点击定位原孔，核对坐标和焊接工艺。');
+  for(const t of pins){
+   const p=t.anchor;
+   const b=el(keep,'button',p.land+'　'+p.at.join(', ')+' mil');
+   b.onclick=()=>{focus=r.indexOf(t);draw()};
+  }
+  const label=el(keep,'label','');
+  const box=el(label,'input','');box.type='checkbox';box.id='pin-ok';box.onchange=enable;
+  label.append(' 已核对保留孔，接受现有孔盘交叠');
+ }
  $('summary').textContent=r.length+' 网 · '+r.flatMap(t=>t.pads).length+' 个焊盘 · '+s.oldVias+' → '+s.newVias+' 个过孔';
  $('scope').textContent=s.oldMil.toFixed(1)+' → '+s.newMil.toFixed(1)+' mil，预计消除 '+plan.removed+' 处孔盘交叠。切换视图不会缩小导出范围。';
  $('untouched').textContent='同组保留原线　'+(plan.unchanged.join('、')||'无');
@@ -76,18 +99,26 @@ function choose(){
  $('list').replaceChildren();
  for(const [i,t] of [null,...r].entries()){
   const b=el($('list'),'button',t?t.net:'查看整组');
-  if(t)el(b,'small',t.oldMil.toFixed(1)+' → '+t.newMil.toFixed(1)+' mil　'+(t.newMil>t.oldMil?'+':'')+(t.newMil-t.oldMil).toFixed(1));
+  if(t)el(b,'small',t.oldMil.toFixed(1)+' → '+t.newMil.toFixed(1)+' mil　'+(t.newMil>t.oldMil?'+':'')+((t.newMil/t.oldMil-1)*100).toFixed(1)+'%'+(t.anchor?'　保留孔':''));
   b.onclick=()=>{focus=i-1;draw()};
  }
  draw();
 }
 for(const [i,p] of plans.entries())$('pick').add(new Option('方案 '+(i+1)+' · '+p.parts.join(' / ')+' · '+p.request.routes.length+' 网',i));
-for(const a of attempts)if(a.reason)el($('denied'),'p',a.order.join(' → ')+'　'+a.reason);
+for(const [i,p] of plans.entries()){
+ const r=p.request.routes,s=p.stats;
+ const button=el($('compare'),'button','方案 '+(i+1)+' · '+r.length+' 网　'+r.filter(t=>t.anchor).length+' 个保留孔');
+ const diff=s.newMil-s.oldMil;
+ el(button,'small','线长 '+(diff>=0?'+':'')+diff.toFixed(1)+' mil　减少 '+(s.oldVias-s.newVias)+' 个过孔　消除 '+p.removed+' 处交叠');
+ button.onclick=()=>{$('pick').selectedIndex=i;choose()};
+}
+for(const a of attempts)if(a.reason)el($('denied'),'p',a.order.join(' → ')+(a.anchors?.length?'（保留 '+a.anchors.join('、')+'）':'')+'　'+a.reason);
 views.forEach((b,i)=>b.onclick=()=>{mode=i;draw()});
 $('pick').onchange=choose;$('layer').onchange=draw;
-$('accept').onchange=()=>$('save').disabled=!$('accept').checked;
+function enable(){$('save').disabled=!$('accept').checked||$('pin-ok')?.checked===false}
+$('accept').onchange=enable;
 $('save').onclick=()=>{
- if(!$('accept').checked)return;
+ enable();if($('save').disabled)return;
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(plan.request,null,2)],{type:'application/json'}));
  a.download='tree-routes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
