@@ -110,6 +110,17 @@ if(r.moveCount&&!r.failed&&(!t||t.moves)){
   el($('plan'),'small','旧铺铜间距报错 '+m.drc[1]+' 项，重铺及重开后均为 0。核对 '+m.vias+' 个过孔、'+m.layers+' 层铜图与 '+m.drills+' 个钻孔。');
  }
 }
+if(r.treeCount&&!r.failed&&(!t||t.trees)){
+ el($('plan'),'p','有 '+r.treeCount+' 组跨层重布试算。打开「逐网对照跨层布线」核对整组替换范围。');
+ if(t){
+  const m=t.trees;
+  $('title').textContent=m.items.length+' 条多端网络已重布并复检';
+  $('result').textContent=t.items.join('、')+'。'+t.warning;
+  $('why').textContent='请核对 poured 副本。rebuild 是重铺中间文件。';
+  el($('plan'),'p','所选网络过孔 '+m.routedVias.join(' → ')+'　板级过孔与焊盘交叠 '+m.overlaps.join(' → ')+'　全板 DRC '+m.drc.join(' → '));
+  for(const q of m.routes)el($('plan'),'small',q.net+'　'+q.pads+' 个焊盘　'+q.oldMil+' → '+q.newMil+' mil');
+ }
+}
 if(t?.plots){
  const p=t.plots;
  el($('plan'),'p','制版复检　顶层新增 '+p.top+' 段，底层新增 '+p.bottom+' 段。原有外层走线曝光、'+p.drills+' 处钻孔和 '+p.probePads+' 个焊盘的飞针记录保持不变。');

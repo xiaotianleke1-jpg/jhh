@@ -7,6 +7,7 @@ import {schematicCheck,captureGeometry,checkLink} from './schematic.mjs';
 import {drillAudit} from './drill-audit.mjs';
 import {inspected} from './legacy.mjs';
 import {isolatePours} from './pair-pours.mjs';
+import {treePlan} from './tree-route.mjs';
 import {planMoves} from './via-move.mjs';
 const check=(v,m)=>{if(!v)throw Error(m)};
 const withoutProject=({projectId,...v})=>v;
@@ -73,7 +74,7 @@ function hostVias(b,last,audit,nets){
    '过孔身份、孔径或坐标不符 '+id);
   map.delete(id);
  }
- check(v.lengths.length===nets.size,'缺少移孔网络长度');
+ check(v.lengths.length===nets.size,'缺少所选网络长度');
  for(const {net,length} of v.lengths){
   const expected=b.shapes.filter(t=>t.net===net&&!t.via).reduce((n,t)=>n+Math.hypot(t.a[0]-t.b[0],t.a[1]-t.b[1]),0);
   check(nets.delete(net)&&Number.isFinite(length)&&Math.abs(length-expected)<.001,'平面长度与原生结果不符 '+net);
@@ -81,8 +82,14 @@ function hostVias(b,last,audit,nets){
  return v.vias.length;
 }
 export function verifyMoves(src,data,sch,request,candidate,saved,raw,isolated,last){
- const plan=planMoves(src,data,sch,request);
- check(candidate===plan.candidate,'移孔候选和复核请求不符');
+ return verifyCopper(planMoves(src,data,sch,request),false,...arguments);
+}
+export function verifyTrees(src,data,sch,request,candidate,saved,raw,isolated,last){
+ const order=request.routes.map(r=>r.net);
+ return verifyCopper(treePlan(src,data,sch,order,request),true,...arguments);
+}
+function verifyCopper(plan,tree,src,data,sch,request,candidate,saved,raw,isolated,last){
+ check(candidate===plan.candidate,'布线候选和复核请求不符');
  const cache=isolatePours(candidate,saved,raw,true,true);
  check(cache.candidate===isolated&&cache.report.changed,'重铺隔离结果不符');
  const before=schematicCheck(src,data,sch),after=checkLink(isolated,last,sch,before,data);
@@ -93,7 +100,7 @@ export function verifyMoves(src,data,sch,request,candidate,saved,raw,isolated,la
  check(eq(withoutProject(data.pair.value.pcb),withoutProject(last.pair.value.pcb)),'PCB 网表变化');
  const stage=before=>inspected({ok:true,value:{action:'inspect',target,before}},target);
  const pre=stage(first),post=stage(second),final=inspected(last.drc,last.net.value.target);
- const edited=new Set([...plan.changed,...plan.created]);
+ const edited=new Set(tree?plan.ids:[...plan.changed,...plan.created]);
  const fills=new Set(board.rows.filter(l=>l.startsWith('{"type":"POURED"')).flatMap(l=>body(l).pourFill.map(f=>f.id).filter(Boolean)));
  check(pre.rows.every(e=>{
   const o=e.explanation.errData,t=b.items.get(o?.obj2);
@@ -104,26 +111,32 @@ export function verifyMoves(src,data,sch,request,candidate,saved,raw,isolated,la
   '仍有飞线或重铺后 DRC 未通过');
  const old=captureGeometry(src,data,before.summary),next=captureGeometry(isolated,last,after.summary);
  for(const k of ['format','problems','diskOnly','components'])check(eq(old[k],next[k]),'意外变化 '+k);
- check(next.lines.length===old.lines.length+plan.created.length&&
+ const nets=new Set((tree?request.routes:request.moves).map(m=>m.net));
+ const count=(board,via)=>board.shapes.filter(t=>nets.has(t.net)&&!!t.via===via).length;
+ const delta=count(b,true)-count(board,true);
+ const added=tree?count(b,false)-count(board,false):plan.created.length;
+ check(next.lines.length===old.lines.length+added&&
   [...edited].every(id=>b.items.get(id)?.via||next.lines.some(t=>t[0]===id)),'新增或移动走线缺失');
- const a=plan.a,z=drillAudit(isolated,last,sch);
- for(const k of ['groups','embedded','offsets','aliases','boardVias','mounts','through','total','pads','probeRows','viaFindings'])
+ const a=tree?plan.audit:plan.a,z=drillAudit(isolated,last,sch);
+ for(const k of ['groups','embedded','offsets','aliases','mounts','through','pads','probeRows','viaFindings'])
   check(eq(a[k],z[k]),'钻孔或飞针有意外差异 '+k);
- const selected=new Set(request.moves.map(m=>m.id));
- check(eq(a.onPad.filter(t=>!selected.has(t.id)),z.onPad)&&a.onPad.length===z.onPad.length+selected.size,'移孔未消除指定交叠或其他孔边关系变化');
- const viaCount=hostVias(b,last,z,new Set(request.moves.map(m=>m.net)));
+ check((tree?delta<=0:delta===0)&&z.total===a.total+delta&&z.boardVias===a.boardVias+delta,'板级钻孔变化不符');
+ const selected=new Set(tree?a.onPad.filter(t=>nets.has(t.net)).map(t=>t.id):request.moves.map(m=>m.id));
+ check(selected.size&&eq(a.onPad.filter(t=>!selected.has(t.id)),z.onPad)&&a.onPad.length===z.onPad.length+selected.size,'指定交叠未消除或其他孔边关系变化');
+ const viaCount=hostVias(b,last,z,new Set(nets));
  const start=plotCheck(board,data,old,a),end=plotCheck(b,last,next,z);
- check(start.layers===end.layers&&start.viaFlashes===end.viaFlashes,'铜层或过孔曝光数变化');
+ check(start.layers===end.layers&&start.viaFlashes+delta*start.layers===end.viaFlashes,'铜层或过孔曝光数变化');
  const changedFiles=Object.keys(old.files).filter(k=>old.files[k]!==next.files[k]);
  const allowed=/^(?:Gerber_(?:TopLayer\.GTL|BottomLayer\.GBL|InnerLayer\d+\.G\d+|DrillDrawingLayer\.GDD)|Drill_PTH_Through(?:_Via)?\.DRL)$/;
  check(eq(Object.keys(old.files).sort(),Object.keys(next.files).sort())&&changedFiles.every(k=>allowed.test(k))&&
   ['Drill_PTH_Through.DRL','Drill_PTH_Through_Via.DRL'].every(k=>changedFiles.includes(k)),'制版变更范围不符');
  const negatives=o=>o.onPad.filter(t=>t.marginMil<0).length;
- const verified={status:'HOLD',source:board.digest,candidate:sha(candidate),hash:b.digest,items:request.moves.map(t=>t.land),
-  moved:selected.size,added:plan.created.length,drills:z.total,vias:viaCount,flashes:end.viaFlashes,layers:end.layers,
+ const verified={status:'HOLD',source:board.digest,candidate:sha(candidate),hash:b.digest,items:tree?[...nets]:request.moves.map(t=>t.land),
+  ...(tree?{routes:request.routes.map(t=>({net:t.net,pads:t.pads.length,oldMil:t.oldMil,newMil:t.newMil})),
+   routedVias:[count(board,true),count(b,true)],routedLines:[count(board,false),count(b,false)]}:{moved:selected.size,added}),drills:z.total,vias:viaCount,flashes:end.viaFlashes,layers:end.layers,
   tracks:[start.tracks,end.tracks],overlaps:[a.onPad.length,z.onPad.length],edges:[negatives(a),negatives(z)],
   drc:[0,pre.rows.length,0,0],ratlines:[0,0,0,0],repoured:cache.report.changed,outlines:cache.report.outlines,
   diskOnly:next.diskOnly.length,format:z.format,changedFiles,pins:after.summary.pins,probeRows:z.probeRows,
-  warning:'仅验证局部移孔、平面线长和制版几何。仍须审查铺铜、回流、阻抗、时序、焊接工艺及原有格式问题。'};
+  warning:(tree?'仅验证指定网络重布':'仅验证局部移孔')+'、平面线长和制版几何。仍须审查铺铜、回流、阻抗、时序、焊接工艺及原有格式问题。'};
  return {verified,after,audit:z};
 }

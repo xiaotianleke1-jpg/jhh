@@ -1,0 +1,76 @@
+{
+  "status": "HOLD",
+  "source": "3ccd6b07044801da97185bb928fac5e97f8f30386753c7e7de8f6c199addbeef",
+  "candidate": "48349245b802dc7823935257c65052f19e518d924809a1dff98ed5fd2db8ea39",
+  "routedVias": [
+    16,
+    12
+  ],
+  "routedLines": [
+    50,
+    60
+  ],
+  "drills": 613,
+  "vias": 586,
+  "flashes": 2344,
+  "layers": 4,
+  "tracks": [
+    1407,
+    1417
+  ],
+  "overlaps": [
+    19,
+    17
+  ],
+  "edges": [
+    8,
+    8
+  ],
+  "drc": [
+    0,
+    55,
+    0,
+    0
+  ],
+  "ratlines": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "repoured": 49,
+  "outlines": 49,
+  "diskOnly": 1,
+  "format": {
+    "error": 16,
+    "warning": 0,
+    "info": 1
+  },
+  "pins": 711,
+  "probeRows": 741,
+  "unchangedOutputs": 10,
+  "searches": 16,
+  "kept": 2,
+  "routes": [
+    {
+      "pads": 4,
+      "oldMil": 1311.6597,
+      "newMil": 1095.3702
+    },
+    {
+      "pads": 4,
+      "oldMil": 874.1159,
+      "newMil": 874.4407
+    },
+    {
+      "pads": 4,
+      "oldMil": 705.8507,
+      "newMil": 674.6285
+    },
+    {
+      "pads": 4,
+      "oldMil": 703.6553,
+      "newMil": 886.7971
+    }
+  ]
+}

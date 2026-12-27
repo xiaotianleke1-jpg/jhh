@@ -2,7 +2,7 @@
 // only. The resulting copper is checked again against continuous geometry.
 const sq=x=>x*x;
 const check=(v,msg)=>{if(!v)throw Error(msg)};
-export function channelGrid(b,links,r,existing=[]){
+export function channelGrid(b,links,r,existing=[],rasterOnly=false){
   const step=r.stepMil,rad=r.widthMil/2,margin=r.marginMil;
   const points=links.flatMap(t=>[t.at,t.pad.center]).concat(existing);
   const min=i=>Math.floor((Math.min(...points.map(p=>p[i]))-margin)/step);
@@ -11,7 +11,7 @@ export function channelGrid(b,links,r,existing=[]){
   check(Number.isSafeInteger(N)&&N>0&&N<=12000000,'网格超出上限');
   const index=p=>(Math.round(p[1]/step)-y0)*W+Math.round(p[0]/step)-x0;
   const xy=u=>[(u%W+x0)*step,(Math.floor(u/W)+y0)*step];
-  const mask=new Uint8Array(N),closed=new Uint8Array(N),way=new Int8Array(N),cost=new Float32Array(N);
+  const mask=new Uint8Array(N);
   const moves=[1,1+W,W,W-1,-1,-1-W,-W,1-W];
   const radius=(r0,c)=>Math.sqrt(sq((rad+r0+c)/step)+.50001);
   function stroke(map,a,q,R,val=1){
@@ -46,6 +46,8 @@ export function channelGrid(b,links,r,existing=[]){
     for(let i=1;i<arc.points.length;i++)stroke(mask,arc.points[i-1],arc.points[i],radius(arc.r,r.clearanceMil+arc.error));
   for(let j=0;j<H;j++)mask[j*W]=mask[j*W+W-1]=1;
   mask.fill(1,0,W);mask.fill(1,N-W);
+  if(rasterOnly)return {mask,W,H,index,xy};
+  const closed=new Uint8Array(N),way=new Int8Array(N),cost=new Float32Array(N);
   const wall=new Uint8Array(N);
   const heap=new Int32Array(N),position=new Int32Array(N),rank=new Float64Array(N);
   let size=0;

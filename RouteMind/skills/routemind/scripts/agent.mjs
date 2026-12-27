@@ -16,7 +16,8 @@ import {sha} from './copper.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
 import {viaOptions,movePage,planMoves} from './via-move.mjs';
-import {verifyMoves} from './via-verify.mjs';
+import {verifyMoves,verifyTrees} from './via-verify.mjs';
+import {treeOptions,treePlan,treePage} from './tree-route.mjs';
 import {drillPlan,verifyDrills,drillAudit,drillPage} from './drill-audit.mjs';
 import {padPlan,verifyPads,verifyPadPours} from './pad-restore.mjs';
 
@@ -56,7 +57,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
- let original,channels,padPreview;
+ let original,channels,padPreview,trees;
  if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
@@ -90,6 +91,15 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
        report.moveCount=options.jobs.length;
        if(options.jobs.length)report.actions.push({type:'move-vias',items:options.jobs.map(g=>g.j.land)});
        page('via-moves.html','对照移孔和走线',movePage(options,schematic));
+      }
+      if(!request||request.action==='route-trees'){
+       log('试算多端信号网络，检查跨层出线和焊盘间距');
+       trees=attempt('整网重布',()=>treeOptions(src,data,schematic));
+       if(trees?.plans.length){
+        report.treeCount=trees.plans.length;
+        report.actions.push({type:'route-trees',items:trees.plans.map(p=>p.request.routes.map(t=>t.net))});
+        page('tree-routes.html','逐网对照跨层布线',treePage(trees));
+       }
       }
      }
     }
@@ -150,29 +160,32 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(request?.action==='move-vias'){
+  if(request?.action==='move-vias'||request?.action==='route-trees'){
+   const tree=request.action==='route-trees',label=tree?'整网重布':'移孔';
    try{
-    check(repour,'移孔需允许在独立工程中重铺并重开复检');
+    check(repour,label+'需允许在独立工程中重铺并重开复检');
     unchanged();
-    const {candidate}=planMoves(src,data,schematic,request);
+    if(tree)check(trees?.plans.some(p=>equal(p.request,request)),'整网请求不在本次试算方案内');
+    const {candidate}=tree?treePlan(src,data,schematic,request.routes.map(t=>t.net),request):planMoves(src,data,schematic,request);
     save('selected.json',request);
-    log('移开选定过孔、连接两侧走线并在独立工程重铺');
+    log(tree?'仅重布选定整组信号网络，在独立工程重铺':'移开选定过孔、连接两侧走线并在独立工程重铺');
     const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
     save('rebuild/repour.json',raw);unchanged();
     const isolated=isolatePours(candidate,saved,raw,true,true).candidate;
-    const nets=[...new Set(request.moves.map(m=>m.net))];
+    const nets=[...new Set((tree?request.routes:request.moves).map(m=>m.net))];
     log('独立重开，核对过孔、网表、实测平面线长与各层光绘');
     const last=inspect(join(dir,'poured'),meta,isolated,nets,undefined,true,schematic).data;
     for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
     unchanged();
-    const {verified:v,after,audit}=verifyMoves(src,data,schematic,request,candidate,saved,raw,isolated,last);
-    page('drills-checked.html','移孔后的孔位复检',drillPage(audit));
+    const verify=tree?verifyTrees:verifyMoves;
+    const {verified:v,after,audit}=verify(src,data,schematic,request,candidate,saved,raw,isolated,last);
+    page('drills-checked.html',label+'后的孔位复检',drillPage(audit));
     save('poured/verified.json',v);save('recheck.json',v);
-    report.trial={type:'move-vias',items:v.items,hash:v.hash,schematic:after.summary,moves:v,drc:0,ratlines:0,
+    report.trial={type:request.action,items:v.items,hash:v.hash,schematic:after.summary,[tree?'trees':'moves']:v,drc:0,ratlines:0,
      warning:v.warning,poured:{hash:v.hash,changed:v.repoured,outlines:v.outlines,drc:0,ratlines:0}};
    }catch(e){
     failure=e;report.failed=true;
-    report.notes.push({title:'移孔未通过，请勿使用试验文件',reason:message(e)});
+    report.notes.push({title:label+'未通过，请勿使用试验文件',reason:message(e)});
    }
   }else if(request?.action==='smd-holes'){
    try{

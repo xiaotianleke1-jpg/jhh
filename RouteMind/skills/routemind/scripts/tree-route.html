@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>jhh · 跨层信号重布</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f6;color:#152f39;max-width:1250px;margin:auto;padding:24px;font:15px/1.6 system-ui;overflow-wrap:anywhere}
+header,.row,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+h1{font-size:24px;margin:.25em 0}h2{font-size:18px}button,select{padding:9px;border:1px solid #bccace;border-radius:7px;background:white;color:inherit;font:inherit;cursor:pointer;max-width:100%}
+button[aria-pressed=true],#save{color:white;background:#096764;border-color:#096764}#save:disabled{background:#647982;opacity:.55;cursor:default}
+main{display:grid;grid-template-columns:minmax(0,1fr) 325px;gap:22px;margin-top:18px}
+section,aside{background:white;padding:17px;border-radius:12px;min-width:0}
+svg{width:100%;display:block;background:#102933;margin:12px 0;border-radius:8px}
+#list button{text-align:left;width:100%;margin-bottom:6px}small{display:block}#legend{background:#102933;color:white;padding:8px;border-radius:6px}
+#summary{font-weight:bold}#save{margin-top:14px;width:100%}#scope{color:#904816}summary{cursor:pointer}
+@media(max-width:810px){main{grid-template-columns:1fr}body{padding:10px}section,aside{padding:12px}}
+</style>
+<header><div>jhh　/　RouteMind　·　HOLD<h1>多端信号跨层重布</h1></div><select aria-label="试算方案" id="pick"></select></header>
+<main><section>
+<nav id="views"><button>原线</button><button>叠加</button><button>新线</button><select id="layer" aria-label="铜层"></select></nav>
+<svg id="map" role="img" aria-label="所选网络走线和焊盘中心"></svg>
+<div id="legend"></div>
+<p id="pads"></p>
+<small>只显示所选网络。白点标焊盘中心，圆环标通孔，叠加时原线用灰色虚线。线长按各层平面线段合计，不计孔深。</small>
+</section><aside><div id="summary"></div><p id="scope"></p><div id="list"></div>
+<p id="untouched"></p>
+<label><input type="checkbox" id="accept"> 已核对整组替换范围，同意在独立副本试算</label>
+<button id="save" disabled>导出整组请求</button></aside></main>
+<p>当前为几何试算，重铺后可能切断其他网络。请使用 --request 和 --repour 做全板复检，失败时弃用该副本。通过后仍需人工检查回流、时序与工艺。</p>
+<details><summary>未采用的搜索顺序和原因</summary><div id="denied"></div></details>
+<script>
+const {plans,attempts}=/*DATA*/;
+const $=id=>document.getElementById(id);
+function el(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+let plan,focus=-1,mode=1;
+const views=[...document.querySelectorAll('nav button')];
+const color=l=>l===1?'#ff897b':l===2?'#66ceff':['#ffd477','#a3ea97','#ea9ded'][Math.abs(l-15)%3];
+const name=l=>l===1?'顶层':l===2?'底层':'内层 '+(l-14);
+function draw(){
+ const routes=plan.request.routes,group=focus<0?routes:[routes[focus]],layer=+$('layer').value;
+ [...$('list').children].forEach((e,i)=>e.setAttribute('aria-pressed',i===focus+1));
+ views.forEach((e,i)=>e.setAttribute('aria-pressed',i===mode));
+ const svg=$('map');svg.replaceChildren();
+ const all=routes.flatMap(t=>t.before.concat(t.after)).flatMap(l=>l[0]==='via'?[l[1]]:[l[1],l[2]]);
+ const xs=all.map(p=>p[0]),ys=all.map(p=>-p[1]),left=Math.min(...xs)-28,low=Math.min(...ys)-28;
+ svg.setAttribute('viewBox',[left,low,Math.max(...xs)-left+28,Math.max(...ys)-low+28].join(' '));
+ function mark(tag,attrs){
+  const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
+  svg.append(e);return e;
+ }
+ for(const side of (mode===1?['before','after']:[mode?'after':'before'])){
+  const old=mode===1&&side==='before';
+  for(const t of group)for(const [l,p,q,w] of t[side]){
+   const dash=old?'11 7':'none';
+   if(l==='via')mark('circle',{cx:p[0],cy:-p[1],r:(q+w)/4,fill:'none',stroke:old?'#93a3af':'#ffe4a9','stroke-width':(q-w)/2,'stroke-dasharray':dash});
+   else if(!layer||layer===l)mark('line',{x1:p[0],y1:-p[1],x2:q[0],y2:-q[1],stroke:old?'#93a3af':color(l),'stroke-width':w,'stroke-linecap':'round','stroke-dasharray':dash});
+  }
+ }
+ for(const t of group)for(const p of t.pads){
+  const dot=mark('circle',{cx:p.center[0],cy:-p.center[1],r:7,fill:'#fff',stroke:'#142e3b','stroke-width':2});
+  const hint=document.createElementNS(svg.namespaceURI,'title');hint.textContent=p.label;dot.append(hint);
+ }
+ $('pads').textContent=group.map(t=>t.net+'　'+t.pads.map(p=>p.label).join(' · ')).join('　/　');
+}
+function choose(){
+ plan=plans[$('pick').selectedIndex];focus=-1;
+ $('accept').checked=false;$('save').disabled=true;
+ const {stats:s,request:{routes:r}}=plan;
+ $('summary').textContent=r.length+' 网 · '+r.flatMap(t=>t.pads).length+' 个焊盘 · '+s.oldVias+' → '+s.newVias+' 个过孔';
+ $('scope').textContent=s.oldMil.toFixed(1)+' → '+s.newMil.toFixed(1)+' mil，预计消除 '+plan.removed+' 处孔盘交叠。切换视图不会缩小导出范围。';
+ $('untouched').textContent='同组保留原线　'+(plan.unchanged.join('、')||'无');
+ $('layer').replaceChildren(new Option('全部铜层','0'));$('legend').replaceChildren();
+ for(const l of new Set(r.flatMap(t=>t.spec.layers))){
+  $('layer').add(new Option(name(l),l));el($('legend'),'span','━ '+name(l)+'　').style.color=color(l);
+ }
+ $('list').replaceChildren();
+ for(const [i,t] of [null,...r].entries()){
+  const b=el($('list'),'button',t?t.net:'查看整组');
+  if(t)el(b,'small',t.oldMil.toFixed(1)+' → '+t.newMil.toFixed(1)+' mil　'+(t.newMil>t.oldMil?'+':'')+(t.newMil-t.oldMil).toFixed(1));
+  b.onclick=()=>{focus=i-1;draw()};
+ }
+ draw();
+}
+for(const [i,p] of plans.entries())$('pick').add(new Option('方案 '+(i+1)+' · '+p.parts.join(' / ')+' · '+p.request.routes.length+' 网',i));
+for(const a of attempts)if(a.reason)el($('denied'),'p',a.order.join(' → ')+'　'+a.reason);
+views.forEach((b,i)=>b.onclick=()=>{mode=i;draw()});
+$('pick').onchange=choose;$('layer').onchange=draw;
+$('accept').onchange=()=>$('save').disabled=!$('accept').checked;
+$('save').onclick=()=>{
+ if(!$('accept').checked)return;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(plan.request,null,2)],{type:'application/json'}));
+ a.download='tree-routes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+choose();
+</script></html>
