@@ -7,6 +7,7 @@ import {isolatePours} from './pair-pours.mjs';
 import {recheckTerminalPours,suggestTerminals,terminalPage,repairTerminals,recheckTerminals} from './terminals.mjs';
 import {plotEvidence,verifyPlots} from './terminal-plots.mjs';
 import {camAudit,camPage,normalizeRounds,recheckRounds} from './cam.mjs';
+import {mountPlan,mountPreview,mountPage,verifyMount} from './mounting.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
 import {identifyBuses,planBundle,verifyBundle} from './bus-agent.mjs';
@@ -188,6 +189,14 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
   attempt('制版复核页',()=>page('cam.html','查看钻孔与铜桥',camPage(src,data,cam)));
  }
  const askedBus=!!request&&Array.isArray(request.nets);
+ let mounts;
+ if(!schematic&&!report.ratlines&&cam?.cases.some(c=>c.kind==='SLOT_REVIEW')&&(!request||request.action==='recess-mounts')){
+  mounts=attempt('安装孔退让',()=>mountPreview(src,data));
+  if(mounts){
+   page('mounting.html','逐孔查看接地焊盘',mountPage(mounts));
+   report.mounts=mounts.groups.map(g=>g.ref);
+  }
+ }
  const pending=map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
  const bundle=pending&&data.bus&&(!request||askedBus)&&attempt('内存总线规划',()=>{
   log('从选通与已布网络推导几何目标，试算过孔和内层走线');
@@ -279,6 +288,29 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
    }catch(e){
     failure=e;report.failed=true;
     report.notes.push({title:'封装过孔或显示字段复检未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(request?.action==='recess-mounts'){
+   try{
+    check(mounts&&repour,'安装孔需要有效的逐孔预览和重铺复核');
+    const candidate=mountPlan(src,data,request);
+    save('selected.json',request);unchanged();
+    const capture=(name,text)=>{
+     const result=inspect(join(dir,name),meta,text,undefined,undefined,true).data;
+     for(const [k,v] of Object.entries(result))save(name+'/host-'+k+'.json',JSON.stringify(v));
+     unchanged();return result;
+    };
+    log('独立检查退让副本，重铺后核对飞针、光绘及非金属孔');
+    const first=capture('trial',candidate);
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate);
+    save('rebuild/repour.json',raw);unchanged();
+    const board=isolatePours(candidate,saved,raw,true).candidate,last=capture('poured',board);
+    const v=verifyMount(src,data,request,candidate,first,saved,raw,board,last);
+    page('mount-checked.html','查看退让复核结果',mountPage({...mounts,groups:request.groups},v));
+    save('poured/verified.json',v);save('recheck.json',v);
+    report.trial={...v,type:request.action,mounts:v.plots};
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'安装孔复核未通过，请勿使用试验副本',reason:message(e)});
    }
   }else if(request?.action==='smd-holes'){
    try{

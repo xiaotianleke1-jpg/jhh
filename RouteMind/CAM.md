@@ -1,5 +1,7 @@
 # jhh · 从 PCB 复核到制版输出比对
 
+对于符合条件的四瓣接地安装孔，另见[逐孔退让和制版差异验证](MOUNTS.md)。
+
 以[公开 X86-PC 主板](https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples/X86-PC-eprj3)的[内存布线实验](BUS.md)重铺结果为输入。在本地嘉立创 EDA 专业版 4.1.140.8cc86230 运行，使用三个独立离线工程。所有结果保留 HOLD。对照[实验摘要](evidence/cam-x86.json)和[回放程序](tests/cam-x86.mjs)。
 
 ## 可以修改的字段

@@ -189,6 +189,11 @@ if(r.packages&&!r.failed&&(!t||t.packages)){
  if(m)el($('plan'),'small','修正 '+m.corrected.length+' 个过孔网络，补齐 '+m.settings+' 个字段，核对 '+m.drills+' 个钻孔及 '+m.flashes+' 次过孔曝光。');
  else if(a.fields)el($('plan'),'small','可单独确认 '+a.fields+' 个缺失字段，保留原有映射。');
 }
+if(r.mounts&&!r.failed&&(!t||t.mounts)){
+ $('title').textContent=t?'已复核 '+t.items.join('、')+' 的接地焊盘':'可逐孔预览 '+r.mounts.join('、')+' 的焊盘退让';
+ $('result').textContent=t?t.warning:'调整内缘会减小接触面，普通试修不会修改。请逐孔核对机械要求后再导出请求。';
+ if(t)$('why').textContent=t.holes+' 处钻孔保持不变，已核对 '+t.plots.regions+' 个曝光区域。仍有 '+t.drc+' 项违规。请查看 poured 副本。';
+}
 if(t?.poured){
  const a=t.poured;
  $('pourstate').textContent='';

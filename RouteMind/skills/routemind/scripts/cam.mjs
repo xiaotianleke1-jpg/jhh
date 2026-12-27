@@ -170,6 +170,7 @@ function inspect(src,data){
   warning:'已核对钻孔、飞针位置和局部顶层曝光。未判断跨网连接意图、孔壁工艺、装配和电气性能。不得自动豁免。'};
  return {proof,files,index,report};
 }
+export {inspect as camInspection};
 export function camAudit(src,data){return inspect(src,data).report}
 function normalize(src,data,req){
  check(req&&req.sha256===sha(src)&&Object.keys(req).sort().join(',')==='pins,sha256'&&Array.isArray(req.pins)&&

@@ -1,0 +1,37 @@
+{
+  "status": "HOLD",
+  "sample": "X86-PC / timing experiment",
+  "method": "native offline copies + replay",
+  "projects": 4,
+  "source": "f9bf2a815ed2be01837fac77b5b46782044ce5196ac4f35bbc9677699bb45da9",
+  "trial": "a858e70a5116c3aef0a188167abf494c79f527935b10101965ae04a71acaabca",
+  "reopened": "02656d1675ba6feb8702fa6ae48680046198bb8c745da55e316c4629d70d6d32",
+  "selected": [
+    "MH5",
+    "MH7"
+  ],
+  "removed": 8,
+  "drc": [
+    50,
+    42
+  ],
+  "ratlines": 0,
+  "holes": 5659,
+  "repoured": 94,
+  "maxAreaLossPercent": 4.1465,
+  "files": 18,
+  "plots": {
+    "regions": 24,
+    "pins": 8,
+    "copperMil": 6.499,
+    "pasteMil": 6.499,
+    "maskMil": 5.499
+  },
+  "singleMountChangedRows": 4,
+  "rejected": [
+    "drill",
+    "probe",
+    "paste",
+    "mask"
+  ]
+}
