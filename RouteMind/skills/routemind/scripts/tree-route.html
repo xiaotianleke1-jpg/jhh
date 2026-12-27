@@ -37,6 +37,13 @@ const $=id=>document.getElementById(id);
 function el(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 let plan,focus=-1,mode=1;
 const views=[...document.querySelectorAll('nav button')];
+const signals=plans[0]?.request.action==='wire-signals';
+if(signals){
+ document.title=document.querySelector('h1').textContent='从飞线自动布线';
+ views[0].textContent='飞线';views[2].textContent='走线';
+ document.querySelector('section small').textContent='虚线为原生飞线，白点为焊盘中心。选择网络或铜层查看出线。仅绘制本组，线长不计孔深。';
+ $('accept').nextSibling.textContent=' 已核对全部信号、线宽、过孔和允许层，同意在副本试算';
+}
 const color=l=>l===1?'#ff897b':l===2?'#66ceff':['#ffd477','#a3ea97','#ea9ded'][Math.abs(l-15)%3];
 const name=l=>l===1?'顶层':l===2?'底层':'内层 '+(l-14);
 function draw(){
@@ -53,6 +60,11 @@ function draw(){
   svg.append(e);return e;
  }
  for(const side of (mode===1?['before','after']:[mode?'after':'before'])){
+  if(signals&&side==='before'){
+   for(const t of group)for(const [p,q] of t.air)mark('line',{x1:p[0],y1:-p[1],x2:q[0],y2:-q[1],
+    stroke:'#c3dbe0','stroke-width':2,'stroke-dasharray':'6 5','data-air':t.net});
+   continue;
+  }
   const old=mode===1&&side==='before';
   for(const t of group)for(const [l,p,q,w] of t[side]){
    const dash=old?'11 7':'none';
@@ -69,6 +81,11 @@ function draw(){
   mark('circle',{cx:x,cy:-y,r:t.spec.diameter/2+6,stroke:'#4ff2c3','stroke-width':3,fill:'none','data-land':t.anchor.land});
  }
  $('pads').textContent=group.map(t=>t.net+'　'+t.pads.map(p=>p.label).join(' · ')).join('　/　');
+ if(signals&&layer&&mode!==0){
+  const lines=group.flatMap(t=>t.after.filter(s=>s[0]===layer));
+  const distance=lines.reduce((n,[,a,b])=>n+Math.hypot(a[0]-b[0],a[1]-b[1]),0);
+  $('pads').textContent=name(layer)+'　'+(lines.length?lines.length+' 段 · '+distance.toFixed(1)+' mil':'所选网络在该层无走线')+'　/　'+$('pads').textContent;
+ }
 }
 function choose(){
  plan=plans[$('pick').selectedIndex];focus=-1;
@@ -91,7 +108,11 @@ function choose(){
  }
  $('summary').textContent=r.length+' 网 · '+r.flatMap(t=>t.pads).length+' 个焊盘 · '+s.oldVias+' → '+s.newVias+' 个过孔';
  $('scope').textContent=s.oldMil.toFixed(1)+' → '+s.newMil.toFixed(1)+' mil，预计消除 '+plan.removed+' 处孔盘交叠。切换视图不会缩小导出范围。';
- $('untouched').textContent='同组保留原线　'+(plan.unchanged.join('、')||'无');
+ if(signals){
+  const {width,diameter,hole}=r[0].spec;
+  $('scope').textContent='本方案 '+width+' mil，板规默认 '+plan.defaultWidth+' mil，最小 '+plan.minWidth+' mil。请核实信号允许的线宽。';
+  $('untouched').textContent='孔外径 '+diameter+' mil，钻径 '+hole+' mil。预览只切换视图，导出包含整组。';
+ }else $('untouched').textContent='同组保留原线　'+(plan.unchanged.join('、')||'无');
  $('layer').replaceChildren(new Option('全部铜层','0'));$('legend').replaceChildren();
  for(const l of new Set(r.flatMap(t=>t.spec.layers))){
   $('layer').add(new Option(name(l),l));el($('legend'),'span','━ '+name(l)+'　').style.color=color(l);
@@ -99,7 +120,8 @@ function choose(){
  $('list').replaceChildren();
  for(const [i,t] of [null,...r].entries()){
   const b=el($('list'),'button',t?t.net:'查看整组');
-  if(t)el(b,'small',t.oldMil.toFixed(1)+' → '+t.newMil.toFixed(1)+' mil　'+(t.newMil>t.oldMil?'+':'')+((t.newMil/t.oldMil-1)*100).toFixed(1)+'%'+(t.anchor?'　保留孔':''));
+  if(t&&signals)el(b,'small',t.pads.length+' 个焊盘 · '+t.newMil.toFixed(1)+' mil · '+t.after.filter(l=>l[0]==='via').length+' 孔');
+  else if(t)el(b,'small',t.oldMil.toFixed(1)+' → '+t.newMil.toFixed(1)+' mil　'+(t.newMil>t.oldMil?'+':'')+((t.newMil/t.oldMil-1)*100).toFixed(1)+'%'+(t.anchor?'　保留孔':''));
   b.onclick=()=>{focus=i-1;draw()};
  }
  draw();
@@ -107,9 +129,10 @@ function choose(){
 for(const [i,p] of plans.entries())$('pick').add(new Option('方案 '+(i+1)+' · '+p.parts.join(' / ')+' · '+p.request.routes.length+' 网',i));
 for(const [i,p] of plans.entries()){
  const r=p.request.routes,s=p.stats;
- const button=el($('compare'),'button','方案 '+(i+1)+' · '+r.length+' 网　'+r.filter(t=>t.anchor).length+' 个保留孔');
+ const button=el($('compare'),'button','方案 '+(i+1)+' · '+r.length+' 网　'+(signals?r[0].spec.width+' mil 线宽':r.filter(t=>t.anchor).length+' 个保留孔'));
  const diff=s.newMil-s.oldMil;
- el(button,'small','线长 '+(diff>=0?'+':'')+diff.toFixed(1)+' mil　减少 '+(s.oldVias-s.newVias)+' 个过孔　消除 '+p.removed+' 处交叠');
+ if(signals)el(button,'small',r.flatMap(t=>t.air).length+' 条飞线 · '+s.newMil.toFixed(1)+' mil · '+s.newVias+' 个过孔');
+ else el(button,'small','线长 '+(diff>=0?'+':'')+diff.toFixed(1)+' mil　减少 '+(s.oldVias-s.newVias)+' 个过孔　消除 '+p.removed+' 处交叠');
  button.onclick=()=>{$('pick').selectedIndex=i;choose()};
 }
 for(const a of attempts)if(a.reason)el($('denied'),'p',a.order.join(' → ')+(a.anchors?.length?'（保留 '+a.anchors.join('、')+'）':'')+'　'+a.reason);
@@ -120,7 +143,7 @@ $('accept').onchange=enable;
 $('save').onclick=()=>{
  enable();if($('save').disabled)return;
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(plan.request,null,2)],{type:'application/json'}));
- a.download='tree-routes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ a.download=signals?'wire-signals.json':'tree-routes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 choose();
 </script></html>

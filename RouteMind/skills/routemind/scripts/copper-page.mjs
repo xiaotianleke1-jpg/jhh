@@ -1,11 +1,16 @@
 import {readFileSync} from 'node:fs';
-export function copperPage(review,preview,verified){
+export function copperPage(review,preview,verified,signals){
  const {regions,report,b,audit}=review;
  const request=preview?.request,points=[],origin=audit.origin;
  if(request||verified){
   const net=request?.net??verified.items[0],land=request?.land??verified.items[1];
   const point=b.features.find(t=>t.label===land&&t.net===net);
   points.push({name:net+' · '+land,center:request?.to??verified?.branch.to??point.center,span:530,net});
+ }
+ for(const {net} of signals?.routes??[]){
+  const coords=b.shapes.filter(t=>t.net===net).flatMap(t=>[t.a,t.b]);
+  const bounds=[0,1].map(i=>coords.map(p=>p[i])).map(v=>[Math.min(...v),Math.max(...v)]);
+  points.push({net,name:net,center:bounds.map(([a,b])=>(a+b)/2),span:1.7*Math.max(...bounds.map(([a,b])=>b-a))+110});
  }
  for(const g of report.groups){
   const h=g.holes[0],center=h.xy.map((n,i)=>n+origin[i]);

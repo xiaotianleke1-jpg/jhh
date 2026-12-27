@@ -1,0 +1,48 @@
+{
+  "status": "HOLD",
+  "source": "e10664bea9eed4eb408b1366ad386d1e47f71ba0a6d78b46d546aa1f62df1565",
+  "candidate": "fe9a46db19a9b79ca60ca0c8489d82c72a1e7349b5fc18ff1ee11458ef0ed9fd",
+  "addedLines": 100,
+  "addedVias": 22,
+  "width": 6,
+  "diameter": 19.685,
+  "hole": 11.811,
+  "protectedGroups": 49,
+  "drills": [
+    591,
+    613
+  ],
+  "vias": 586,
+  "flashes": 2344,
+  "layers": 4,
+  "tracks": [
+    1329,
+    1429
+  ],
+  "drc": [
+    24,
+    108,
+    0,
+    0
+  ],
+  "ratlines": [
+    18,
+    0,
+    0,
+    0
+  ],
+  "repoured": 49,
+  "outlines": 49,
+  "pins": 711,
+  "format": {
+    "error": 16,
+    "warning": 0,
+    "info": 1
+  },
+  "diskOnly": 1,
+  "probeRows": 741,
+  "netCount": 6,
+  "padCount": 24,
+  "totalMil": 5882.7785,
+  "changedFiles": 8
+}

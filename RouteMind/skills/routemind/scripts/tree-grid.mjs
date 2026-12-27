@@ -36,7 +36,9 @@ function heap(n){
 }
 export function treeGrid(b,pads,spec,pin){
  const {step,margin,width,diameter,layers}=spec;
- const bottomCost=pin||spec.reserveBottom?0.45:0.06;
+ const bottomCost=spec.bottomCost??(pin||spec.reserveBottom?0.45:0.06);
+ const viaCost=spec.viaCost??75;
+ check(Number.isFinite(bottomCost)&&bottomCost>=0&&Number.isFinite(viaCost)&&viaCost>0,'无效的换层或底层代价');
  const links=pads.map(pad=>({pad,at:pad.center}));
  const params={anchor:pin?.a,stepMil:step,marginMil:margin,widthMil:width,clearanceMil:spec.trackGap??8,padGapMil:6,edgeMil:12};
  const span=i=>Math.ceil((Math.max(...pads.map(p=>p.center[i]))+margin)/step)-Math.floor((Math.min(...pads.map(p=>p.center[i]))-margin)/step)+1;
@@ -96,7 +98,7 @@ export function treeGrid(b,pads,spec,pin){
      if(!masks[z].mask[p+steps[d]])push(u+steps[d],u,d,cost[u]+(layers[z]===2?bottomCost:0)+(d&1?Math.SQRT2:1)+(incoming<0||d===incoming?0:5));
     }
     if(!drills[p]&&incoming>=0){
-     for(let i=0;i<layers.length;i++)if(i!==z&&!masks[i].mask[p])push(i*N+p,u,-1,cost[u]+75/step);
+     for(let i=0;i<layers.length;i++)if(i!==z&&!masks[i].mask[p])push(i*N+p,u,-1,cost[u]+viaCost/step);
     }
    }
    if(found<0)return;

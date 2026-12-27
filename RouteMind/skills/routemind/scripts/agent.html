@@ -126,6 +126,17 @@ if(r.moveCount&&!r.failed&&(!t||t.moves)){
   el($('plan'),'small','旧铺铜间距报错 '+m.drc[1]+' 项，重铺及重开后均为 0。核对 '+m.vias+' 个过孔、'+m.layers+' 层铜图与 '+m.drills+' 个钻孔。');
  }
 }
+if(r.signalCount&&!r.failed&&(!t||t.signals)){
+ const m=t?.signals;
+ $('title').textContent=m?m.routes.length+' 条多端信号已自动布线并复检':'未布线的多端信号 · '+r.signalCount+' 个候选方案';
+ $('result').textContent=m?m.items.join('、')+'。'+m.warning:'打开「从飞线自动布线」，核对线宽、层和全部焊盘后导出整组请求。';
+ $('why').textContent=m?'请复核 poured 副本。rebuild 是重铺中间文件。':'普通试修不会自动写入整组信号。';
+ if(m){
+  el($('plan'),'p',m.width+' mil 线宽 · 新增 '+m.addedLines+' 段线与 '+m.addedVias+' 个通孔 · 飞线 '+m.ratlines.join(' → '));
+  el($('plan'),'p','DRC '+m.drc.join(' → ')+'。第二阶段为新增图元与未更新铺铜的间距提示。复核 '+m.protectedGroups+' 个多孔铜区。');
+  for(const q of m.routes)el($('plan'),'small',q.net+'　'+q.pads+' 个焊盘　'+q.newMil+' mil　'+q.vias+' 个孔');
+ }
+}
 if(r.treeCount&&!r.failed&&(!t||t.trees)){
  el($('plan'),'p','有 '+r.treeCount+' 组跨层重布试算。打开「逐网对照跨层布线」核对整组替换范围。');
  if(t){

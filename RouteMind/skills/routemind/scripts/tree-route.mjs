@@ -95,7 +95,8 @@ function routeOne(fixed,job){
   const copper=materialize(choice,job);
   if(job.pin)copper.push(job.pin);
   try{
-   check(length(copper)<=length(old)*1.28&&choice.vias.length+(job.pin?1:0)<=holes.length,'新增线长或孔数超过限制 '+net);
+   if(job.unwired)check(length(copper)<=job.span*2.5&&choice.vias.length<=pads.length*2,'绕行或换层过多 '+net);
+   else check(length(copper)<=length(old)*1.28&&choice.vias.length+(job.pin?1:0)<=holes.length,'新增线长或孔数超过限制 '+net);
    checkTree(fixed,job,copper);
    return {...job,copper};
   }catch(e){reason=e.message}
@@ -112,7 +113,7 @@ function anchoredJob(job,land,audit){
   via.a.every(x=>x===round(x)),'只能保留焊盘内已核实的同规格通孔');
  return {...job,pin:{...via,land:pad}};
 }
-function solve(context,order,anchors=[]){
+export function solveTrees(context,order,anchors=[]){
  const {b,sch}=context;
  check(Array.isArray(order)&&order.length>=1&&order.length<=6&&new Set(order).size===order.length,'需要一至六个不同网络');
  check(Array.isArray(anchors)&&anchors.length<=order.length&&new Set(anchors).size===anchors.length,'保留孔选择重复或超限');
@@ -132,7 +133,7 @@ function solve(context,order,anchors=[]){
   fixed.shapes.push(...result.copper);
  }
  const pack=t=>t.via?['via',t.a,t.r*2,t.value.holeDiameter]:[t.layer,t.a,t.b,t.r*2];
- const request={action:'route-trees',sha256:b.digest,schematicHash:sch.digest,
+ const request={action:context.unwired?'wire-signals':'route-trees',sha256:b.digest,schematicHash:sch.digest,
   routes:routes.map(({net,spec,pads,old,copper,pin})=>({net,spec,
    ...(pin?{anchor:{land:pin.land.label,id:pin.id,at:pin.a}}:{}),pads:pads.map(p=>({label:p.label,center:p.center})),
    before:old.map(pack),after:copper.map(pack),oldMil:round(length(old)),newMil:round(length(copper))}))};
@@ -140,9 +141,14 @@ function solve(context,order,anchors=[]){
 }
 export function treePlan(src,data,sch,order,approval,anchors=approval?.routes.flatMap(t=>t.anchor?[t.anchor.land]:[])){
  const context=inputs(src,data,sch);
- const {b,audit}=context,{routes,request}=solve(context,order,anchors);
+ const {b,audit}=context,{routes,request}=solveTrees(context,order,anchors);
  if(!approval)return {request};
  check(eq(approval,request),'原理图、板图或整网布线方案与复核请求不符');
+ return writeTrees(b,routes,request,audit);
+}
+export function writeTrees(b,routes,request,audit){
+ const src=b.rows.join('\n');
+ const order=routes.map(r=>r.net);
  const removed=new Set(routes.flatMap(j=>j.old.filter(t=>t.id!==j.pin?.id).map(t=>t.index))),rows=[],ids=[],newLines=[];
  let ticket=0;
  for(const l of b.rows)if(l.trim())ticket=Math.max(ticket,head(l).ticket||0);
@@ -159,8 +165,8 @@ export function treePlan(src,data,sch,order,approval,anchors=approval?.routes.fl
    {...base,layerId:t.layer,startX:t.a[0],startY:t.a[1],endX:t.b[0],endY:t.b[1],width:spec.width,locked:false,zIndex:-1};
   newLines.push(JSON.stringify(h)+'||'+JSON.stringify(v)+'|'+cr);
  }
- const insert=Math.min(...removed);
- check(insert<b.routeIndex,'缺少写入位置');
+ const insert=removed.size?Math.min(...removed):b.routeIndex;
+ check(insert>=0&&(removed.size?insert<b.routeIndex:routes.every(r=>r.unwired&&!r.old.length)),'缺少写入位置');
  for(const [i,l] of b.rows.entries()){
   if(i===insert)rows.push(...newLines);
   if(!removed.has(i))rows.push(l);
@@ -271,7 +277,7 @@ export function treeOptions(src,data,sch,{retain=true}={}){
   if(retain)trials.push(...escapeOrders(group,c.audit));
   for(const {order,anchors} of trials){
    try{
-    const {request}=solve(c,order,anchors);
+    const {request}=solveTrees(c,order,anchors);
     const r=request.routes,stats={oldMil:0,newMil:0,oldVias:0,newVias:0};
     for(const t of r){
      stats.oldMil+=t.oldMil;stats.newMil+=t.newMil;

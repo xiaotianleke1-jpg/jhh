@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+一组多端信号完全未布线时先只检查。若生成 `signals.html`，引导用户核对信号类型、整组范围、线宽、孔径和层。获得用户确认的 `wire-signals.json` 后，使用 `--request` 和 `--repour` 试布。报告实测前后飞线、规则错误、线段数、过孔和未验证项。详见[从飞线布线](../../SIGNALS.md)。
+
 地网断路时先只读检查。若生成 `copper.html`，请用户复核网络、孔位与内层影响。仅在获得用户确认的 `stitch-plane.json` 后对同一输入使用 `--request` 和 `--repour`。检查 `copper-checked.html`、复检报告和未解决项。详见[地网补孔](../../GROUND.md)。
 
 基于 easyeda/easyeda-cli-skill 的扩展工作流。先做离线诊断和改错，再做分组布线。脚本相对本文件所在目录解析，Node.js 22+，无需 npm 依赖。所有板上数值使用 mil。保留原件，不向云端传输工程。
