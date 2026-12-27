@@ -1,0 +1,46 @@
+{
+  "sample": "X86-PC / keyed header experiment",
+  "status": "HOLD",
+  "projects": 4,
+  "source": "02656d1675ba6feb8702fa6ae48680046198bb8c745da55e316c4629d70d6d32",
+  "trial": "65a92b7b398a8de03ab7451aabb1955f639e397301f9153c3846f1a41e573d5d",
+  "reopened": "8b8d8d175a510bccff24c224f44e0bec746948b7d897b4dc7fbf65538681326a",
+  "changedRecords": [
+    "FILL",
+    "PAD",
+    "PAD_NET",
+    "PAD_NET"
+  ],
+  "headers": [
+    "F_USB1",
+    "F_USB3"
+  ],
+  "marginMil": [
+    3.511,
+    2.262
+  ],
+  "pinDifferences": [
+    88,
+    78
+  ],
+  "drc": [
+    43,
+    51,
+    43
+  ],
+  "ratlines": 0,
+  "pours": 94,
+  "files": 18,
+  "drills": 5659,
+  "probeRows": 7629,
+  "innerClearanceMil": [
+    5.099,
+    5.099
+  ],
+  "rejected": [
+    "top flash",
+    "inner arc",
+    "plated drill",
+    "probe net"
+  ]
+}

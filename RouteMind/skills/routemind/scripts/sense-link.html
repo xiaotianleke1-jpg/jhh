@@ -19,6 +19,10 @@ td,th{text-align:left;border-bottom:1px solid #dfebee;padding:7px 12px;white-spa
 th{position:sticky;top:0;background:#eaf0f4}td{font:14px/1.45 Consolas,"Microsoft YaHei",sans-serif}#num{margin:8px 0}
 footer{font:12px/1.6 Consolas,monospace}details{margin-top:9px;overflow-wrap:anywhere}summary{cursor:pointer}
 @media(max-width:760px){body{padding:14px 3%}section{padding:12px}#panel{grid-template-columns:1fr}#find{width:100%}}
+#experiment{margin-top:14px;padding-top:14px;border-top:1px solid #d7e0e6}
+#checks{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}
+label{cursor:pointer}input[type=checkbox]{vertical-align:middle;accent-color:#126a62;width:17px;height:17px}
+#save{background:#116f65;color:white;border:none;padding:8px 16px}button:disabled{opacity:.45;cursor:default}
 </style>
 <header><span>jhh　/　引脚与钻孔</span><span>HOLD　·　只读</span></header>
 <h1>原理图与 PCB 局部核对</h1><p id="summary"></p>
@@ -28,6 +32,14 @@ footer{font:12px/1.6 Consolas,monospace}details{margin-top:9px;overflow-wrap:any
 <svg viewBox="-65 -65 530 230" aria-label="钻孔对照"></svg>
 <figcaption>青色为已有孔　·　虚线为缺失孔位　·　橙色为额外的空网孔</figcaption>
 </figure><div id="spec"></div></div>
+<div id="experiment" hidden>
+<div class="bar"><nav><button id="old">原板</button><button id="next">试算孔位</button></nav><b id="result"></b></div>
+<p id="risk"></p>
+<div id="checks"></div>
+<div class="bar" id="confirm">
+<label><input type="checkbox" id="agree"> 仅按缺 9 脚方案在独立副本试验，我已了解封装变化</label>
+<button disabled id="save">导出试修请求</button>
+</div></div>
 </section>
 <section><div class="bar"><b>按引脚查差异</b><nav>
 <select id="type" aria-label="记录类型"></select>
@@ -40,7 +52,9 @@ footer{font:12px/1.6 Consolas,monospace}details{margin-top:9px;overflow-wrap:any
 </section>
 <footer id="hash"></footer>
 <script>
-const {source,drc,ratlines,sheets:s}=/*DATA*/,$=id=>document.getElementById(id);
+const {source,drc,ratlines,sheets:s,headerPreview:preview,originalHeaders,verified}=/*DATA*/,$=id=>document.getElementById(id);
+const headers=originalHeaders||s.headers;
+let revised=!!verified,current=headers[0];
 const svg=document.querySelector('svg');
 function add(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
 function mark(tag,props,text){
@@ -49,12 +63,17 @@ function mark(tag,props,text){
  if(text)el.textContent=text;
 }
 function show(h){
+ current=h;
+ $('old').setAttribute('aria-pressed',!revised);$('next').setAttribute('aria-pressed',revised);
  for(const btn of $('refs').children)btn.setAttribute('aria-pressed',h.ref===btn.textContent);
  svg.replaceChildren();$('spec').replaceChildren();
  // Actual board positions, with the Y axis flipped for SVG.
  const xs=h.sites.map(t=>t.xy[0]),ys=h.sites.map(t=>-t.xy[1]),left=Math.min(...xs),top=Math.min(...ys);
  svg.setAttribute('viewBox',[left-55,top-55,Math.max(...xs)-left+110,Math.max(...ys)-top+110].join(' '));
- for(const site of h.sites){
+ for(const initial of h.sites){
+  const site={...initial};
+  if(revised&&site.num===2)site.diameter=h.sites[8].diameter;
+  if(revised&&site.num===9)site.diameter=null;
   const [x,y]=site.xy,c=site.num===2?'#ff8d92':site.num===9?'#ffbc69':'#67d5c1';
   mark('circle',{cx:x,cy:-y,r:(site.diameter??43)/2,stroke:c,'stroke-width':3,fill:site.diameter?c:'none','stroke-dasharray':site.diameter?'none':'6 4'});
   mark('text',{x,y:-y+6,'font-size':17,'font-weight':700,'text-anchor':'middle',fill:site.diameter?'#102c40':c},site.num);
@@ -64,10 +83,46 @@ function show(h){
  add($('spec'),'p','图纸上 1、2 脚同网 '+h.sch+'。PCB 的 1 脚接 '+h.net+'，2 脚位置没有钻孔。9 脚有孔且未分配网络。');
  add($('spec'),'small','相对制版原点（mil）　2 脚推算位置 ('+h.missing.join(', ')+')　9 脚实测位置 ('+h.extra.join(', ')+')');
  add($('spec'),'aside','先查实物、连接器规格书和防呆方向。直接改编号无法把孔移到另一端。');
+ document.querySelector('figcaption').textContent=revised?'红色实心为移入的 2 脚　·　橙色虚线为移出的 9 脚':'青色为已有孔　·　虚线为缺失孔位　·　橙色为额外的空网孔';
+ if(revised){
+  const t=preview.items.find(o=>o.ref===h.ref);
+  $('spec').replaceChildren();
+  add($('spec'),'b',h.ref+'　·　'+(verified?'已重开复检':'试算，未写入'));
+  add($('spec'),'p','把原 9 脚的焊盘、钻孔和焊接标记移到 2 脚位置，接入 1 脚网络 '+t.net+'。现有顶层供电铜覆盖目标，无需新增走线。');
+  add($('spec'),'small','相对制版原点（mil）　('+t.from.join(', ')+') → ('+t.to.join(', ')+')');
+  add($('spec'),'small','现有铜面覆盖余量 ≥ '+t.copperMargin+' mil。1 脚孔径 '+(t.firstDiameter*.0254).toFixed(2)+' mm，2 脚孔径 '+(t.diameter*.0254).toFixed(2)+' mm。');
+  add($('spec'),'aside','保留原 1 脚孔径和阻焊设置。需核对实物引脚、封装和防呆方向。');
+ }
 }
 $('summary').textContent=s.active+' 张有效图页　/　'+s.components+' 个器件　/　原生 DRC '+drc+' 项　/　飞线 '+ratlines+' 条';
-for(const h of s.headers)add($('refs'),'button',h.ref).onclick=()=>show(h);
-if(s.headers.length)show(s.headers[0]);else $('headers').hidden=true;
+for(const h of headers)add($('refs'),'button',h.ref).onclick=()=>show(h);
+if(headers.length)show(headers[0]);else $('headers').hidden=true;
+if(preview){
+ $('experiment').hidden=false;
+ $('old').onclick=()=>{revised=false;show(current)};
+ $('next').onclick=()=>{revised=true;show(current)};
+ $('risk').textContent='共用同一封装，须同时处理所有实例。原理图库、物料和 3D 模型保持原样，重新同步可能还原旧孔。禁止直接投产。';
+ if(verified){
+  $('next').textContent='复检孔位';$('confirm').remove();$('checks').remove();
+  $('result').textContent='引脚差异 '+verified.pinDifferences.join(' → ')+' 条　·　内层避让 '+verified.innerClearanceMil.join(' / ')+' mil';
+  $('summary').textContent+='　·　下表为重铺后的结果';
+ }else{
+  $('result').textContent='需确认 '+headers.length+' 个实例';
+  const inputs=headers.map(h=>{
+   const label=add($('checks'),'label',''),el=add(label,'input','');el.type='checkbox';label.append(' '+h.ref);
+   el.onchange=()=>{revised=true;show(h)};return el;
+  });
+  const ready=()=>$('agree').checked&&inputs.length===preview.items.length&&inputs.every(t=>t.checked);
+  $('experiment').onchange=()=>{$('save').disabled=!ready()};
+  $('save').onclick=()=>{
+   if(!ready())return;
+   const request={action:'rekey-headers',...preview,acceptFootprintChange:true,trialOnly:true};
+   const a=document.createElement('a');a.download='headers.json';
+   a.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}));
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+ }
+}
 const fmt=n=>n===null?'无此脚':n||'空网';
 const tables=[
  ['引脚差异',['位号','编号','原理图','PCB','需核对'],s.differences.map(t=>[t.ref,t.num,fmt(t.sch),fmt(t.pcb),t.pcb===null?'PCB 缺脚':t.sch===null?'图纸无此脚':'两侧网络不同'])],

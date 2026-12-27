@@ -10,6 +10,8 @@ import {camAudit,camPage,normalizeRounds,recheckRounds} from './cam.mjs';
 import {mountPlan,mountPreview,mountPage,verifyMount} from './mounting.mjs';
 import {senseAudit,sensePage} from './sense.mjs';
 import {linkPage} from './sense-link.mjs';
+import {headerPlan} from './header-plan.mjs';
+import {verifyHeaders} from './header-verify.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
 import {identifyBuses,planBundle,verifyBundle} from './bus-agent.mjs';
@@ -186,18 +188,29 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
    attempt('补线预览',()=>page('terminals.html','逐对查看补线',terminalPage(src,data,plan.request,plan.preview.report,plots?.contacts)));
   }
  }
+ let headers;
  if(cam){
   report.cam={holes:cam.holes.total,pads:cam.pads,cases:cam.cases.length,unresolved:cam.unresolved,rounds:cam.rounds.map(t=>t.id)};
   attempt('制版复核页',()=>page('cam.html','查看钻孔与铜桥',camPage(src,data,cam)));
-  if(cam.cases.some(c=>c.kind==='BRIDGE_REVIEW')||schematic&&data.pair&&!original)attempt('局部双网表与采样路径',()=>{
+  if(cam.cases.some(c=>c.kind==='BRIDGE_REVIEW')||schematic&&data.pair&&(!original||original.issues.length))attempt('局部双网表与采样路径',()=>{
    const view=senseAudit(src,data,schematic);
    if(view.sheets){
     const s=view.sheets;
+    if(s.headers.length&&(!request||request.action==='rekey-headers')){
+     headers=attempt('排针移孔试算',()=>headerPlan(src,data,schematic).preview);
+     if(headers){
+      view.headerPreview=headers;
+      report.headerPreview=headers.items.length;
+     }
+    }
     page('pin-diff.html','对照原理图引脚与实钻孔位',linkPage(view));
     report.localPins={aliases:s.aliases.length,headers:s.headers.map(h=>h.ref),differences:s.differences.length,
      channels:s.channels,active:s.active,deleted:s.deleted};
    }
-   if(view.groups.length||view.sheets)save('sense.json',view);
+   if(view.groups.length||view.sheets){
+    const {headerPreview,...audit}=view;
+    save('sense.json',audit);
+   }
    if(view.groups.length){
     page('sense.html','追踪电感采样路径',sensePage(view));
     report.sense={groups:view.groups.length,bridges:view.bridges,pending:view.pending.length,
@@ -306,6 +319,31 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
    }catch(e){
     failure=e;report.failed=true;
     report.notes.push({title:'封装过孔或显示字段复检未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(request?.action==='rekey-headers'){
+   try{
+    check(headers&&repour,'排针试验要求完整预览、逐个确认和重铺复核');
+    const {candidate}=headerPlan(src,data,schematic,request);
+    save('selected.json',request);unchanged();
+    const capture=(name,text)=>{
+     const result=inspect(join(dir,name),meta,text,undefined,undefined,true,schematic).data;
+     for(const [k,v] of Object.entries(result))save(name+'/host-'+k+'.json',JSON.stringify(v));
+     unchanged();return result;
+    };
+    log('试验副本移孔，检查图纸、内层铜区和实钻位置');
+    const first=capture('trial',candidate);
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+    save('rebuild/repour.json',raw);unchanged();
+    const board=isolatePours(candidate,saved,raw,true,true).candidate,last=capture('poured',board);
+    const v=verifyHeaders(src,data,schematic,request,candidate,first,saved,raw,board,last);
+    const view=senseAudit(board,last,schematic);
+    view.originalHeaders=senseAudit(src,data,schematic).sheets.headers;
+    view.headerPreview=headers;view.verified=v;
+    page('headers-checked.html','对照重铺后的排针孔位',linkPage(view));
+    save('poured/verified.json',v);save('recheck.json',v);report.trial=v;
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'排针试修未通过，禁止使用中间副本',reason:message(e)});
    }
   }else if(request?.action==='recess-mounts'){
    try{

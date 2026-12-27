@@ -113,6 +113,7 @@ export function matchSheets(data,sch,groups,inspection){
   source:sch.digest,groups:checks,headers};
 }
 export function linkPage(report){
- const raw=JSON.stringify({source:report.source,drc:report.drc,ratlines:report.ratlines,sheets:report.sheets}).replaceAll('<','\\u003c');
+ const {source,drc,ratlines,sheets,headerPreview,originalHeaders,verified}=report;
+ const raw=JSON.stringify({source,drc,ratlines,sheets,headerPreview,originalHeaders,verified}).replaceAll('<','\\u003c');
  return readFileSync(new URL('sense-link.html',import.meta.url),'utf8').replace('/*DATA*/',()=>raw);
 }

@@ -211,6 +211,15 @@ if(r.mounts&&!r.failed&&(!t||t.mounts)){
  $('result').textContent=t?t.warning:'调整内缘会减小接触面，普通试修不会修改。请逐孔核对机械要求后再导出请求。';
  if(t)$('why').textContent=t.holes+' 处钻孔保持不变，已核对 '+t.plots.regions+' 个曝光区域。仍有 '+t.drc+' 项违规。请查看 poured 副本。';
 }
+if(r.headerPreview&&!r.failed&&!t){
+ $('result').textContent='已找到现有供电铜覆盖的目标孔位。打开「对照原理图引脚与实钻孔位」，核对共享封装的全部实例。仅供副本试验。';
+}
+if(t?.type==='rekey-headers'){
+ $('title').textContent=t.items.join('、')+' 移孔副本已复检';
+ $('result').textContent=t.warning;
+ $('why').textContent='引脚差异 '+t.pinDifferences.join(' → ')+' 条，仍有 '+t.drc+' 项原生告警。请查看重铺后的 poured 副本。';
+ el($('plan'),'p','已比对 '+t.drills+' 个钻孔、'+t.pins+' 行飞针记录。两内层实测最小避让 '+t.innerClearanceMil.join(' / ')+' mil。');
+}
 if(t?.poured){
  const a=t.poured;
  $('pourstate').textContent='';
