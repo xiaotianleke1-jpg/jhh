@@ -43,6 +43,8 @@ function extend() {
   const validate = 'func (r Request) Validate(board pcbmodel.Board) error {'
   patch(solve, validate, validate + '\n\tif r.Layout.JHHMultilayer { if err := validateStack(board, r); err != nil { return err } } else { for _, d := range r.Routing.Demands { if d.ReferenceLayer != 0 || d.Gap != nil { return fmt.Errorf("reference or gap requires a multilayer board") } } }')
   patch(solve, 'd.MaxVias > 2', '(d.MaxVias > 2 && (!r.Layout.JHHMultilayer || d.MaxVias > pcbrouting.MaxLayerVias))')
+  const joint = '\tjointReq, demandMap := jointRequest(req)'
+  patch(solve, joint, joint+'\n\tif r, fixed, err := checkPlannedSet(ctx, board, req, jointReq, demandMap); fixed { return r, nil, err }')
   const anchor = '\tfrom, _, _ := board.Pad(d.From)'
   patch(geo, anchor, '\tif len(board.Stackup.Copper) > 2 { return multiCandidates(ctx, board, req, d, selected, remaining, observe) }\n' + anchor)
   const check = 'd := demands[generic.ID]'

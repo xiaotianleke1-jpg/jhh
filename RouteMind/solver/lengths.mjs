@@ -64,14 +64,22 @@ export function lengthInputs(audit,sheetHash,previous){
  const old=new Map(previous?.repairs?.map(t=>[t.net,round(t.after-t.delta)]))
  const rows=audit.groups.flatMap(g=>g.members.slice(0,8).map(t=>({
   net:t.net,lane:g.id,layer:t.layer,from:t.from+'.'+t.pin,to:t.to+'.'+t.dest,
-  strobe:g.assignment,before:t.lengthMil,former:old.get(t.net)
+  strobe:g.assignment,before:t.lengthMil,former:old.get(t.net),offset:g.offsetMil,
+  reference:g.members.length===10?(g.members[8].lengthMil+g.members[9].lengthMil)/2:undefined
  })))
  return {template,rows}
 }
 
 // Search individual candidates first. Jointly test the entire proposed
 // set. If an occupied corridor blocks it, try changing one or more sites.
-export function selectSites(groups,attempt,limit=160){
+export function firstCollision(paths,clearance){
+ for(let i=0;i<paths.length;i++)for(let j=i+1;j<paths.length;j++){
+  const a=paths[i],b=paths[j]
+  if(a.layer===b.layer&&a.copper.some(s=>b.copper.some(t=>gap(s,t)<clearance-1e-7)))return [i,j]
+ }
+}
+
+export function selectSites(groups,attempt,limit=160,collision,names){
  let tests=0
  const options=groups.map(sites=>({sites,next:0,ok:[]}))
  function test(jobs){
@@ -86,23 +94,36 @@ export function selectSites(groups,attempt,limit=160){
   }
   return opt.ok[rank]
  }
+ // In preview mode collect all individually blocked nets. Never return
+ // partial jobs or an approval. A smaller batch requires a new request.
+ const blocked=[],ready=[]
  const start=groups.map((sites,i)=>{
-  check(sites.length&&get(i,0),'未找到可行直段，请核对目标或排除项 '+(sites[0]?.net??''))
+  if(get(i,0))ready.push(names?.[i])
+  else{
+   check(names,'未找到可行直段，请核对目标或排除项 '+(sites[0]?.net??''))
+   blocked.push({net:names[i],tried:sites.length})
+  }
   return 0
  })
+ if(blocked.length)return {issues:{blocked,ready,tests}}
  const queue=[start],seen=new Set([start.join(',')])
  for(let k=0;k<queue.length;k++){
   const ranks=queue[k],jobs=ranks.map((v,i)=>get(i,v))
   if(jobs.some(v=>!v))continue
-  const solved=test(jobs)
+  // With the two conflicting paths fixed, changing only unrelated jobs
+  // cannot make this combination feasible. Explore both sides of the pair.
+  const clash=collision?.(jobs)
+  const solved=clash?null:test(jobs)
+  if(clash)check(++tests<=limit,'达到联合选段上限')
   if(solved)return {jobs,solved,tests}
-  for(let i=0;i<ranks.length;i++){
+  for(const i of clash??ranks.keys()){
    const next=ranks.slice()
    next[i]++
    const key=next.join(',')
    if(next[i]<groups[i].length&&!seen.has(key)){seen.add(key);queue.push(next)}
   }
  }
+ if(names)return {issues:{blocked,ready,tests}}
  throw Error('各目标无法同时完成，请修改补长量或排除项')
 }
 
@@ -121,7 +142,7 @@ export function lengthPlan(exe,src,data,sch,command){
  const widths=Object.values(proof.netlist.designRule.trackPhysics).filter(t=>t.isDefault)
  check(widths.length===1&&widths[0].unit==='mil','缺少唯一的线宽规则')
  const settings=widths[0].strokeValue
- const skip=new Set(request.skip)
+ const skip=new Set(request.skip),excluded=[]
  const order=all.filter(n=>extras.has(n))
  const groups=order.map(n=>{
   const t=rows.find(t=>t.net===n),g=topology(b,n),{layer}=t
@@ -132,26 +153,43 @@ export function lengthPlan(exe,src,data,sch,command){
     [t.from,t.to].includes(d.ref+'.'+d.num)),'布线、引脚或原生数据不完整 '+n)
   const rule=settings[layer]
   const sites=straightWindows(g,n,layer).filter(j=>j.breaks[0].width>=Math.max(rule.min,3)&&j.breaks[0].width<=rule.max)
-  const available=sites.filter(j=>!skip.delete(windowKey(j)))
-  check(available.length,'该网络没有可替换的普通内层直段 '+n)
+  const available=sites.filter(j=>{
+   if(!skip.delete(windowKey(j)))return true
+   excluded.push([n,windowKey(j)])
+   return false
+  })
+  if(approved)check(available.length,'该网络没有可替换的普通内层直段 '+n)
   return available
  })
  check(!skip.size,'排除的直段不在所选网络内')
+ const fixed=!approved||command.method==='fixed'
+ const saved=new Map(),clashes=new Set()
+ const collision=jobs=>{
+  const hit=firstCollision(jobs.map(j=>saved.get(j)),memory.clearance)
+  if(hit)clashes.add(JSON.stringify(hit.map(i=>jobs[i].net)))
+  return hit
+ }
  const attempt=jobs=>{
   const remove=new Set(jobs.map(windowKey)),layers=[1,...new Set(jobs.map(j=>j.layer))]
   const rules=layers.slice(1).map(layer=>settings[layer])
   const rule={stroMin:Math.min(...rules.map(r=>r.min)),stroMax:Math.max(...rules.map(r=>r.max))}
   const proxy={...b,shapes:b.shapes.filter(s=>!remove.has(s.id))}
   const c={b:proxy,jobs,layers,widthList:[4],guards:[],rule,memory,diameter:18,hole:10}
-  const result=searchWindows(exe,c,extras)
+  const plans=fixed&&jobs.length>1?new Map(jobs.map(j=>{
+   const p=saved.get(j).copper
+   return [j.net,[p[0].a,...p.map(t=>t.b)]]
+  })):undefined
+  const result=searchWindows(exe,c,extras,[],plans)
+  if(result.paths&&jobs.length===1)saved.set(jobs[0],result.paths[0])
   return result.paths?result:null
  }
- const {jobs,solved,tests}=selectSites(groups,attempt)
+ const {jobs,solved,tests,issues}=selectSites(groups,attempt,160,fixed?collision:undefined,approved?undefined:order)
+ if(issues)return {template,rows,retry:{...issues,targets:request.targets,excluded,pairs:[...clashes].map(s=>JSON.parse(s))}}
  const changes=jobs.map((j,i)=>{
   const t=j.old[0],cut=j.breaks[0]
   return {net:j.net,id:t.id,from:cut.from.id,to:cut.to.id,copper:pathOf(solved.paths[i])}
  })
- const approval={action:'tune-lengths',sha256:b.digest,plan:request,changes}
+ const approval={action:'tune-lengths',sha256:b.digest,plan:request,changes,...(fixed?{method:'fixed'}:{})}
  if(approved)check(eq(approval,command),'直段、目标或求解路线变化，请重新预览')
  const removed=new Set(jobs.map(j=>j.old[0].index))
  const cut=b.rows.map((l,i)=>removed.has(i)?l.slice(0,l.indexOf('||'))+'|||':l).join('\n')
@@ -169,12 +207,12 @@ export function lengthPlan(exe,src,data,sch,command){
    s.right>Math.min(...xs)-pad&&s.low<Math.max(...ys)+pad&&s.high>Math.min(...ys)-pad)
   return {...item,target,layer,remove:[t.id],tips:[t.a,t.b],removedMil:j.span,old:line(t),copper,
    extra:extras.get(net),rank:groups[i].indexOf(j)+1,locations:groups[i].length,
-   nearby:nearby.map(s=>({...line(s),same:s.net===net,locked:s.value.locked}))}
+   nearby:nearby.map(s=>({...line(s),same:s.net===net,locked:s.value.locked,replaced:removed.has(s.index)}))}
  })
- const summary={count:records.length,tests,changedSite:records.filter(r=>r.rank>1).length,
+ const summary={count:records.length,tests,...(fixed?{conflictingPairs:clashes.size}:{}),changedSite:records.filter(r=>r.rank>1).length,
   added:changes.reduce((sum,c)=>sum+c.copper.length,0),locked:b.shapes.filter(t=>t.value.locked).length,
   bridges:cam.report.cases.filter(t=>t.kind==='BRIDGE_REVIEW').length}
- return {approval,template,cut,original,all,baseline,lengths,records,summary}
+ return {approval,template,cut,original,all,baseline,lengths,records,summary,rows}
 }
 
 export function realizeLengths(exe,plan,data,opened,sch,command){
@@ -182,8 +220,20 @@ export function realizeLengths(exe,plan,data,opened,sch,command){
  const extensions=plan.records.map(t=>[t.net,t.extra])
  const directions=new Map(command.changes.map(t=>[t.net,t.from]))
  const input={action:'memory-gaps',sha256:sha(plan.cut),schematicHash:sch.digest,zones:[],extensions}
- const stage=rejoin(exe,plan,data,opened,sch,input,directions)
+ const plans=command.method==='fixed'?new Map(command.changes.map(({net,copper})=>
+  [net,[copper[0].a,...copper.map(t=>t.b)]])):undefined
+ const stage=rejoin(exe,plan,data,opened,sch,input,directions,plans)
  check(eq(stage.paths.map(pathOf),command.changes.map(t=>t.copper)),'实测断点重算后与确认方案不同')
+ // Limit any provisional fill checks to IDs generated for these exact
+ // confirmed paths. The post-repour and reopen gates always use all rows.
+ if(plans){
+  const b=parseBoard(stage.candidate)
+  stage.lengthTracks=new Map(stage.ids.map(id=>{
+   const t=b.items.get(id)
+   check(t?.type==='LINE'&&t.layer>=15&&plans.has(t.net),'非补长线段')
+   return [id,t.layer]
+  }))
+ }
  return stage
 }
 
@@ -200,7 +250,7 @@ export function lengthVerify(plan,stage,opened,sch,trial,saved,raw,isolated,last
 }
 
 export function lengthPage(input,v){
- const {template,rows,records,approval,summary}=input
- const payload=JSON.stringify({template,rows,records,approval,summary,verified:v}).replaceAll('<','\\u003c')
+ const {template,rows,records,approval,summary,retry}=input
+ const payload=JSON.stringify({template,rows,records,approval,summary,retry,verified:v}).replaceAll('<','\\u003c')
  return readFileSync(new URL('./lengths.html',import.meta.url),'utf8').replace('/*LENGTHS*/',()=>payload)
 }

@@ -58,7 +58,7 @@ export function runAgent(input,options={}){
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
  if(!options.solver){
   const bundled=fileURLToPath(new URL('../../../solver/jhhsolver.exe',import.meta.url));
-  if(existsSync(bundled)&&sha(readFileSync(bundled))==='3c0bf21f5bbe52bc41a3d815fcdb850f81ab02e7a5cacfc970c1a54b0e824fbb')
+  if(existsSync(bundled)&&sha(readFileSync(bundled))==='6c678b268bedddc272dda80c34c2323bf271609ae66839294bdec33a7d047545')
    options={...options,solver:bundled};
  }
  if(Object.hasOwn(options,'constraints')){
@@ -339,7 +339,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    log('在可用直段上寻找补长位置，检查各网络能否同时布通');
    return lengths.lengthPlan(solver,src,data,schematic,request);
   });
-  if(placement){
+  if(chooseLength&&placement?.retry){
+   const {blocked,ready,tests,pairs}=placement.retry;
+   report.lengthIssues={blocked,ready,tests,pairs};
+   page('length-review.html','调整未通过试算的目标',lengths.lengthPage(placement));
+   report.actions.push({type:'plan-lengths',items:ready});
+  }else if(placement){
    report.lengthPlan=placement.summary;
    page('length-preview.html','逐线确认补长位置与路径',lengths.lengthPage(placement));
    report.actions.push({type:'tune-lengths',items:placement.records.map(t=>t.net)});
@@ -432,6 +437,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   if(chooseLength){
    if(!placement){
     failure=Error('没有通过检查的补长位置，详见报告');report.failed=true;
+   }else if(placement.retry){
+    report.notes.push({title:'补长需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
    }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换直段。请在预览中逐线确认后再执行补长。'});
   }else if(identityRequest){
    try{

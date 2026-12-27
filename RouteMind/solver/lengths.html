@@ -26,12 +26,30 @@ svg{width:100%;display:block;background:#112338;border-radius:10px;margin:9px 0}
 #chart span{background:#a5d9ec;height:9px;border-radius:2px}
 #chart span i{display:block;background:#149387;height:100%}
 #chart button:hover{background:#e9f7f6}#chart button[aria-pressed=true]:hover{background:#04544f}
+#review,#balance{margin:12px 0}
+#issues{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}
+#issues button{color:#824407;background:#fff6e5;border-color:#e7bf80}
+#spreads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:9px}
+#spreads button{text-align:left;font-variant-numeric:tabular-nums}
+#spreads small{display:block;color:inherit}
+#spreads strong{font-weight:600;display:block}
+#spreads em{display:inline-block;font-style:normal;color:#774104;background:#ffedc9;padding:0 6px;border-radius:4px;font-size:13px}
 #foot{margin-top:14px}#stage{color:#06645c;font-weight:700}
 @media(max-width:790px){main{padding:12px}article{grid-template-columns:1fr}#items{max-height:140px}section,aside{padding:11px}h1{font-size:23px}}
 </style>
 <main>
 <header><h1>jhh　内存线补长</h1><span id="stage" aria-live="polite"></span></header>
 <p id="notice"></p>
+<section hidden id="review">
+<div class="row"><h2 id="why"></h2><button id="retain">移除本轮未找到位置的目标</button></div>
+<div id="issues"></div>
+<small id="hint"></small>
+</section>
+<section hidden id="balance">
+<div class="row"><h2 id="spreadLabel"></h2><small>按组内全部 8 条数据线计算，不含选通信号</small></div>
+<div id="spreads"></div>
+<small> DQS 偏差取数据线长度中位数减去选通对平均长度。正值表示数据线较长。偏差绝对值变大时，请核对设计要求。此处只比较平面长度。</small>
+</section>
 <article>
 <aside>
 <div class="row"><select id="lane" aria-label="分组"><option value="">全部分组</option></select><span id="count"></span></div>
@@ -46,12 +64,12 @@ svg{width:100%;display:block;background:#112338;border-radius:10px;margin:9px 0}
 <p id="explain"></p>
 <div class="row"><b id="group"></b><button id="equal">补到本组最长线</button></div>
 <div id="chart"></div>
-<small>条形从组内最短线以下 1 mil 起算。绿色是原有长度，浅蓝是拟增加长度。仅可补长 1 至 200 mil，组内批量填入会跳过范围外的网络。</small>
+<small>条形从组内最短线以下 1 mil 起算。绿色是原有长度，浅蓝是拟增加长度。仅可补长 1 至 200 mil，组内批量填入会重设本组选项，清除范围外的目标。</small>
 </div>
 <div id="preview" hidden>
 <div class="row"><button id="zoom">显示整段</button><button id="toggle">原走线</button><span id="rank"></span></div>
 <svg id="svg" viewBox="0 0 880 370" role="img" aria-label="候选直段及邻线"></svg>
-<small>绿 · 新线　蓝 · 原线　金 · 锁定　灰 · 附近铜线与过孔。仅显示所选线附近的走线和过孔。</small>
+<small>绿 · 新线　紫 · 同批其他新线　蓝 · 原线　金 · 锁定　灰 · 附近铜线与过孔。仅显示所选线附近的走线和过孔。</small>
 <p id="position"></p>
 <div class="row" id="confirm">
 <label><input id="accept" type="checkbox">确认替换这段直线</label>
@@ -66,24 +84,84 @@ svg{width:100%;display:block;background:#112338;border-radius:10px;margin:9px 0}
 </main>
 <script>
 'use strict'
-const {template,rows,records,approval,summary,verified:v}=/*LENGTHS*/
+const {template,rows,records,approval,summary,retry,verified:v}=/*LENGTHS*/
 const el=id=>document.getElementById(id),txt=(id,x)=>el(id).textContent=x
-const data=records??rows,editing=!records,goals=new Map(),done=new Set(),skip=new Set()
+const data=records??rows,editing=!records,goals=new Map(retry?.targets),done=new Set(),skip=new Set()
 const delta=(n,b)=>+(n-b).toFixed(6),allowed=(t,n)=>Number.isFinite(n)&&delta(n,t.before)>=1&&delta(n,t.before)<=200
 const fmt=x=>Number(x.toFixed(6))+' mil'
-let current=data.find(t=>allowed(t,t.former))??data[0],zoom=true,old=false
+const status={AS_LISTED:'与名称一致',REVERSED:'与名称顺序相反，需核对极性',UNDECLARED:'未声明，需核对',CONFLICT:'声明冲突，需复核'}
+let current=data.find(t=>t.net===retry?.blocked[0]?.net)??data.find(t=>allowed(t,t.former))??data[0],zoom=true,old=false
 const groups=[...new Set(data.map(t=>t.lane))]
 for(const g of groups)el('lane').add(new Option(g,g))
 el('former').hidden=!editing||!data.some(t=>allowed(t,t.former))
 el('choose').hidden=!editing
 el('preview').hidden=editing
 el('confirm').hidden=!!v;el('buttons').hidden=!!v
-txt('notice',v?'已复检，最大长度偏差 '+fmt(v.maxError)+'。'+v.warning:editing?
+function focusNet(t){
+ current=t;el('query').value='';el('lane').value=t.lane;show()
+}
+if(retry){
+ el('review').hidden=false
+ const {blocked,ready,tests,pairs,excluded}=retry
+ txt('why','上次试算 '+tests+' 次，'+ready.length+' 条单独可行，'+(blocked.length?blocked.length+' 条找不到位置':'整组无法同时通过'))
+ txt('hint','点击查看对应线。'+(blocked.length?'可修改目标或移除未通过项。':'请调整冲突网络的目标或缩小批次。')+
+  '仍需整组重算。'+(excluded.length?'保留选中网络已排除的直段。':''))
+ function issue(net,reason){
+  const btn=document.createElement('button')
+  btn.textContent=net+' · '+reason
+  btn.onclick=()=>focusNet(data.find(t=>t.net===net))
+  el('issues').append(btn)
+ }
+ for(const t of blocked)issue(t.net,t.tried?'已尝试 '+t.tried+' 个位置':'没有可用直段')
+ for(const [a,b] of pairs){issue(a,'与 '+b+' 冲突');issue(b,'与 '+a+' 冲突')}
+ el('retain').hidden=!blocked.length||!ready.length
+ el('retain').onclick=()=>{
+  for(const {net} of blocked)goals.delete(net)
+  focusNet(data.find(t=>goals.has(t.net))??current)
+ }
+}
+txt('notice',retry?'这批目标未通过，原工程未改动。下方已保留上次输入，只能导出重新试算请求。':v?'已复检，最大长度偏差 '+fmt(v.maxError)+'。'+v.warning:editing?
  '请选择要补长的线，填写整条网络的平面目标总长，最多 32 条。原线长与组内最长线仅供参考，需自行核对实际时序要求。':
  '这是试算预览。逐条核对位置并确认后才能请求修改副本。勾选换位置后，导出的是排除当前直段的新试算请求。')
-txt('foot',v?'DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → ')+'。请复核 poured 副本。':
+txt('foot',v?'原板 → 断开 → 试布 → 重铺 → 重开。DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → ')+
+ (v.pendingFills?'。'+v.pendingFills+' 条旧铺铜与新线的告警在重铺后消失':'')+'。请复核 poured 副本。':
  '把 JSON 拖到 jhh.cmd，选择本页对应的工程。'+(editing?'选段请求只生成预览。若本页来自修复结果，请选修复目录中的 poured/Review.eprj3。':'请对同一份输入执行请求，确认替换时一并允许重铺。'))
+function spreads(){
+ const changed=new Map(editing?goals:records.map(t=>[t.net,v?v.repairs.find(r=>r.net===t.net).after:
+  t.before-t.removedMil+t.copper.reduce((a,s)=>a+Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1]),0)]))
+ const host=el('spreads');host.replaceChildren()
+ txt('spreadLabel','组内最大长度差 · 原值 → '+(editing?'目标':v?'重开实测':'路径试算'))
+ const spread=lens=>fmt(Math.max(...lens)-Math.min(...lens))
+ for(const lane of groups){
+  const group=rows.filter(t=>t.lane===lane),chosen=group.filter(t=>changed.has(t.net))
+  if(!chosen.length)continue
+  const b=document.createElement('button'),strong=document.createElement('strong'),note=document.createElement('small')
+  const valid=!editing||chosen.every(t=>allowed(t,changed.get(t.net)))
+  b.textContent=lane+' 组 · '+chosen.length+' 条补长'
+  const after=group.map(t=>changed.get(t.net)??t.before).sort((a,b)=>a-b)
+  strong.textContent=spread(group.map(t=>t.before))+' → '+(valid?spread(after):'请调整目标')
+  note.textContent='选通信号'+(status[group[0].strobe]??'待核对')
+  b.append(strong,note)
+  if(valid&&after.length===8&&Number.isFinite(group[0].reference)){
+   const before=group[0].offset
+   const offset=v?v.groups.find(g=>g.id===lane).offsetMil:(after[3]+after[4])/2-group[0].reference
+   const line=document.createElement('small')
+   line.textContent='DQS 偏差 '+before.toFixed(3)+' → '+offset.toFixed(3)+' mil'
+   b.append(line)
+   if(Math.abs(offset)-Math.abs(before)>.001){
+    const flag=document.createElement('em')
+    flag.textContent='与选通信号的长度差增大'
+    b.append(flag)
+   }
+  }
+  b.onclick=()=>focusNet(data.find(t=>t.net===chosen[0].net))
+  b.setAttribute('aria-pressed',String(current.lane===lane))
+  host.append(b)
+ }
+ el('balance').hidden=!host.childElementCount
+}
 function update(){
+ spreads()
  const filter=el('lane').value,query=el('query').value.trim().toLowerCase()
  const filtered=data.filter(t=>(!filter||t.lane===filter)&&[t.net,t.from,t.to].join(' ').toLowerCase().includes(query))
  txt('count',filtered.length+' / '+data.length)
@@ -102,7 +180,9 @@ function update(){
  txt('stage',editing?'已选 '+goals.size+' / 32'+(invalid?'　有 '+invalid+' 项超出范围':''):v?'复检完成 · 待人工核对':
   skip.size?'换位重算 '+skip.size+' 条':'已确认 '+done.size+' / '+data.length)
  txt('save',editing?'导出选段请求':skip.size?'导出换位请求':'导出补长请求')
- el('save').disabled=!!v||(editing?!goals.size||goals.size>32||!!invalid:!skip.size&&done.size!==data.length)
+ const full=!editing&&skip.size+approval.plan.skip.length>128
+ if(full)txt('stage','总排除段数超出 128，请减少换位选择')
+ el('save').disabled=!!v||full||(editing?!goals.size||goals.size>32||!!invalid:!skip.size&&done.size!==data.length)
 }
 function chart(){
  const group=rows.filter(t=>t.lane===current.lane)
@@ -110,7 +190,7 @@ function chart(){
  const max=Math.max(...group.map(t=>allowed(t,goals.get(t.net))?goals.get(t.net):t.before))
  const scale=x=>100*(x-min)/(max-min)
  txt('group',current.lane+' 组 · '+group.length+' 条数据线')
- txt('explain',goals.has(current.net)&&!allowed(current,goals.get(current.net))?'本线目标应为 '+fmt(current.before+1)+' 到 '+fmt(current.before+200):'选通信号声明 '+current.strobe+'。本页不修改选通信号。')
+ txt('explain',goals.has(current.net)&&!allowed(current,goals.get(current.net))?'本线目标应为 '+fmt(current.before+1)+' 到 '+fmt(current.before+200):'选通信号'+(status[current.strobe]??'待核对')+'。本页不修改选通信号。')
  const host=el('chart');host.replaceChildren()
  for(const t of group){
   const b=document.createElement('button'),bar=document.createElement('span'),part=document.createElement('i')
@@ -134,7 +214,14 @@ function draw(t){
   for(const [k,x] of Object.entries({x1,x2,y1,y2,stroke:color,'stroke-linecap':'round','stroke-width':s.width*scale}))l.setAttribute(k,x)
   host.append(l)
  }
- for(const s of t.nearby)stroke(s,s.locked?'#fcbe60':s.same?'#83bcf7':'#50637b')
+ for(const s of t.nearby)if(old||!s.replaced)stroke(s,s.locked?'#fcbe60':s.same?'#83bcf7':'#50637b')
+ if(!old)for(const other of records)if(other!==t&&other.layer===t.layer){
+  for(const s of other.copper){
+   const [a,b]=[xy(s.a),xy(s.b)]
+   if(Math.max(a[0],b[0])>=-20&&Math.min(a[0],b[0])<=900&&Math.max(a[1],b[1])>=-20&&Math.min(a[1],b[1])<=390)
+    stroke(s,'#bd9aff')
+  }
+ }
  if(old)stroke(t.old,'#83bcf7')
  else for(const s of path)stroke(s,'#40ddaf')
  txt('zoom',zoom?'显示整段':'放大补长处');txt('toggle',old?'新增走线':'原走线')
@@ -166,7 +253,10 @@ el('goal').oninput=e=>{
 }
 el('equal').onclick=()=>{
  const group=rows.filter(t=>t.lane===current.lane),max=Math.max(...group.map(t=>t.before))
- for(const t of group)if(allowed(t,max))goals.set(t.net,max)
+ for(const t of group){
+  if(allowed(t,max))goals.set(t.net,max)
+  else goals.delete(t.net)
+ }
  show()
 }
 el('clear').onclick=()=>{goals.delete(current.net);show()}
@@ -183,7 +273,13 @@ el('exclude').onchange=e=>{
  else skip.delete(current.net)
  show()
 }
-el('query').oninput=el('lane').onchange=update
+el('query').oninput=update
+el('lane').onchange=()=>{
+ const lane=el('lane').value
+ el('query').value=''
+ if(lane&&current.lane!==lane)current=data.find(t=>t.lane===lane)
+ show()
+}
 el('next').onclick=()=>{
  const i=data.indexOf(current)+1
  current=[...data.slice(i),...data.slice(0,i)].find(t=>!done.has(t.net)&&!skip.has(t.net))??current
@@ -193,7 +289,8 @@ el('next').onclick=()=>{
 el('reset').onclick=()=>{goals.clear();done.clear();skip.clear();show()}
 el('save').onclick=()=>{
  if(v||el('save').disabled)return
- const request=editing?{...template,targets:rows.filter(t=>goals.has(t.net)).map(t=>[t.net,goals.get(t.net)])}:
+ const request=editing?{...template,skip:(retry?.excluded??[]).filter(([n])=>goals.has(n)).map(([,id])=>id),
+  targets:rows.filter(t=>goals.has(t.net)).map(t=>[t.net,goals.get(t.net)])}:
   skip.size?{...approval.plan,skip:[...approval.plan.skip,...records.filter(t=>skip.has(t.net)).flatMap(t=>t.remove)]}:approval
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}))

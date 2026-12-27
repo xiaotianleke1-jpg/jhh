@@ -1,0 +1,88 @@
+{
+  "case": "X86-PC inner-layer tuning to longest data line in each group, geometric experiment",
+  "stages": [
+    "restored",
+    "opened",
+    "routed",
+    "repoured",
+    "reopened"
+  ],
+  "units": "mil",
+  "selected": {
+    "count": 28,
+    "tests": 33,
+    "conflictingPairs": 1,
+    "changedSite": 3,
+    "added": 844,
+    "locked": 40,
+    "bridges": 14
+  },
+  "retained": 41429,
+  "otherNets": 132,
+  "checkedNets": 160,
+  "groups": [
+    {
+      "group": "A/4",
+      "before": 113.791386,
+      "after": 0.000178,
+      "strobe": "UNDECLARED",
+      "priorOffset": 302.236603,
+      "finalOffset": 365.55108
+    },
+    {
+      "group": "A/6",
+      "before": 106.778733,
+      "after": 0.000173,
+      "strobe": "UNDECLARED",
+      "priorOffset": 295.148817,
+      "finalOffset": 348.869868
+    },
+    {
+      "group": "B/3",
+      "before": 114.053222,
+      "after": 0.000208,
+      "strobe": "UNDECLARED",
+      "priorOffset": -5.757483,
+      "finalOffset": 62.956906
+    },
+    {
+      "group": "B/5",
+      "before": 174.72254,
+      "after": 0.000158,
+      "strobe": "REVERSED",
+      "priorOffset": -41.651618,
+      "finalOffset": 71.091794
+    }
+  ],
+  "maxErrorMil": 0.000116,
+  "minimumMil": 4,
+  "provisionalFillErrors": 12,
+  "drc": [
+    43,
+    99,
+    55,
+    43,
+    43
+  ],
+  "ratlines": [
+    0,
+    28,
+    0,
+    0,
+    0
+  ],
+  "unchangedDrills": 5659,
+  "repoured": 94,
+  "existingPinDifferences": 88,
+  "existingChannelDifferences": 14,
+  "topStrokes": 16842,
+  "changedInnerPlots": 2,
+  "separateDiagnostic": {
+    "requested": 29,
+    "individuallyFeasible": 28,
+    "blocked": 1,
+    "tried": 14,
+    "approval": false
+  },
+  "status": "HOLD"
+}

@@ -147,11 +147,17 @@ function checkPath(context,j,cut,copper,fixed,features){
 }
 // Preview a set of intact spans using the same obstacle model and checks
 // as the subsequent solve on independently measured open tips.
-export function searchWindows(exe,c,extras,zones=[]){
+export function searchWindows(exe,c,extras,zones=[],plans){
  const {b,layers,jobs}=c
  const config={source:b.digest,width:4,step:4,detour:32,layers,maxVias:0,zones}
  const job=problem(c,config)
- for(const d of job.request.routing.demands)if(extras.has(d.net))d.gap.extraMil=extras.get(d.net)
+ for(const d of job.request.routing.demands)if(extras.has(d.net)){
+  d.gap.extraMil=extras.get(d.net)
+  if(plans){
+   check(plans.has(d.net),'缺少待核对的路径 '+d.net)
+   d.gap.planned=plans.get(d.net)
+  }
+ }
  const report=solve(exe,job)
  if(report.status!=='pass')return {report}
  const result=report.candidates[0],fixed=[...b.shapes,...b.arcs],features=[...b.features,...b.guards]
@@ -171,7 +177,7 @@ export function searchWindows(exe,c,extras,zones=[]){
  })
  return {report,paths,minimum,job,config}
 }
-export function memoryPlan(exe,src,data,sch,input,directions){
+export function memoryPlan(exe,src,data,sch,input,directions,plans){
  const c=context(src,data,sch)
  if(directions)for(const j of c.jobs){
   const cut=j.breaks[0],first=directions.get(j.net)
@@ -182,7 +188,7 @@ export function memoryPlan(exe,src,data,sch,input,directions){
  const command=input??{action:'memory-gaps',sha256:b.digest,schematicHash:sch.digest,extensions:[],zones:[],
   ...(bundle?{bundle}:{})}
  const extras=tuneMap(command,b.digest,sch.digest,cuts,bundle)
- const result=searchWindows(exe,c,extras,command.zones)
+ const result=searchWindows(exe,c,extras,command.zones,plans)
  check(result.paths,'未找到同时满足所有内存线的路径，请核实补长量或避让区 '+(result.report.reason??''))
  const {paths,minimum,config,report,job}=result
  const fences=signalFences(config.zones,layers,jobs.flatMap(j=>j.pads.map(p=>p.center)))
@@ -209,7 +215,18 @@ export function memoryPlan(exe,src,data,sch,input,directions){
  return {report,request,review:{b},candidate,ids,c,paths,minimum:round(minimum),bus}
 }
 
+export function pendingLengthFill(board,tracks){
+ const prior=oldFillConflict(board,new Map([...tracks.keys()].map(id=>[id,'Track'])))
+ return e=>{
+  const err=e.explanation?.errData
+  return prior(e)&&e.errorObjType==='Copper Region(Filled) to Track'&&e.ruleTypeName==='Safe Spacing'&&
+   err.errorType==='Safe Spacing'&&err.isInSameComponent===false&&
+   Number.isFinite(err.minDistance)&&err.minDistance>=0&&Number.isFinite(err.clearance)&&
+   err.minDistance<err.clearance&&eq(err.layerIds,[tracks.get(err.obj2)])
+ }
+}
 function deferred(plan){
+ if(plan.lengthTracks)return pendingLengthFill(plan.c.b,plan.lengthTracks)
  if(!plan.bus)return ()=>false
  const added=new Map(plan.bus.jobs.flatMap(j=>[[j.via,'Via'],...[...j.top,...j.inner].map(id=>[id,'Track'])]))
  return oldFillConflict(plan.c.b,added)
@@ -322,6 +339,7 @@ export function memoryVerify(plan,src,data,sch,candidate,trial,saved,raw,isolate
   retained:{tracks:retained.filter(t=>!t.via).length,vias:retained.filter(t=>t.via).length,
    locked:retained.filter(t=>t.value.locked).length,records:b.shapes.length},
   repoured:pours.report.changed,outlines:pours.report.outlines,zoneGaps:request.gaps,minimumMil:plan.minimum,
+  ...(plan.lengthTracks?{pendingFills:stages[0].rows.filter(stale).length}:{}),
   ...(bus?{newVias:viaIds.size,drills:[a.cam.report.holes.total,a.cam.report.holes.total+viaIds.size],
    interrupted:paths.length,fromPads:bare.size,preallocated:!!bus.preallocated,
    stale:stages[0].rows.filter(stale).length,profiles:bus.profiles,

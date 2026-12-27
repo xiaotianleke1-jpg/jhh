@@ -176,3 +176,62 @@ console.log('Measured horizontal and diagonal extensions independently checked')
  assert.equal(invoke(ext,{...tiny,candidate:result}).status,'fail')
 }
 console.log('Off-center tuning pocket found and same-net copper overlap rejected')
+
+// Rail-constrained folded route and exact replay of two paths as a set.
+{
+ const job=gapSample()
+ const demands=job.request.routing.demands
+ demands[0].gap.extraMil=90
+ for(const y of [40,100])
+  job.board.tracks.push({primitiveId:'f-'+y,net:'BLOCK',layer:16,width:4,points:[[30,y],[270,y]]})
+ const first=trial(job).candidates[0]
+ const path=first.routes[0].routes[0].points
+ const length=path.slice(1).reduce((s,p,i)=>s+Math.hypot(p[0]-path[i][0],p[1]-path[i][1]),0)
+ assert.ok(Math.abs(length-330)<.003&&path.length===26)
+ assert.ok(path.every(([,y])=>y>=49&&y<=91))
+ assert.deepEqual(first.routes[1],straight.routes[1])
+ assert.equal(first.metrics.newVias,0)
+ demands[1].gap.extraMil=8
+ const plan=trial(job).candidates[0]
+ for(const [i,d] of demands.entries())d.gap.planned=plan.routes[i].routes[0].points
+ const replay=trial(job)
+ assert.deepEqual(replay.candidates[0].routes,plan.routes)
+ assert.ok(replay.states>=30)
+ const capped=structuredClone(job)
+ capped.request.maxStates=2
+ assert.ok(trial(capped,'incomplete').exhausted)
+ for(const edit of [g=>g.planned=[],g=>g.planned=Array(161).fill([1,2]),g=>g.extraMil=0]){
+  const bad=structuredClone(job)
+  edit(bad.request.routing.demands[0].gap)
+  trial(bad,'fail')
+ }
+ for(const edit of [g=>g.planned[0][0]++,g=>g.planned[4][1]++,g=>g.extraMil++,
+  g=>g.planned[4]=g.planned[3]]){
+  const bad=structuredClone(job)
+  edit(bad.request.routing.demands[0].gap)
+  trial(bad,'incomplete')
+ }
+ const wrong=structuredClone(replay.candidates[0])
+ wrong.routes[0].routes[0].points=path.map(([x,y])=>[x,140-y])
+ delete wrong.reservations
+ assert.equal(invoke(ext,{...job,candidate:wrong}).status,'fail')
+
+ // Mirror the same legal path on the other side of a narrower channel.
+ // Each alone fits. Both fixed together violate inter-net spacing.
+ const pair=gapSample()
+ for(const track of pair.board.tracks.slice(2))for(const pt of track.points)pt[1]-=40
+ for(const c of pair.board.components.slice(2)){
+  c.pads[0].center[1]-=40
+  c.anchor[1]-=40
+  c.bbox.minY-=40
+  c.bbox.maxY-=40
+ }
+ const list=pair.request.routing.demands
+ for(const [i,d] of list.entries()){
+  d.gap.extraMil=90
+  d.gap.planned=i?path.map(([x,y])=>[x,180-y]):path
+  trial({...pair,request:{...pair.request,routing:{...pair.request.routing,demands:[d]}}})
+ }
+ trial(pair,'incomplete')
+}
+console.log('Folded paths rechecked against rails, length, exact plan, budget and conflicting peers')

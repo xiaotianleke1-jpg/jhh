@@ -195,8 +195,8 @@ export function reroute(exe,plan,data,opened,sch,request){
 
 // Compare the signed-off source with an independently opened intermediate
 // board. Only the specific measured intervals in records may be missing.
-export function rejoin(exe,plan,data,opened,sch,input,directions){
- const stage=memoryPlan(exe,plan.cut,opened,sch,input,directions)
+export function rejoin(exe,plan,data,opened,sch,input,directions,plans){
+ const stage=memoryPlan(exe,plan.cut,opened,sch,input,directions,plans)
  const removed=new Set(plan.records.flatMap(t=>t.remove))
  const before=data.lines.value,after=opened.lines.value
  const omit=({projectId,...content})=>content
