@@ -57,8 +57,9 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
  copySchematic(dir,sch);
  const checkPages=()=>check(schematicSource(dir,src)?.digest===sch?.digest,'副本原理图发生变化');
  checkPages();
+ const timeout=b.shapes.length>20000?850000:repour?540000:260000;
  const cli=(...args)=>{
-  const raw=run('lceda-pro',args,{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024,timeout:repour?580000:300000});
+  const raw=run('lceda-pro',args,{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024,timeout:timeout+40000});
   const r=JSON.parse(raw);
   check(r.ok===true,r.error?.message||'嘉立创 CLI 不可用');
   return r.value;
@@ -79,7 +80,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
   let tab;
   for(let i=0;i<12;i++){
    if(i){Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,3500);owned(id)}
-   tab=cli('invoke','--session',id,'--code-file',activate,'--args',JSON.stringify({uuid:b.uuid}),'--timeout','260000');
+   tab=cli('invoke','--session',id,'--code-file',activate,'--args',JSON.stringify({uuid:b.uuid}),'--timeout',String(timeout));
    if(!tab?.loading)break;
   }
   check(!tab?.loading,'工程未就绪');
@@ -89,7 +90,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
    const invoke=script=>{
     owned(id);
     const code=fileURLToPath(new URL('./'+script+'.js.txt',import.meta.url));
-    return cli('invoke','--session',id,'--code-file',code,'--args',request,'--timeout','540000');
+    return cli('invoke','--session',id,'--code-file',code,'--args',request,'--timeout',String(timeout));
    };
    check(read(file)===src,'重铺前板图有变化');
    const v=invoke('native-check');
@@ -115,7 +116,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
     const request={pageUuid,project:tab.parentProjectUuid,pcbUuid:b.uuid,ascii:true};
     owned(id);checkPages();
     try{
-     const value=cli('invoke','--session',id,'--code-file',code,'--args',JSON.stringify(request),'--timeout','260000');
+     const value=cli('invoke','--session',id,'--code-file',code,'--args',JSON.stringify(request),'--timeout',String(timeout));
      check(typeof value?.ascii==='string'&&!/[^\x20-\x7e]/.test(value.ascii),'双网表传输不完整');
      capture.data.pair={ok:true,value:JSON.parse(value.ascii)};
     }catch(e){capture.missing.pair=e.message.slice(0,240)}

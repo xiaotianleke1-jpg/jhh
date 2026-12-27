@@ -15,8 +15,10 @@ for(const count of [4,6]){
  writeFileSync(name,html,{flag:'wx'})
  console.log(name)
 }
-const cases=[false,true].map(avoid=>{
- const job=gapSample(avoid),report=solve(exe,job)
+const cases=['direct','avoid','extend'].map(mode=>{
+ const job=gapSample(mode==='avoid')
+ if(mode==='extend')job.request.routing.demands[0].gap.extraMil=16
+ const report=solve(exe,job)
  if(report.status!=='pass')throw Error(report.reason)
  const routes=job.request.routing.demands.map(d=>{
   const seed=job.board.tracks.filter(t=>t.net===d.net)

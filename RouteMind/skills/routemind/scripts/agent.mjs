@@ -57,7 +57,7 @@ export function runAgent(input,options={}){
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
  if(!options.solver){
   const bundled=fileURLToPath(new URL('../../../solver/jhhsolver.exe',import.meta.url));
-  if(existsSync(bundled)&&sha(readFileSync(bundled))==='a60c9524f330a764ea0b2d35f96bb6fe63fa0db5fe3a7c62171e80cd808c7023')
+  if(existsSync(bundled)&&sha(readFileSync(bundled))==='dc050f4bfdd91a16431713a139784aa112a5fff474f4247dd7df40571cd1d5a0')
    options={...options,solver:bundled};
  }
  if(Object.hasOwn(options,'constraints')){
@@ -313,7 +313,29 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    report.mounts=mounts.groups.map(g=>g.ref);
   }
  }
- const pending=map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
+ // Partial memory lanes have two measured track tips. Do not put them
+ // through the completely unconnected DDR fanout workflow.
+ const memoryRequest=request?.action==='memory-gaps';
+ const brokenMemory=map&&report.ratlines>0&&report.ratlines<=32&&
+  report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&
+   b.items.get(r.from)?.type==='LINE'&&b.items.get(r.to)?.type==='LINE');
+ let memory,restore;
+ if((brokenMemory||memoryRequest)&&!draftStep&&(!request||memoryRequest)){
+  restore=attempt('内存线断点复核',()=>{
+   check(solver&&schematic&&data.pair&&data.cam&&data.bus&&brokenMemory,'需要求解器、完整图页、制版文件和成对内存线断点');
+   memory=createRequire(import.meta.url)('../../../solver/memory.mjs');
+   log('核对内存数据线的原生线头、原理图端点、实际线长与既有错误');
+   return memory.memoryPlan(solver,src,data,schematic,request);
+  });
+  if(restore){
+   const {command,routes}=restore.request;
+   report.memoryBreaks={count:routes.length,baseline:restore.c.baseline.length,extensions:command.extensions.length};
+   report.actions.push({type:'memory-gaps',items:routes.map(j=>j.net)});
+   save('memory-gaps.json',command);
+   page('memory-preview.html','逐线检查内存断点与指定补长量',memory.memoryPage(restore));
+  }
+ }
+ const pending=!brokenMemory&&map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
  const bundle=pending&&data.bus&&(!request||askedBus)&&attempt('内存总线规划',()=>{
   log('从选通与已布网络推导几何目标，试算过孔和内层走线');
   return planBundle(src,data,request);
@@ -329,7 +351,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   report.actions.push({type:'bus',items:q.nets});
   page('bus.html','查看总线和调整避让区',busPage(candidate,q,{...p,basis}));
  }
- if(map&&data.bus&&!pending)attempt('内存分组复核',()=>{
+ if(map&&data.bus&&!pending&&!brokenMemory)attempt('内存分组复核',()=>{
   const audit=laneAudit(src,data,map);
   report.memory={nets:audit.nets,groups:audit.groups.length,outliers:audit.groups.filter(g=>g.finding==='OUTLIER').map(g=>g.id)};
   save('lane-map.json',map);
@@ -349,7 +371,35 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(request?.action==='restore-chip'){
+  if(memoryRequest){
+   try{
+    check(repour&&restore&&equal(request,restore.request.command),'请选用同一工程导出的断点请求，并启用重铺复检');
+    const {candidate}=restore,all=laneNets(map);
+    save('selected.json',request);unchanged();
+    const capture=(tag,board)=>{
+     const {data:read}=inspect(join(dir,tag),meta,board,all,undefined,true,schematic);
+     for(const [k,v] of Object.entries(read))save(tag+'/host-'+k+'.json',JSON.stringify(v));
+     unchanged();
+     return read;
+    };
+    log('在独立副本上核对各组内存线与既有错误');
+    const first=capture('trial',candidate);
+    memory.memoryCheckpoint(restore,first);
+    log('重铺并提取铜区缓存，重开检查所有内存线、钻孔及制版输出');
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+    save('rebuild/repour.json',raw);unchanged();
+    const {candidate:isolated}=isolatePours(candidate,saved,raw,true);
+    const last=capture('poured',isolated);
+    const {verified:v,audit}=memory.memoryVerify(restore,src,data,schematic,candidate,first,saved,raw,isolated,last);
+    page('memory-checked.html','查看内存断点修复与补长复检',memory.memoryPage(restore,v));
+    page('lanes.html','查看修复后全部内存线分组',lanePage(isolated,audit));
+    save('poured/verified.json',v);save('recheck.json',v);
+    report.trial={type:'memory-gaps',hash:v.hash,drc:v.drc.at(-1),ratlines:v.ratlines.at(-1),
+     items:v.items,stages:v.drc,warning:v.warning,memory:v};
+   }catch(e){
+    failure=e;report.failed=true;report.notes.push({title:'内存断点修复未通过，请勿使用中间文件',reason:message(e)});
+   }
+  }else if(request?.action==='restore-chip'){
    try{
     check(repour&&chip&&equal(request,chip.request),'芯片还原需选择本次完整复核请求并指定 --repour');
     const {candidate}=chip;

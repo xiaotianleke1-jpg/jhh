@@ -1,0 +1,161 @@
+{
+  "host": "JLCEDA Pro 4.1.140.8cc86230",
+  "engine": "jhh-memory-v1",
+  "fixture": "Four-layer X86-PC working copy with earlier local revisions. Deliberately removed one straight track per net, 16 on each of the two inner signal layers. Locked 32 remaining tips. The intact file is used only for this independent comparison.",
+  "stages": [
+    "input",
+    "trial",
+    "repoured",
+    "reopened"
+  ],
+  "memoryNets": 160,
+  "groupsTouched": 4,
+  "affected": 32,
+  "runs": [
+    {
+      "mode": "automatic",
+      "status": "HOLD",
+      "addedTracks": 32,
+      "newVias": 0,
+      "restoredSegmentsMatchingOriginal": 32,
+      "extensions": [],
+      "unchangedMemoryLengths": 160,
+      "originalSignalsRetained": {
+        "tracks": 1938,
+        "vias": 32,
+        "locked": 32,
+        "records": 41520
+      },
+      "minimumClearanceToOtherTracksAndViasMil": 4.278175,
+      "drillsChecked": 5659,
+      "pairLegsChecked": 234,
+      "repoured": 94,
+      "changes": [
+        "FlyingProbeTesting.json",
+        "Gerber_InnerLayer1.G1",
+        "Gerber_InnerLayer2.G2"
+      ],
+      "drc": [
+        107,
+        43,
+        43,
+        43
+      ],
+      "ratlines": [
+        32,
+        0,
+        0,
+        0
+      ],
+      "existingPinDifferences": 88,
+      "existingChannelDifferences": 42,
+      "groups": [
+        {
+          "id": "A/0",
+          "layer": 15,
+          "spreadMil": 84.374675
+        },
+        {
+          "id": "A/1",
+          "layer": 15,
+          "spreadMil": 87.460967
+        },
+        {
+          "id": "B/0",
+          "layer": 16,
+          "spreadMil": 118.78621
+        },
+        {
+          "id": "B/1",
+          "layer": 16,
+          "spreadMil": 84.602713
+        }
+      ]
+    },
+    {
+      "mode": "manual length increases",
+      "status": "HOLD",
+      "addedTracks": 48,
+      "newVias": 0,
+      "restoredSegmentsMatchingOriginal": 28,
+      "extensions": [
+        {
+          "net": "M_DATA_B2",
+          "requestedMil": 12,
+          "measuredMil": 12.000015
+        },
+        {
+          "net": "M_DATA_B4",
+          "requestedMil": 10,
+          "measuredMil": 10.000018
+        },
+        {
+          "net": "M_DATA_B8",
+          "requestedMil": 8,
+          "measuredMil": 8.000038
+        },
+        {
+          "net": "M_DATA_B13",
+          "requestedMil": 12,
+          "measuredMil": 12.000015
+        }
+      ],
+      "unchangedMemoryLengths": 156,
+      "originalSignalsRetained": {
+        "tracks": 1938,
+        "vias": 32,
+        "locked": 32,
+        "records": 41520
+      },
+      "minimumClearanceToOtherTracksAndViasMil": 4.278175,
+      "drillsChecked": 5659,
+      "pairLegsChecked": 234,
+      "repoured": 94,
+      "changes": [
+        "FlyingProbeTesting.json",
+        "Gerber_InnerLayer1.G1",
+        "Gerber_InnerLayer2.G2"
+      ],
+      "drc": [
+        107,
+        43,
+        43,
+        43
+      ],
+      "ratlines": [
+        32,
+        0,
+        0,
+        0
+      ],
+      "existingPinDifferences": 88,
+      "existingChannelDifferences": 42,
+      "groups": [
+        {
+          "id": "A/0",
+          "layer": 15,
+          "spreadMil": 84.374675
+        },
+        {
+          "id": "A/1",
+          "layer": 15,
+          "spreadMil": 87.460967
+        },
+        {
+          "id": "B/0",
+          "layer": 16,
+          "spreadMil": 106.786195
+        },
+        {
+          "id": "B/1",
+          "layer": 16,
+          "spreadMil": 72.602698
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "42 footprint clearances and 1 netlist error remain. General schematic check reports duplicate component properties. Local endpoint comparison found no mismatch on the selected nets.",
+    "Measured planar lengths only. No verification of timing, SI, power integrity, return paths or fabrication."
+  ]
+}

@@ -10,6 +10,8 @@ aside{padding:18px;background:#162331}section{display:flex;flex-direction:column
 h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabular-nums;line-height:2}hr{border:0;border-top:1px solid #354858;margin:16px 0}#info,#status{white-space:pre-line;overflow-wrap:anywhere}#status{color:#f6c875}#where{margin-left:auto;font:13px monospace}#legend{display:flex;flex-wrap:wrap;gap:15px;padding:10px 14px}b{font-weight:550}#hint{color:#ffd284}
 .tip{cursor:pointer;pointer-events:all}#diff button{color:#8de1cb;margin:4px;white-space:normal}#diff{overflow-wrap:anywhere}
 @media(max-width:830px){main{padding:12px}article{grid-template-columns:1fr}h1{font-size:21px}svg{height:46vh}}
+#info{max-height:12em;overflow:auto}#memory{border-top:1px solid #354858;padding-top:12px}#memory output{display:block;white-space:pre-line;margin:9px 0;color:#b9d4f2}#extension{width:96px;color:inherit;background:#0b131d;border:1px solid #547288;border-radius:6px;padding:8px;font:inherit}
+#adjusted{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}#adjusted button{padding:3px 7px;font-size:13px}#memory button:disabled{opacity:.55;cursor:default}
 </style>
 <main>
 <header><h1><strong>jhh</strong>　多层走线复核</h1><small>离线几何视图 · 尺寸单位 mil · 待人工复核</small></header>
@@ -21,7 +23,13 @@ h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabul
 <svg id="board" xmlns="http://www.w3.org/2000/svg" aria-label="走线、通孔与避让区域"></svg>
 <div id="legend"></div></section>
 <aside><h2 id="title"></h2><div id="stat"></div><p id="info"></p><p id="status"></p>
-<div id="edit"><div id="pinLayer"><hr><h2>指定续布层</h2>
+<div id="edit">
+<div id="memory" hidden><h2>内存数据线补长</h2>
+<p>点白圈或选择缺口。输入相对两端直连的增加量，范围 1 至 200 mil。留空或填 0 取消补长。</p>
+<output id="lengths"></output>
+<label>增加 <input id="extension" type="number" step="0.001" min="0" max="200" disabled> mil</label>
+<div id="adjusted"></div><small>补长量只用于本处缺口。组内极差只比较平面走线长度，不能用来判定时序。</small></div>
+<div id="pinLayer"><hr><h2>指定续布层</h2>
 <p>为已有通孔之间的连接选层。导出后在下一轮试算生效。</p><div id="pins"></div></div>
 <hr><h2>调整避让范围</h2>
 <p>选择目标层，在图上拖出矩形。橙框只约束下一次试算，原走线仍显示在图中。</p>
@@ -35,8 +43,9 @@ h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabul
 'use strict'
 const cases=/*CASES*/
 const $=k=>document.getElementById(k),svg=$('board'),palette=['#ff987e','#6ad8bd','#d3a1fb','#89de88','#ffc06a','#70bdff']
-const edits=cases.map(item=>({zones:structuredClone(item.config?.zones??[]),restrictions:new Map(item.config?.netLayers??[])}))
-let c,zones,start,preview,restrictions
+const edits=cases.map(item=>({zones:structuredClone(item.config?.zones??[]),restrictions:new Map(item.config?.netLayers??[]),
+ extensions:new Map(item.memory?.command.extensions??[])}))
+let c,zones,start,preview,restrictions,extensions
 const label=l=>l===1?'顶层':l===2?'底层':'内层 '+l
 const color=l=>l===2?palette.at(-1):palette[c.layers.indexOf(l)]
 const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,title])=>new Option(title,value)))
@@ -56,6 +65,9 @@ function select(i){
  $('cut').hidden=!c.cuts.length
  $('edit').hidden=!c.config
  restrictions=edits[i].restrictions
+ extensions=edits[i].extensions
+ $('memory').hidden=!c.memory
+ $('save').textContent=c.memory?'导出断点请求':'导出条件'
  $('pinLayer').hidden=!c.viaPairs.length
  $('pins').replaceChildren()
  for(const net of c.viaPairs){
@@ -76,7 +88,7 @@ function select(i){
    row.append(picker);$('pins').append(row)
  }
  options('target',[[0,'所有层避让'],...(c.config?.layers??[]).map(l=>[l,label(l)+'避让'])])
- if(c.config)$('target').value='1'
+ if(c.config)$('target').value=c.memory?String(c.cuts[0].layer):'1'
  $('title').textContent=c.layers.length+' 层 · '+nets.length+' 条网络'+(c.cuts.length?' · '+c.cuts.length+' 处缺口':'')
  const s=c.status,paths=r=>r.routes.map(t=>label(t.layer)).join(' → ')
  const changed=[]
@@ -108,6 +120,14 @@ function select(i){
   s.diskOnly?'另有 '+s.diskOnly+' 段仅源文件可见，需核对':''].filter(Boolean).join('\n'):'仅通过求解器检查，未做原生 DRC'
  $('legend').replaceChildren(...[...c.layers.map(l=>[label(l),color(l)]),['新增孔','#fff2bf'],['原线与孔','#65dedf'],['已锁定','#ffd761'],['断点','#ffffff'],['避让框','#ffb34e']].map(([name,col])=>{
    const b=document.createElement('b');b.style.color=col;b.textContent='● '+name;return b}))
+ if(c.memory){
+  const m=c.memory,v=m.verified
+  $('status').textContent=[v?'DRC 错误　'+v.drc.join(' → '):'原板 DRC 错误　'+m.drc,
+   v?'飞线　'+v.ratlines.join(' → '):'求解器预览，尚未重铺和重开',
+   v?'核对 '+m.controlled+' 条内存线，新增 '+v.addedLines+' 段线':'既有 '+m.baseline+' 项错误须保留',
+   v?'各组极差 (mil)\n'+v.groups.map(g=>g.id+'　'+g.spreadMil.toFixed(3)).join('\n'):'',
+   '既有引脚差异 '+m.pins+' 处，通道标识差异 '+m.channels+' 处。待人工复核。'].filter(Boolean).join('\n')
+ }
  const next=prior&&c.cuts.find(t=>sameCut(t,prior))
  if(next)focusCut(next.id)
  else draw()
@@ -163,9 +183,38 @@ function draw(){
    node('circle',{class:'tip',cx:p[0],cy:-p[1],r:t.width*.67,stroke:'#fff',fill:'none','stroke-width':1.1},
     t.net+' #'+t.index+' · '+p.join(', ')+' mil').onclick=()=>focusCut(t.id)
  for(const z of zones)if(visible(z[0]))zone(z)
- const dirty=JSON.stringify(zones)!==JSON.stringify(c.config?.zones??[])||
+ if(c.memory){
+  const d=c.memory.data.find(t=>t.net===net)
+  $('extension').disabled=!d
+  $('extension').setCustomValidity('')
+  $('extension').value=extensions.get(net)??''
+  $('lengths').textContent=d?[d.lane+' · '+d.net,d.ends.join(' → '),
+    '缺口直线 '+d.chordMil.toFixed(3)+' mil','当前方案全长 '+d.totalMil.toFixed(3)+' mil',
+    '当前增加 '+d.extraMil.toFixed(3)+' mil'].join('\n'):'先选择一条数据线'
+ }
+ updateEdits()
+}
+function updateEdits(){
+ $('adjusted').replaceChildren()
+ for(const [name,length] of extensions){
+  const b=document.createElement('button')
+  b.textContent=name+' +'+length
+  b.onclick=()=>focusCut(c.cuts.find(t=>t.net===name).id)
+  $('adjusted').append(b)
+ }
+ const dirty=JSON.stringify([...extensions])!==JSON.stringify(c.memory?.command.extensions??[])||
+   JSON.stringify(zones)!==JSON.stringify(c.config?.zones??[])||
    JSON.stringify([...restrictions])!==JSON.stringify(c.config?.netLayers??[])
  $('hint').textContent='已设 '+zones.length+' / 8 个避让框'+(dirty?' · 条件已改。当前走线和检查仍是原结果，导出后需重算。':'')
+}
+$('extension').oninput=()=>{
+ const e=$('extension'),value=Number(e.value),net=$('net').value
+ if(!c.memory||!c.cuts.some(t=>t.net===net))return
+ e.setCustomValidity(value!==0&&value<1?'增加量至少 1 mil':'')
+ if(!e.checkValidity()){e.reportValidity();return}
+ if(value)extensions.set(net,value)
+ else extensions.delete(net)
+ updateEdits()
 }
 const point=e=>{const v=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());return [v.x,-v.y].map(n=>+n.toFixed(2))}
 const box=([x,y],[X,Y])=>[+$('target').value,Math.min(x,X),Math.min(y,Y),Math.max(x,X),Math.max(y,Y)]
@@ -182,10 +231,15 @@ svg.onpointerup=e=>{
  zones.push(z);draw()
 }
 $('undo').onclick=()=>{zones.pop();draw()}
+function selection(){
+ return c.memory?{...c.memory.command,zones,extensions:[...extensions]}:
+  {...c.config,zones,netLayers:[...restrictions],source:c.source}
+}
 $('save').onclick=()=>{
+ if(c.memory&&!$('extension').reportValidity())return
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify({...c.config,zones,netLayers:[...restrictions],source:c.source},null,2)],{type:'application/json'}))
- a.download='jhh-constraints.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(selection(),null,2)],{type:'application/json'}))
+ a.download=c.memory?'jhh-memory.json':'jhh-constraints.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 for(const k of ['layer','old','air'])$(k).onchange=draw
 $('net').onchange=()=>{if($('cut').value)$('layer').value='0';$('cut').value='';draw()}
@@ -196,7 +250,7 @@ $('cut').onchange=()=>{
  draw()
 }
 cases.forEach((item,i)=>{
- const mode=item.config?.netLayers?.length?'指定布线层':item.config?.zones?.length?'设有避让框':''
+ const mode=item.memory?.command.extensions.length?'指定补长':item.config?.netLayers?.length?'指定布线层':item.config?.zones?.length?'设有避让框':''
  const b=document.createElement('button');b.textContent=['方案 '+(i+1),mode,item.metrics.newVias+' 个新孔'].filter(Boolean).join('　')
  b.onclick=()=>select(i);$('tabs').append(b)
 })

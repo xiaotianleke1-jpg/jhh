@@ -17,6 +17,19 @@ function rect(p){
   return [[p.left,p.low],[p.right,p.low],[p.right,p.high],[p.left,p.high]]
 }
 
+// A bounding box needlessly closes diagonal corridors around mounting holes.
+// Tangent edges keep the entire circular exclusion inside the polygon.
+export function obstacleEnvelope(f,padding){
+  if(!f.vertices&&f.r>0&&f.a&&eq(f.a,f.b)&&!f.guard&&f.type!=='ARC'){
+    const n=64,r=(f.r+padding)/Math.cos(Math.PI/n)
+    return Array.from({length:n},(_,i)=>{
+      const a=2*Math.PI*i/n
+      return [f.a[0]+r*Math.cos(a),f.a[1]+r*Math.sin(a)]
+    })
+  }
+  return rect({left:f.left-padding,right:f.right+padding,low:f.low-padding,high:f.high+padding})
+}
+
 // A native ratline can originate at a track on the branch. Only route
 // from the unique usable tip that was proven connected to its real pad.
 export function terminals(j){
@@ -51,14 +64,23 @@ export function problem(c,config){
     && ![...b.layers.values()].some(name=>/PLANE/.test(name)),'需要明确的四层或六层信号叠层')
   const ground=new Set(b.rows.filter(t=>t.startsWith('{"type":"POUR"')&&!t.trim().endsWith('|||'))
     .map(body).filter(t=>/(?:^|[_-])[ADPS]?GND(?:$|[_-])/i.test(t.netName)).map(t=>t.layerId))
-  const allowed=order.filter(l=>l===1||l===2||!ground.has(l))
+  // The general router cannot borrow a poured inner ground layer. A memory
+  // repair is restricted to the existing measured signal layer at both ends.
+  const memory=c.memory
+  if(memory)check(maxVias===0&&jobs.every(j=>j.breaks?.length&&j.breaks.every(g=>
+    g.layer===j.layer&&b.layers.get(g.layer)==='SIGNAL')),'内存线必须沿原信号层续接')
+  const allowed=order.filter(l=>l===1||l===2||!ground.has(l)||memory&&jobs.some(j=>j.layer===l))
   check(Array.isArray(layers)&&layers.includes(1)&&layers.every(l=>allowed.includes(l))&&new Set(layers).size===layers.length,
     '指定层不在可布线层中，禁止占用内层地铜')
   check(c.widthList.includes(width)&&[2,3,4,5,6,8,10].includes(step)&&Number.isInteger(detour)&&detour>=0&&detour<=200&&
     Number.isInteger(maxVias)&&maxVias>=0&&maxVias<=4,'请核对线宽、步长、绕行范围或过孔上限')
-  const edge=b.features.filter(f=>f.kind==='OUTLINE')
+  const features=memory?[...b.features,...b.guards,...b.arcs.map(a=>({...a,kind:'KEEP_OUT'}))]:b.features
+  const edge=features.filter(f=>f.kind==='OUTLINE')
   check(edge.length===1&&edge[0].vertices?.length>=4&&eq(edge[0].vertices[0],edge[0].vertices.at(-1)),'需要单一闭合板框')
-  const outline={source:'polygon',bbox:bounds(edge[0]),points:edge[0].vertices.slice(0,-1)}
+  const vertices=edge[0].vertices.slice(0,-1)
+  const xs=vertices.map(t=>t[0]),ys=vertices.map(t=>t[1])
+  const outline={source:'polygon',bbox:memory?{minX:Math.min(...xs),maxX:Math.max(...xs),
+    minY:Math.min(...ys),maxY:Math.max(...ys)}:bounds(edge[0]),points:vertices}
   const stackup={copper:order.map(id=>({id,name:'L'+id,role:'signal'}))}
   const paths=sections(jobs),ends=paths.map(p=>p.ends),endpoints=ends.flat()
   const fences=signalFences(config.zones??[],layers,jobs.flatMap(j=>j.pads.map(p=>p.center)))
@@ -87,30 +109,37 @@ export function problem(c,config){
   const windows=ends.map(([a,z])=>[0,1].map(i=>[Math.min(a.center[i],z.center[i])-extra,Math.max(a.center[i],z.center[i])+extra]))
   const near=t=>windows.some(([[x0,x1],[y0,y1]])=>t.left<=x1&&t.right>=x0&&t.low<=y1&&t.high>=y0)
   const tracks=[],vias=[],regions=[]
-  for(const t of b.shapes.filter(near)){
+  const active=new Set(demands.flatMap(t=>t.layers))
+  const relevant=t=>(!memory||t.via||t.layer==null||active.has(t.layer))&&near(t)
+  for(const t of b.shapes.filter(relevant)){
     if(t.via){
       check(t.value.viaType==='NORMAL'&&!t.value.unusedInnerLayers?.length,'不支持盲埋孔或不完整内层焊盘')
       vias.push({primitiveId:t.id,net:t.net,at:t.a,diameter:t.r*2,drill:t.value.holeDiameter,fromLayer:1,toLayer:2})
     }else tracks.push({primitiveId:t.id,net:t.net,layer:t.layer,width:t.r*2,points:[t.a,t.b]})
   }
-  for(const f of b.features.filter(near)){
+  for(const f of features.filter(relevant)){
     if(endpoints.includes(f)||f.kind==='OUTLINE')continue
     check(['PAD','FP_VIA','KEEP_OUT'].includes(f.kind),'未支持的障碍物 '+f.kind)
-    if(jobs.some(j=>j.pads.includes(f)))regions.push({id:'pad'+regions.length,kind:'copper',net:f.net,layer:f.layer??12,points:rect(f)})
+    if(memory){
+      const p=memory.padGap-memory.clearance
+      regions.push({id:'keep'+regions.length,kind:'rule',layer:f.layer??12,rules:['no-wires','no-vias'],
+        points:obstacleEnvelope(f,p)})
+    }
+    else if(jobs.some(j=>j.pads.includes(f)))regions.push({id:'pad'+regions.length,kind:'copper',net:f.net,layer:f.layer??12,points:rect(f)})
     else regions.push({id:'keep'+regions.length,kind:'rule',layer:f.layer??12,rules:['no-wires','no-vias'],points:rect(f)})
   }
   for(const f of fences){
-    // The solver adds 6 mil. Inflate each side by another 6 for a
-    // conservative 12 mil reserve around the user's original rectangle.
+    // Combined with the solver's clearance each rectangle reserves 12 mil.
+    const p=12-(memory?.clearance??6)
     regions.push({id:f.id,kind:'rule',layer:f.layer??12,rules:['no-wires','no-vias'],
-      points:rect({left:f.left-6,right:f.right+6,low:f.low-6,high:f.high+6})})
+      points:rect({left:f.left-p,right:f.right+p,low:f.low-p,high:f.high+p})})
   }
   for(const g of c.guards){
     const [x,y]=g.at,r=g.radius+2
     regions.push({id:'guard'+regions.length,kind:'rule',layer:2,rules:['no-wires','no-vias'],
       points:rect({left:x-r,right:x+r,low:y-r,high:y+r})})
   }
-  const rules={clearance:6,trackTrack:8,copperToEdge:12,trackWidthMinimum:rule.stroMin,viaDiameter:diameter,viaDrill:hole,source:'live'}
+  const rules={clearance:memory?.clearance??6,trackTrack:memory?.clearance??8,copperToEdge:memory?.edge??12,trackWidthMinimum:rule.stroMin,viaDiameter:diameter,viaDrill:hole,source:'live'}
   const board={schemaVersion:1,units:'mil',outline,stackup,rules,components,tracks,vias,regions,semanticHash:b.digest}
   const request={schemaVersion:1,units:'mil',maxStates:600000,maxCandidates:1,
     layout:{groups:[],fixedRefs:components.map(t=>t.ref),minGap:0,maxStates:10,maxCandidates:1},

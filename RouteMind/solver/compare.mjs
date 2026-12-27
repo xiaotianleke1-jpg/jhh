@@ -128,3 +128,30 @@ assert.equal(around.metrics.newVias,0)
 assert.ok(around.routes[0].routes[0].points.length>2)
 assert.deepEqual(around.routes[1],straight.routes[1])
 console.log('Measured gaps, unchanged adjacent route, detour and 10 corruptions checked')
+
+// Exercise both trunk directions, a diagonal and the independent checker.
+for(const tilt of [0,1]){
+  const t=gapSample(),d=t.request.routing.demands[0]
+  if(tilt){
+    // Keep the upper course away from the second net while changing axes.
+    t.board.tracks[1].points=[[90,130],[100,140]]
+    Object.assign(t.board.components[1],{anchor:[90,130],bbox:{minX:80,minY:120,maxX:100,maxY:140}})
+    t.board.components[1].pads[0].center=[90,130]
+    t.board.tracks[0].points[0]=[15,55]
+  }
+  d.gap.extraMil=8
+  const tuned=trial(t).candidates[0]
+  const points=tuned.routes[0].routes[0].points
+  const direct=Math.hypot(points[0][0]-points.at(-1)[0],points[0][1]-points.at(-1)[1])
+  const actual=points.slice(1).reduce((s,p,k)=>s+Math.hypot(p[0]-points[k][0],p[1]-points[k][1]),0)
+  assert.ok(Math.abs(actual-direct-8)<.003&&points.length>2)
+  assert.equal(tuned.metrics.newVias,0)
+  assert.deepEqual(tuned.routes[1],straight.routes[1])
+  d.gap.extraMil=9
+  assert.equal(invoke(ext,{...t,candidate:tuned}).status,'fail')
+  for(const bad of [-2,.5,201]){
+    d.gap.extraMil=bad
+    trial(t,'fail')
+  }
+}
+console.log('Measured horizontal and diagonal extensions independently checked')

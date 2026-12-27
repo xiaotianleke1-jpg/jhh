@@ -6,6 +6,7 @@ import {isDeepStrictEqual as equal} from 'node:util'
 import {readdirSync} from 'node:fs'
 import {project,json,write} from '../skills/routemind/scripts/agent-host.mjs'
 import {verifyMulti,planMulti} from './bridge.mjs'
+import {memoryPlan,memoryVerify,memoryView} from './memory.mjs'
 import {reviewPage,snapshot} from './review.mjs'
 
 function capture(dir){
@@ -17,7 +18,8 @@ function capture(dir){
 }
 export function replay(exe,dir){
   const q=json(join(dir,'selected.json')),v=json(join(dir,'recheck.json'))
-  if(q.engine!=='jhh-multi-v2'||!equal(v,json(join(dir,'poured','verified.json'))))
+  const memory=q.action==='memory-gaps'
+  if((!memory&&q.engine!=='jhh-multi-v2')||!equal(v,json(join(dir,'poured','verified.json'))))
     throw Error('缺少一致的多层布线复检记录')
   const source=capture(join(dir,'source')),final=capture(join(dir,'poured'))
   const saved=project(join(dir,'rebuild'))
@@ -25,8 +27,20 @@ export function replay(exe,dir){
     source.b.uuid!==saved.b.uuid||final.b.uuid!==source.b.uuid)throw Error('工程或原理图身份变化')
   const raw=json(join(dir,'rebuild','repour.json'))
   const {src,data,schematic}=source
-  const {candidate}=planMulti(exe,src,data,schematic,q.config)
-  const {plan,verified}=verifyMulti(exe,src,data,schematic,q,candidate,saved.src,raw,final.src,final.data)
+  let plan,verified
+  if(memory){
+    const trial=capture(join(dir,'trial'))
+    if(trial.schematic?.digest!==schematic.digest||trial.meta!==source.meta||
+      saved.schematic?.digest!==schematic.digest)throw Error('试布或重铺原理图变化')
+    plan=memoryPlan(exe,src,data,schematic,q)
+    verified=memoryVerify(plan,src,data,schematic,trial.src,trial.data,saved.src,raw,final.src,final.data).verified
+    trial.unchanged()
+  }else{
+    const {candidate}=planMulti(exe,src,data,schematic,q.config)
+    const result=verifyMulti(exe,src,data,schematic,q,candidate,saved.src,raw,final.src,final.data)
+    plan=result.plan
+    verified=result.verified
+  }
   if(!equal(v,verified))throw Error('复检结论与存档不符')
   for(const t of source.b.shapes){
     const after=final.b.items.get(t.id)
@@ -35,7 +49,8 @@ export function replay(exe,dir){
   source.unchanged()
   final.unchanged()
   saved.unchanged()
-  return {view:snapshot(plan,verified),schematic:schematic.digest,verified}
+  const view=memory?memoryView(plan,verified):snapshot(plan,verified)
+  return {view,schematic:schematic.digest,verified}
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
@@ -44,5 +59,5 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const results=dirs.map(dir=>replay(exe,dir))
   if(results.some(t=>t.schematic!==results[0].schematic))throw Error('原理图不同')
   write(output,reviewPage(results.map(t=>t.view)))
-  for(const {verified:v} of results)console.log(v.status,v.drc,v.ratlines,v.paths.map(t=>[t.net,t.layers]),v.retained)
+  for(const {verified:v} of results)console.log(v.status,v.drc,v.ratlines,v.paths?.map(t=>[t.net,t.layers])??v.groups,v.retained)
 }

@@ -12,14 +12,18 @@ import (
 )
 
 type TraceGap struct {
-	FromID string `json:"fromId"`
-	ToID   string `json:"toId"`
+	FromID   string  `json:"fromId"`
+	ToID     string  `json:"toId"`
+	ExtraMil float64 `json:"extraMil,omitempty"`
 }
 type tips [4]pcbmodel.Point
 
 func gapEnds(b pcbmodel.Board, d Demand) (tips, error) {
 	var ends tips
 	g := d.Gap
+	if g != nil && (g.ExtraMil < 0 || g.ExtraMil > 200 || g.ExtraMil > 0 && g.ExtraMil < 1) {
+		return ends, fmt.Errorf("unsupported gap extension")
+	}
 	if g == nil || g.FromID == "" || g.ToID == "" || g.FromID == g.ToID || len(d.Layers) != 1 || d.MaxVias != 0 {
 		return ends, fmt.Errorf("gap requires two distinct track IDs on one layer without new vias")
 	}
@@ -116,10 +120,16 @@ func checkGap(ctx context.Context, b pcbmodel.Board, d Demand, selected []pcbrou
 	if err := job.Validate(); err != nil {
 		return err
 	}
+	total := 0.0
 	for i := 1; i < len(points); i++ {
-		if pointDistance(points[i-1], points[i]) < 1 {
+		segment := pointDistance(points[i-1], points[i])
+		total += segment
+		if segment < 1 {
 			return fmt.Errorf("sub-mil sliver at a trace gap")
 		}
+	}
+	if extra := d.Gap.ExtraMil; extra > 0 && math.Abs(total-pointDistance(e[1], e[2])-extra) > .003 {
+		return fmt.Errorf("length of gap does not match requested extension")
 	}
 	l := d.Layers[0]
 	clear := gapClear(b, d, selected, base, e)
@@ -130,6 +140,46 @@ func checkGap(ctx context.Context, b pcbmodel.Board, d Demand, selected []pcbrou
 		return ctx.Err()
 	}
 	return pcbrouting.CheckLayers(ctx, job, []pcbrouting.LayerLeg{{Layer: l, Points: points}}, nil, clear, via)
+}
+
+// A pair of 45 degree ramps of height h adds 2*(sqrt(2)-1)*h.
+// Use the local trace axis so diagonal trunks get the same physical length.
+// Try both sides and several distributions. Every corner and all surrounding
+// copper are checked by the same joint router as an ordinary gap.
+func extendedGaps(a, z pcbmodel.Point, width, extra float64) [][]pcbrouting.Point {
+	dx, dy := z[0]-a[0], z[1]-a[1]
+	if dx != 0 && dy != 0 && math.Abs(math.Abs(dx)-math.Abs(dy)) > 1e-7 {
+		return nil
+	}
+	length := math.Hypot(dx, dy)
+	if length < 1 {
+		return nil
+	}
+	p := func(x, y float64) pcbmodel.Point {
+		round := func(u float64) float64 { return math.Round(u*10000) / 10000 }
+		return pcbmodel.Point{round(a[0] + (dx*x-dy*y)/length), round(a[1] + (dy*x+dx*y)/length)}
+	}
+	var result [][]pcbrouting.Point
+	for _, n := range []int{1, 2, 3, 4, 6, 8} {
+		h := extra / (2 * (math.Sqrt2 - 1) * float64(n))
+		land := math.Max(width*2, 4)
+		space := length - float64(n)*(2*h+land) - float64(n-1)*land - 2*land
+		if space < 0 || h < 1 {
+			continue
+		}
+		for _, portion := range []float64{.5, .15, .85, 0, 1} {
+			for _, sign := range []float64{1, -1} {
+				start := land + space*portion
+				path := []pcbmodel.Point{a}
+				for i := 0; i < n; i++ {
+					path = append(path, p(start, 0), p(start+h, sign*h), p(start+h+land, sign*h), p(start+2*h+land, 0))
+					start += 2*h + 2*land
+				}
+				result = append(result, append(path, z))
+			}
+		}
+	}
+	return result
 }
 
 func routeGap(ctx context.Context, b pcbmodel.Board, d Demand, selected []pcbrouting.JointCandidate, job pcbrouting.LayerRequest, base pcbrouting.LayerSegmentClear, via pcbrouting.ViaSiteClear, remaining int) ([]pcbrouting.JointCandidate, int, string, error) {
@@ -146,6 +196,9 @@ func routeGap(ctx context.Context, b pcbmodel.Board, d Demand, selected []pcbrou
 	if diag > 0 && math.Abs(math.Abs(dx)-math.Abs(dy)) >= 1 {
 		trials = append(trials, []pcbrouting.Point{a, {a[0] + vx, a[1] + vy}, z}, []pcbrouting.Point{a, {z[0] - vx, z[1] - vy}, z}, pcbrouting.Direct45(a, z))
 	}
+	if d.Gap.ExtraMil > 0 {
+		trials = extendedGaps(a, z, d.Width, d.Gap.ExtraMil)
+	}
 	found := func(path []pcbrouting.Point) pcbrouting.JointCandidate {
 		return pcbrouting.JointCandidate{DemandID: d.ID, Routes: []pcbrouting.LayerRoute{{ID: d.ID + "-r0", Net: d.Net, Layer: d.Layers[0], Width: d.Width, Points: path}}}
 	}
@@ -161,7 +214,13 @@ func routeGap(ctx context.Context, b pcbmodel.Board, d Demand, selected []pcbrou
 		used++
 		if checkGap(ctx, b, d, selected, job, base, via, e, p) == nil {
 			out = append(out, found(p))
+			if len(out) >= 8 {
+				break
+			}
 		}
+	}
+	if d.Gap.ExtraMil > 0 {
+		return out, used, "", nil
 	}
 	if len(out) > 0 {
 		return out, used, "", nil
