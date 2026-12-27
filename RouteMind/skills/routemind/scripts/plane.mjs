@@ -190,12 +190,27 @@ export function verifyAdditions(plan,src,data,sch,request,candidate,saved,raw,is
  if(signals){
   const routes=request.routes.map(t=>{
    const path=topology(z.b,t.net);
+   const kept=new Set((t.preserved??[]).map(v=>v.id));
+   for(const id of kept){
+    const old=a.b.items.get(id),now=z.b.items.get(id);
+    check(old&&now&&old.net===t.net&&!ids.has(id)&&a.b.rows[old.index]===z.b.rows[now.index],
+     '原有出线、过孔或锁定属性被修改 '+t.net);
+   }
    check(!path.ends.length&&path.parts===1&&eq(path.pads.map(p=>({label:p.label,center:p.center})),t.pads)&&
-    path.tracks.length===t.after.length&&path.tracks.every(v=>ids.has(v.id)),'自动布线未连接全部焊盘 '+t.net);
-   return {net:t.net,pads:t.pads.length,newMil:t.newMil,vias:path.tracks.filter(v=>v.via).length};
+    path.tracks.length===t.after.length+kept.size&&path.tracks.every(v=>ids.has(v.id)||kept.has(v.id)),'自动布线未连接全部焊盘 '+t.net);
+   const length=path.tracks.reduce((s,t)=>s+distance(t.a,t.b),0);
+   check(Math.abs(length-(t.keptMil??0)-t.newMil)<.001,'保留线长与新增线长不一致');
+   return {net:t.net,pads:t.pads.length,newMil:t.newMil,vias:path.tracks.filter(v=>v.via).length,
+    ...(kept.size?{keptMil:t.keptMil,totalMil:round(length)}:{})};
   });
   const {width,diameter,hole}=request.routes[0].spec;
   details={items:nets,routes,addedLines,addedVias,width,diameter,hole};
+  const held=request.routes.flatMap(t=>t.preserved??[]);
+  if(held.length){
+   const keptVias=held.filter(t=>t.shape[0]==='via').length;
+   details.retained={lines:held.length-keptVias,vias:keptVias,locked:held.filter(t=>t.locked).length,
+    ends:request.routes.flatMap(t=>t.ports??[]).filter(t=>t.kind==='end').length};
+  }
  }else{
   const connected=z.regions.get(2).find(r=>r.vias.some(v=>v.id===plan.ids[1]));
   check(connected?.net===request.net&&request.witnesses.every(id=>connected.vias.some(v=>v.id===id)),

@@ -1,0 +1,63 @@
+{
+  "status": "HOLD",
+  "source": "d367e17354e6a1f24d1ce3ccdec674f47f34c4f03df8e5882d285bb5108ec6e9",
+  "candidate": "b459dc4e568f8b15f243664c77c6b7dd2c771b18442c746fbf7b672e06796a52",
+  "addedLines": 52,
+  "addedVias": 4,
+  "width": 6,
+  "diameter": 19.685,
+  "hole": 11.811,
+  "retained": {
+    "lines": 57,
+    "vias": 17,
+    "locked": 74,
+    "ends": 2
+  },
+  "protectedGroups": 49,
+  "drills": [
+    608,
+    612
+  ],
+  "vias": 585,
+  "flashes": 2340,
+  "layers": 4,
+  "tracks": [
+    1386,
+    1438
+  ],
+  "drc": [
+    23,
+    23,
+    0,
+    0
+  ],
+  "ratlines": [
+    14,
+    0,
+    0,
+    0
+  ],
+  "repoured": 49,
+  "outlines": 49,
+  "pins": 711,
+  "format": {
+    "error": 12,
+    "warning": 0,
+    "info": 1
+  },
+  "diskOnly": 1,
+  "probeRows": 741,
+  "zoneGaps": [
+    15.7883
+  ],
+  "netCount": 6,
+  "padCount": 24,
+  "baseline": {
+    "addedMil": 3502.5523,
+    "addedVias": 5,
+    "violatesZone": true
+  },
+  "addedMil": 3553.3574,
+  "totalMil": 5925.7637,
+  "changedFiles": 8
+}

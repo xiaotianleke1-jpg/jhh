@@ -34,7 +34,7 @@ function heap(n){
  }
  return {pop,add,reset(){size=0;pos.fill(0)}};
 }
-export function treeGrid(b,pads,spec,pin){
+export function treeGrid(b,pads,spec,pin,ports){
  const {step,margin,width,diameter,layers}=spec;
  const bottomCost=spec.bottomCost??(pin||spec.reserveBottom?0.45:0.06);
  const viaCost=spec.viaCost??75;
@@ -57,12 +57,30 @@ export function treeGrid(b,pads,spec,pin){
   for(let j=Math.floor(from/W);j<=Math.floor(to/W);j++)drills.fill(1,j*W+from%W,j*W+to%W+1);
  }
  const steps=[1,W+1,W,W-1,-1,-W-1,-W,1-W],terminals=pads.map(p=>p===pin?.land?index(pin.a)+N:index(p.center));
- check(new Set(terminals).size===pads.length&&terminals.every(i=>!masks[Math.floor(i/N)].mask[i%N]),'焊盘中心过密或出线区域被挡');
+ // A connected piece of original copper has one exit. A through via
+ // can be approached on any allowed routing layer beneath the top.
+ const access=ports?.map(t=>{
+  const p=index(t.at);
+  const delta=Math.hypot(...xy(p).map((v,i)=>v-t.at[i]));
+  check(delta<=t.radius-width/2-.05,'连接点未落在有效的出线区域');
+  const exits=layers.flatMap((l,i)=>((t.kind==='pad')===(l===1))&&!masks[i].mask[p]?[i*N+p]:[]);
+  check(exits.length>0,'原有端点被阻挡');
+  return exits;
+ });
+ if(access)check(!pin&&new Set(access.flat()).size===access.flat().length,'出线端点重合');
+ else check(new Set(terminals).size===pads.length&&terminals.every(i=>!masks[Math.floor(i/N)].mask[i%N]),'焊盘中心过密或出线区域被挡');
  const frontier=heap(n),seen=new Uint8Array(n),cost=new Float64Array(n),prev=new Int32Array(n),dir=new Int8Array(n);
  const at=u=>xy(u%N),layer=u=>Math.floor(u/N);
  function solve(first){
   const tree=new Set([terminals[first]]),paths=[],holes=new Set(),left=new Set(terminals);
   left.delete(terminals[first]);
+  const group=new Map();
+  if(access){
+   tree.clear();left.clear();
+   for(const [i,exits] of access.entries())for(const u of exits){
+    (i===first?tree:left).add(u);group.set(u,exits);
+   }
+  }
   if(pin&&terminals[first]>=N){
    for(let j=0;j<layers.length;j++){
     check(!masks[j].mask[index(pin.a)],'保留过孔出线受阻');
@@ -102,7 +120,8 @@ export function treeGrid(b,pads,spec,pin){
     }
    }
    if(found<0)return;
-   left.delete(found);
+   if(access)for(const u of group.get(found)){left.delete(u);tree.add(u)}
+   else left.delete(found);
    const path=[];
    for(let u=found;u!==-1;u=prev[u]){
     tree.add(u);

@@ -70,15 +70,19 @@ export function checkTree(fixed,job,copper){
    check(gap(q,v)>=clearance-1e-7,'固定走线或相邻网络间距不足 '+net);
    if(q.via&&v.via)check(gap(q,v)+q.r+v.r-(spec.hole+v.value.holeDiameter)/2>=11.811,'邻近孔间距不足 '+net);
   }
+  for(const v of job.seed??[])if(q.via&&v.via){
+   check(gap(q,v)>=6&&gap(q,v)+q.r+v.r-(spec.hole+v.value.holeDiameter)/2>=11.811,'与保留孔间距不足 '+net);
+  }
   for(const f of fixed.features){
    if(!q.via&&pads.includes(f))continue;
    const margin=q.via&&pads.includes(f)?2:6;
    check(hit(q,f,{clearanceMil:margin,keepoutMarginMil:12,edgeMarginMil:12},lineDistance,true)===undefined,'焊盘或区域间距不足 '+net);
   }
  }
- for(const p of pads)if(p!==job.pin?.land)check(copper.some(t=>!t.via&&t.layer===1&&[t.a,t.b].some(a=>
+ const complete=copper.concat(job.seed??[]);
+ for(const p of pads)if(p!==job.pin?.land)check(complete.some(t=>!t.via&&t.layer===1&&[t.a,t.b].some(a=>
    separation({a,b:a,r:0},p,lineDistance)<-t.r)),'走线端点没有进入焊盘 '+p.label);
- connected({...fixed,shapes:fixed.shapes.concat(copper)},net);
+ connected({...fixed,shapes:fixed.shapes.concat(complete)},net);
 }
 function materialize(r,job){
  const {spec,net}=job;
@@ -87,16 +91,25 @@ function materialize(r,job){
 }
 function routeOne(fixed,job){
  const {pads,spec,net,old,holes}=job;
- const grid=treeGrid(fixed,pads,{...spec,reserveBottom:job.reserveBottom},job.pin);
+ const ports=job.ports?.map(t=>({...t,radius:t.radius??(t.kind==='end'?spec.diameter/2:spec.width/2+1.5)}));
+ const stubs=ports?.filter(t=>t.kind==='end').map(t=>t.at)??[];
+ // Keep current top fanouts off limits. Existing via exits are accessible
+ // below the top. Their footprints are still blocked on the drill mask.
+ const fence=job.seed?.map(t=>({...t,layer:1,via:false}))??[];
+ for(const point of stubs)fence.push({a:point,b:point,r:spec.diameter/2,layer:1,via:false});
+ const search=fence.length?{...fixed,shapes:fixed.shapes.concat(fence)}:fixed;
+ const grid=treeGrid(search,pads,{...spec,reserveBottom:job.reserveBottom},job.pin,ports);
  const score=s=>length(s.lines)+60*s.vias.length;
- const choices=pads.map((p,i)=>grid.solve(i)).filter(Boolean).sort((a,b)=>score(a)-score(b));
+ const choices=(ports??pads).map((p,i)=>grid.solve(i)).filter(Boolean).sort((a,b)=>score(a)-score(b));
  let reason='现有空间未找到完整出线 '+net;
  for(const choice of choices){
-  const copper=materialize(choice,job);
+  const copper=materialize({...choice,vias:choice.vias.concat(stubs)},job);
   if(job.pin)copper.push(job.pin);
   try{
    if(job.unwired)check(length(copper)<=job.span*2.5&&choice.vias.length<=pads.length*2,'绕行或换层过多 '+net);
    else check(length(copper)<=length(old)*1.28&&choice.vias.length+(job.pin?1:0)<=holes.length,'新增线长或孔数超过限制 '+net);
+   if(ports)for(const p of ports)if(p.kind!=='pad')check(copper.some(t=>!t.via&&t.layer!==1&&
+    [t.a,t.b].some(x=>Math.hypot(x[0]-p.at[0],x[1]-p.at[1])+t.r<p.radius)),'未可靠接入保留孔 '+net);
    checkTree(fixed,job,copper);
    return {...job,copper};
   }catch(e){reason=e.message}
@@ -124,17 +137,19 @@ export function solveTrees(context,order,anchors=[]){
  });
  const retained=jobs.flatMap(j=>j.pin?[j.pin]:[]);
  check(retained.length===anchors.length,'保留孔与网络不符');
- const fixed={...b,shapes:b.shapes.filter(t=>!order.includes(t.net)).concat(retained)};
+ const fixed={...b,shapes:b.shapes.filter(t=>context.unwired||!order.includes(t.net)).concat(retained)};
  const routes=[];
  for(const job of jobs){
+  if(job.seed)fixed.shapes=fixed.shapes.filter(t=>t.net!==job.net);
   if(job.pin)fixed.shapes=fixed.shapes.filter(t=>t!==job.pin);
   const result=routeOne(fixed,{...job,reserveBottom:retained.length>0});
   routes.push(result);
-  fixed.shapes.push(...result.copper);
+  fixed.shapes.push(...(job.seed??[]),...result.copper);
  }
  const pack=t=>t.via?['via',t.a,t.r*2,t.value.holeDiameter]:[t.layer,t.a,t.b,t.r*2];
  const request={action:context.unwired?'wire-signals':'route-trees',sha256:b.digest,schematicHash:sch.digest,
-  routes:routes.map(({net,spec,pads,old,copper,pin})=>({net,spec,
+  routes:routes.map(({net,spec,pads,old,copper,pin,seed,ports})=>({net,spec,
+   ...(seed?{preserved:seed.map(t=>({id:t.id,locked:t.value.locked,shape:pack(t)})),ports,keptMil:round(length(seed))}:{}),
    ...(pin?{anchor:{land:pin.land.label,id:pin.id,at:pin.a}}:{}),pads:pads.map(p=>({label:p.label,center:p.center})),
    before:old.map(pack),after:copper.map(pack),oldMil:round(length(old)),newMil:round(length(copper))}))};
  return {routes,request};

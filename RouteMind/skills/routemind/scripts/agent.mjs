@@ -55,7 +55,9 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  const page=(file,title,html)=>{save(file,html);report.pages.push({file,title})};
  const map=[...b.nets.keys()].some(n=>/^M_(DATA_|DQS_)/.test(n))?attempt('识别内存网络',()=>laneMap(src)):undefined;
  log('读取独立副本，等待嘉立创原生检查');
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):viaProbeNets(b),undefined,true,schematic);
+ const witness=viaProbeNets(b)??(schematic&&b.shapes.some(t=>t.via&&t.net)?
+  [b.shapes.find(t=>t.via&&t.net).net]:undefined);
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,schematic);
  unchanged();
  Object.assign(report,summarize(data.drc,b));
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
@@ -92,22 +94,27 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
      page('package-links.html','核对封装过孔与显示字段',packagePage(packages));
     }
    }
-   const emptySignals=report.ratlines>=2&&report.drc>report.ratlines&&report.drc<=48&&
-    data.drc.value.before.ratlines.every(r=>!b.shapes.some(t=>t.net===r.net));
+   const pendingNets=[...new Set(report.opens.map(r=>r.net))];
+   const hasLeads=b.shapes.some(t=>pendingNets.includes(t.net));
+   const pendingSignals=report.ratlines>0&&report.drc>report.ratlines&&report.drc<=96&&pendingNets.length<=6&&
+    report.errors.every(e=>e.type==='Connection Error')&&pendingNets.every(net=>
+     b.features.filter(f=>f.net===net&&f.kind==='PAD'&&f.layer===1).length>=3&&
+     b.shapes.every(t=>t.net!==net||t.via||t.layer===1));
    if(!original.issues.length&&!original.channels.length&&data.cam&&
-      !packages?.view.changes.length&&(emptySignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
+      !packages?.view.changes.length&&(pendingSignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
     if(report.ratlines===1&&report.drc===2)
      stitch=attempt('地网补孔条件',()=>planePlan(src,data,schematic));
     copper=stitch?.review??attempt('铜层、封装过孔与钻孔',()=>reviewCopper(src,data,schematic));
     if(copper){
      report.copper=copper.report;
-     if(emptySignals&&(!request||request.action==='wire-signals')){
+     if(pendingSignals&&!stitch&&(!request||request.action==='wire-signals')){
       log('识别未布线的多端信号，核对飞线和焊盘并试算线宽');
-      signals=attempt('多端信号自动布线',()=>wireOptions(src,data,schematic,copper));
+      signals=attempt('多端信号自动布线',()=>wireOptions(src,data,schematic,copper,request?.zones));
       if(signals){
        report.signalCount=signals.plans.length;
+       if(hasLeads)report.leadCount=signals.plans[0].request.routes.flatMap(t=>t.preserved??[]).length;
        report.actions.push({type:'wire-signals',items:signals.plans[0].request.routes.map(t=>t.net)});
-       page('signals.html','从飞线自动布线',treePage(signals));
+       page('signals.html',hasLeads?'保留原线并续布':'从飞线自动布线',treePage(signals));
       }
      }
      if(stitch)report.actions.push({type:'stitch-plane',items:[stitch.request.net,stitch.request.land]});

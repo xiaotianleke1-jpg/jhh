@@ -38,10 +38,11 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
     if(f.kind==='OUTLINE'||f.layer!==null&&f.layer!==r.layer||f.kind==='KEEP_OUT'&&!f.track)return;
     if(f.vertices){
       // Reject the entire box of an unmodeled area. A boxed rectangle is exact.
-      const l=Math.max(0,Math.floor((f.left-rad-r.padGapMil)/step-x0));
-      const h=Math.min(W,Math.ceil((f.right+rad+r.padGapMil)/step-x0)+1);
+      const padGap=f.manual?Math.max(12,r.padGapMil):r.padGapMil;
+      const l=Math.max(0,Math.floor((f.left-rad-padGap)/step-x0));
+      const h=Math.min(W,Math.ceil((f.right+rad+padGap)/step-x0)+1);
       if(l>=h)return;
-      for(let j=Math.max(0,Math.floor((f.low-rad-r.padGapMil)/step-y0));j<=Math.min(H-1,Math.ceil((f.high+rad+r.padGapMil)/step-y0));j++)
+      for(let j=Math.max(0,Math.floor((f.low-rad-padGap)/step-y0));j<=Math.min(H-1,Math.ceil((f.high+rad+padGap)/step-y0));j++)
         mask.fill(1,j*W+l,j*W+h);
     }else stroke(mask,f.a,f.b,radius(f.r,f.guard?Math.max(r.edgeMil,r.padGapMil):r.padGapMil));
   }
