@@ -189,7 +189,7 @@ function nets(){
 function checklist(s){
  const entry=notes[pos],p=$('checks');p.replaceChildren();
  const tasks=['已核对引脚对应关系、器件朝向和装配空间','已检查回流、串扰和信号时序','已核对孔盘关系及焊接工艺'];
- if(s.sections?.length)tasks.push('已复核变窄的供电通路与电流余量');
+ if(s.sections?.length||s.supplyPaths?.length)tasks.push('已复核供电通路、支线长度与电流余量');
  if(s.diskOnly||s.format?.error||s.format?.info)tasks.push('已核对板图与宿主的差异及格式提示');
  const count=()=>put('count',entry.done.length+' / '+tasks.length+' 项已核对');
  for(const t of tasks){
@@ -223,8 +223,21 @@ function render(){
  if(data.failed)add(risk,'p','本次试算中断，请勿采用试验文件。','risk');
  else add(links,'code',s.folder+'/poured/Review.eprj3');
  if(s.sections?.length){
-  const box=add(risk,'div',undefined,'risk');add(box,'strong','供电通路变窄，请优先复核电流余量');
-  for(const v of s.sections)add(box,'p',v.land+' 附近 · '+v.net+' 改道处 · 层 '+v.layer+' · '+v.mil.map(fmt).join(' → ')+' mil');
+  const ok=s.sections.every(t=>t.mil.every(Number.isFinite)&&t.mil[1]>=t.mil[0]);
+  const box=add(risk,'div',undefined,ok?'metric':'risk');
+  add(box,'strong',ok?'光绘复检 · 下列局部截线保留了原有铜宽':'局部铜宽变窄或未判定，请优先复核');
+  for(const v of s.sections)add(box,'p',v.land+' 附近 · '+v.net+' 改道处 · 层 '+v.layer+' · '+v.mil.map(m=>m==null?'未判定':fmt(m)).join(' → ')+' mil');
+ }
+ if(s.supplyPaths?.length){
+  const path=add(risk,'div',undefined,'metric');
+  add(path,'strong','沿光绘铜区核对通路');
+  for(const t of s.supplyPaths)add(path,'p',t.land+' 关联供电孔 · '+t.net+' · 至同组 '+t.count+' 个过孔 · 最大估算缩减 '+Math.max(...t.stats.map(x=>x.loss))+' mil');
+  const shown=new Set();
+  for(const t of s.supplyPaths)if(t.pairs){
+   const line=t.net+' · L'+t.layer+' · 同区孔对复核 '+t.pairs[0].count+' 对 · 两种网格均未检测到缩减';
+   if(!shown.has(line)){add(path,'p',line);shown.add(line)}
+  }
+  add(path,'p','两种网格仅估算铺铜轮廓。请在下方联动改线页查看示例路径，并复核电流、回流及线长。','minor');
  }
  const box=add(risk,'div',undefined,'warn');
  if(s.after.unresolved.length)add(box,'p','孔边仍伸出焊盘  ·  '+s.after.unresolved.join('、'));

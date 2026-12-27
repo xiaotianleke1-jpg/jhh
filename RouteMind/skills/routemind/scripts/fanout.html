@@ -41,6 +41,9 @@ summary{cursor:pointer;font-weight:bold}#blocked{font-size:13px}
 [hidden]{display:none!important}
 #plots{padding:10px 12px;margin-top:10px;background:#e8f6f2;border-radius:8px;color:#145f56}
 #plots label{font-size:14px}
+#limits{padding:10px 12px;background:#f3f7fc;border-radius:7px;margin:10px 0;font-size:14px}
+#walk{margin-top:8px;font-size:13px;border-top:1px solid #bddbd4;padding-top:6px}
+#walk span{display:block}
 #group{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
 #group button{font-size:13px;padding:4px 9px}
 #group button[aria-current=true]{border-color:#18635f;background:#e6f4f1}
@@ -55,8 +58,10 @@ summary{cursor:pointer;font-weight:bold}#blocked{font-size:13px}
 <div class="row"><h2 id="title"></h2><label>铜层<select id="layer"><option value="0">全部相关层</option></select></label></div>
 <p id="info"></p><p id="pos"></p>
 <div id="group" aria-label="本次联动的走线"></div>
+<div id="limits" hidden></div>
 <div id="plots" hidden><div class="row"><strong id="plotStatus"></strong><label><input id="wide" type="checkbox">显示关联供电孔</label></div>
-<small id="plotHint"></small><div id="cuts"></div></div>
+<small id="plotHint"></small><div id="cuts"></div>
+<div id="walk" hidden><label><input id="trace" type="checkbox">沿供电孔查看示例路径</label><div id="stats"></div></div></div>
 <div id="views"><figure><figcaption>修改前</figcaption><svg id="before" role="img" aria-label="原有走线"></svg></figure>
 <figure><figcaption id="caption">候选方案</figcaption><svg id="after" role="img" aria-label="改动后的走线"></svg></figure></div>
 <p id="note"></p>
@@ -75,6 +80,7 @@ let current=0;
 const owner=t=>t.land||t.relief?.land||request.moves.find(q=>q.block===t.net)?.land;
 const related=t=>request.detours.find(q=>q.relief?.land===owner(t)&&q.relief)?.relief;
 const plot=t=>data.plots.find(q=>q.land===owner(t));
+const walk=t=>data.paths.find(p=>p.land===owner(t)&&p.layer===+$('layer').value);
 const role=t=>t.land||t.relief?.pad||({shift:'移孔',jog:'绕行'})[t.relief?.kind]||'邻线';
 if(data.checked){
  $('legend').textContent='暗绿色为选中层的同网铜区，金圈为需保留连接的供电孔。橙色为原线，亮绿色为改后走线，浅蓝为其他改动。单位为 mil。';
@@ -96,6 +102,8 @@ function draw(id,m){
  const xy=[...m.before,...m.after].flatMap(t=>[t[1],t[2]]);
  if(m.id)xy.push(m.from,m.to);
  const region=plot(m);
+ const route=$('trace').checked&&walk(m);
+ if(route)xy.push(...route.before.path,...route.after.path);
  const cuts=data.cuts.filter(t=>t.land===owner(m)&&t.layer===layer);
  for(const t of cuts)for(const c of [t.before,t.after])if(c)xy.push(c.start,c.end);
  if(region&&$('wide').checked)xy.push(region.before.xy,region.after.xy);
@@ -132,9 +140,15 @@ function draw(id,m){
    line(start,end,size/175,'#ffdc7b');
    for(const [x,y] of [start,end])shape('circle',{cx:x,cy:-y,r:size/190,fill:'white'});
   }
+  if(route){
+   const path=route[id];
+   shape('polyline',{points:path.path.map(([x,y])=>x+','+-y).join(' '),fill:'none',stroke:'#f7faff','stroke-width':size/165,'stroke-linejoin':'round'});
+   for(const [p,color] of [[path.to,'#ffcf64'],[path.at,'#ff70a6']])
+    shape('circle',{cx:p[0],cy:-p[1],r:size/52,fill:'none',stroke:color,'stroke-width':size/110});
+  }
  }
 }
-function select(i){current=i;$('layer').value=plot(rows[i])?.layer||0;$('wide').checked=false;render()}
+function select(i){current=i;$('layer').value=plot(rows[i])?.layer||0;$('wide').checked=false;$('trace').checked=false;render()}
 function render(){
  const m=rows[current];
  $('items').replaceChildren();
@@ -146,6 +160,14 @@ function render(){
  });
  $('title').textContent=role(m)+' · '+m.net;
  const r=related(m),reg=plot(m);
+ const goals=(request.sectionLimits||[]).filter(t=>t.land===owner(m));
+ $('limits').hidden=data.checked||!r||!request.checkSupplyPaths;
+ $('limits').replaceChildren();
+ if(!$('limits').hidden){
+  el($('limits'),'strong','复检条件 · 保留关联供电通路');
+  for(const t of goals)el($('limits'),'div',t.land+' 至 '+t.net+' 孔 · L'+t.layer+' 原截线 '+t.minMil+' mil');
+  el($('limits'),'div','重铺并重开后须按原始截线及两种栅格核实。任一结果变窄或无法判断时停止。');
+ }
  $('group').replaceChildren();
  if(r)rows.forEach((t,i)=>{
   if(owner(t)!==r.land)return;
@@ -153,6 +175,15 @@ function render(){
   btn.setAttribute('aria-current',i===current);btn.onclick=()=>select(i);
  });
  $('plots').hidden=!reg;
+ const path=walk(m);
+ $('walk').hidden=!path;
+ $('stats').replaceChildren();
+ if(path){
+  el($('stats'),'b',path.net+' · 关联供电孔到同组 '+path.count+' 个孔');
+  for(const s of path.stats)el($('stats'),'span',s.step+' mil 网格 · 最大缩减 '+s.loss+' mil · 示例 '+s.mil.map(scale).join(' → ')+' mil');
+  for(const s of path.pairs)el($('stats'),'span',s.step+' mil 网格 · 全区 '+s.count+' 对 · 变窄 '+s.decreased+' · 变宽 '+s.increased+' · 未判定 '+s.missing);
+  el($('stats'),'span','白线展示 0.8 mil 网格上的一条通路，粉圈标出估算最窄处。仅考虑该光绘区域的填充轮廓，未扣除钻孔，不能推算载流能力。');
+ }
  if(reg){
   $('plotStatus').textContent='L'+reg.layer+' · '+reg.net+'　原有 '+reg.count+' 个孔仍在同一铜区';
   $('plotHint').textContent=+$('layer').value===reg.layer?'轮廓取自制版光绘。试算参考避让距离 '+reg.inset+' mil。':'切换至内层 L'+reg.layer+' 查看供电铜区。';
@@ -176,7 +207,8 @@ function render(){
  $('save').disabled=confirmed.size!==rows.length;
  draw('before',m);draw('after',m);
 }
-$('layer').onchange=render;
+$('layer').onchange=()=>{$('trace').checked=false;render()};
+$('trace').onchange=render;
 $('wide').onchange=render;
 $('next').onclick=()=>select((current+1)%rows.length);
 $('accept').onchange=e=>{if(e.target.checked)confirmed.add(current);else confirmed.delete(current);render()};

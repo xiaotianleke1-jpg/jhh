@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {project,workspace,write,json} from './agent-host.mjs';
+import {requireBands} from './plane-width.mjs';
 
 const check=(ok,message)=>{if(!ok)throw Error(message)};
 const labels={
@@ -74,6 +75,16 @@ export function validatePass(report,input,output,request,verified,seen,prior){
  if(prior)check(t.type==='escape-vias'&&input===prior.hash&&equal(s,prior.schematic)&&prior.after.edges===report.drills?.edges&&
   prior.after.contacts===report.drills?.touch,'阶段间原理图或孔位证据变化');
  if(t.type==='escape-vias'){
+  if(request.detours?.some(t=>t.relief)){
+   check(request.checkSupplyPaths===true&&v.supplyPaths?.length,'缺少供电通路对照');
+   requireBands(v.supplyPaths);
+   const limits=request.sectionLimits??[];
+   check(equal(request.sectionLimits,v.sectionLimits)&&limits.length===(v.sections?.length??0)&&
+    limits.every(({net,land,layer,minMil},i)=>{
+     const s=v.sections[i];
+     return net===s.net&&land===s.land&&layer===s.layer&&minMil>0&&s.mil[0]===minMil&&s.mil[1]>=minMil;
+    }),'截线没有达到原有铜宽');
+  }
   check(!report.drc&&!report.ratlines&&equal(v.edges,[report.drills.edges,after.edges])&&
    equal(v.overlaps,[report.drills.touch,after.contacts])&&after.edges<report.drills.edges&&
    request.moves.length===v.moved&&report.drills.edges-after.edges===v.moved,'孔边问题没有按计划减少');
@@ -85,7 +96,7 @@ export function validatePass(report,input,output,request,verified,seen,prior){
   ...(v.ref?{ref:v.ref,angle:v.angle,anchors:v.anchors}:{}),
   ...(v.routes?{routes:v.routes,addedLines:v.addedLines,addedVias:v.addedVias}:{}),
   ...(v.moves?{parts:v.moves.map(t=>t.ref),gap:v.gap}:{}),
-  ...(v.detours?{detours:v.detours,sections:v.sections,relocated:v.relocated}:{}),
+  ...(v.detours?{detours:v.detours,sections:v.sections,supplyPaths:v.supplyPaths,relocated:v.relocated}:{}),
   ...(v.branch?{branch:v.branch,lengthMil:v.lengthMil}:{})};
 }
 // Planar length excludes vertical travel in vias and copper pours. Keep the

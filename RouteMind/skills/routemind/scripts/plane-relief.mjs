@@ -114,6 +114,14 @@ function* nearby(ctx,board,v,old,radius){
   if(!pads.some(f=>!clears(q,f,empty)))yield {q,hits:local.filter(t=>conflict(t,q))};
  }
 }
+// Estimate the diameter of an unobstructed circle at the supply via. The
+// nearest foreign via or segment constrains the pour, even on a short stub.
+export function feedRoom(board,guard,point){
+ let radius=Infinity;
+ for(const t of board.shapes)if(t.net!==guard.net&&(t.via||t.layer===guard.layer))
+  radius=Math.min(radius,lineDistance(point,point,t.a,t.b)-t.r-guard.clearance);
+ return 2*radius;
+}
 function* feedMoves(ctx,board,v,guard){
  const {net}=v;
  const old=board.shapes.filter(t=>touches(v,t));
@@ -123,13 +131,19 @@ function* feedMoves(ctx,board,v,guard){
  check(groups.length===1&&groups[0].layer===guard.layer&&groups[0].net===net,'供电孔跨多个铜区');
  const far=opposite(trace,v.a),ports=[junction(trace,far)];
  const allowed=terminals(ctx,old,ports,true),[pad]=allowed;
+ const minimum=guard.preserve?Math.max(v.r*2,feedRoom(ctx.b,guard,v.a))+2:0;
+ const options=[];
  for(const {q,hits} of nearby(ctx,board,v,old,64)){
   if(hits.length)continue;
+  if(guard.preserve&&feedRoom(board,guard,q.a)<minimum)continue;
   for(const path of segment(q.a,far,2*trace.r,1,net)){
    const route=edit(net,old,[q,...path],ports,{v,p:q.a,feed:pad.label});
-   if(length(path)<=58&&route.delta<=32&&enoughSpace(ctx,board,route,allowed))yield route;
+   if(length(path)>58||route.delta>32||!enoughSpace(ctx,board,route,allowed))continue;
+   if(!guard.preserve)yield route;
+   else options.push(route);
   }
  }
+ yield* options.sort((a,b)=>a.delta-b.delta||dist(a.p,v.a)-dist(b.p,v.a));
 }
 
 // Intersect a via-centre cut with the even-odd Gerber polygon. Return a
@@ -173,6 +187,43 @@ export function corridorCuts(before,after,request){
  return cuts;
 }
 
+// Only use the actual, unique copper interval bounded by the two original
+// via sites. Extra clearance is a search margin, not an electrical rating.
+export function originalBand(review,job,v,guard){
+ if(!guard.preserve)return;
+ const regions=review.regions.get(guard.layer)?.filter(r=>r.net===guard.net&&
+  r.vias.some(t=>guard.ids.has(t.id)));
+ check(regions?.length===1,'原始供电铜区不唯一');
+ const section=copperSection(regions[0],job.v.a,v.a);
+ check(section,'原始供电截线不明确');
+ return section.mil;
+}
+export function bandFits(job,q,guard,minimum,shapes){
+ if(minimum===undefined)return true;
+ const start=job.copper[0],span=dist(start.a,q.a);
+ const d=start.r+guard.clearance+.15;
+ if(!Number.isFinite(minimum)||minimum<=0||span<d+minimum+q.r+guard.clearance+.35)return false;
+ const point=k=>start.a.map((x,i)=>x+(q.a[i]-x)*k/span);
+ const strip={a:point(d),b:point(d+minimum+.15),r:0};
+ return shapes.every(t=>t.net===guard.net||!t.via&&t.layer!==guard.layer||
+  gap(t,strip)>=guard.clearance);
+}
+export function sectionLimits(cuts){
+ return cuts.map(({land,net,layer,before})=>{
+  check(Number.isFinite(before?.mil)&&before.mil>0,'无法确定原始供电截线');
+  return {land,net,layer,minMil:before.mil};
+ });
+}
+export function verifyBands(cuts,limits){
+ check(limits?.length>0&&limits.length===cuts.length,'复检截线数目变化');
+ for(const [i,{land,net,layer,before,after}] of cuts.entries()){
+  const limit=limits[i];
+  check(limit.land===land&&limit.net===net&&limit.layer===layer&&
+   Number.isFinite(limit.minMil)&&limit.minMil>0&&before?.mil===limit.minMil,'原始截线或复核目标变化');
+  check(Number.isFinite(after?.mil)&&after.mil>=limit.minMil,'重开后供电截线缺失或变窄 '+land+' / '+net);
+ }
+}
+
 export function preservedTail(t,start,end,shapes,pads){
  const [dx,dy]=start.map((v,i)=>v-end[i]);
  if(Math.abs(Math.abs(dx)-Math.abs(dy))>.0002||Math.abs(dx)<48)return;
@@ -198,8 +249,9 @@ export function jogs(axis,diagonal,widen=false){
  const k=u[0]===a[0]?1:u[1]===a[1]?0:-1;
  if(k<0||dist(u,a)<6)return [];
  const dir=[Math.sign(dx),Math.sign(dy)],res=[];
- for(const side of widen?[10,14,18,22]:[0])
- for(let step=6;step<=Math.min(42,span-12);step++)for(const ratio of [.4,.25,.6]){
+ const wide=widen==='preserve';
+ for(const side of wide?[14,18,22,26,30,34,38,40,42,44,46,48,50]:widen?[10,14,18,22]:[0])
+ for(let step=6;step<=Math.min(wide?72:42,span-12);step++)for(const ratio of [.4,.25,.6]){
   const along=Math.round(span*ratio);
   if(span-step-along<6||along<6)continue;
   const up=[...u],corner=v.map((n,i)=>n+dir[i]*along),turn=[...corner];
@@ -228,7 +280,9 @@ function* clearDiagonal(ctx,board,t,widen=false){
   const routes=jogs(a,t,widen);
   if(!routes.length)continue;
   try{terminals(ctx,routes[0].old,routes[0].ports)}catch{continue}
-  for(const route of routes)if(enoughSpace(ctx,board,route))yield route;
+  // Reject jogs still colliding with a moved via before a full board scan.
+  const local=board.shapes.filter(q=>q.via&&around(t.a,dist(t.a,t.b)+80)(q));
+  for(const route of routes)if(!route.copper.some(q=>local.some(v=>conflict(q,v)))&&enoughSpace(ctx,board,route))yield route;
  }
 }
 function* signalMoves(ctx,board,job,v,guard,second){
@@ -237,10 +291,13 @@ function* signalMoves(ctx,board,job,v,guard,second){
  const ports=ts.map(t=>junction(t,opposite(t,v.a)));
  terminals(ctx,old,ports);
  const keep=board.shapes.filter(t=>!old.includes(t));
- const inset=guard.clearance*2+9;
- for(const {q,hits} of nearby(ctx,board,v,old,34)){
-  if(gap(q,job.copper[0])<inset||hits.length>1)continue;
-  const [diag]=hits;
+ const minimum=originalBand(ctx.review,job,v,guard);
+ const inset=guard.clearance*2+Math.max(9,(minimum??0)+.5);
+ for(const {q,hits} of nearby(ctx,board,v,old,guard.preserve?50:34)){
+  if(gap(q,job.copper[0])<inset||hits.length>(guard.preserve&&second?2:1))continue;
+  const diag=hits.length===2?hits.find(t=>!t.via&&t.a[0]!==t.b[0]&&t.a[1]!==t.b[1]):hits[0];
+  if(hits.length===2&&(!diag||!hits.every(t=>!t.via&&t.layer===diag.layer&&t.net===diag.net&&
+   (samePoint(t,diag.a)||samePoint(t,diag.b)))))continue;
   if(diag&&(diag.via||diag.layer!==guard.layer||[guard.net,job.net,v.net].includes(diag.net)))continue;
   const paths=ts.map((t,i)=>{
    const dest=ports[i].at,dirs=segment(q.a,dest,t.r*2,t.layer,t.net);
@@ -253,11 +310,13 @@ function* signalMoves(ctx,board,job,v,guard,second){
   });
   if(!paths.every(Boolean))continue;
   const route=edit(v.net,old,[q,...paths.flat()],ports,{v,p:q.a});
-  const open={...board,shapes:board.shapes.filter(t=>t!==diag)};
+  const open={...board,shapes:board.shapes.filter(t=>!hits.includes(t))};
   if(!enoughSpace(ctx,open,route))continue;
   if(!second){
-   if(!diag)yield [route];
-   else for(const slide of clearDiagonal(ctx,edited(board,[route]),diag))yield [route,slide];
+   if(!diag){
+    if(bandFits(job,q,guard,minimum,edited(board,[route]).shapes))yield [route];
+   }else for(const slide of clearDiagonal(ctx,edited(board,[route]),diag))
+    if(bandFits(job,q,guard,minimum,edited(board,[route,slide]).shapes))yield [route,slide];
    continue;
   }
   if(!diag)continue;
@@ -266,7 +325,13 @@ function* signalMoves(ctx,board,job,v,guard,second){
   const zone=edited({...open,shapes:open.shapes.filter(t=>!push.includes(t))},[route]);
   for(const anchor of extendAnchor(ctx,zone,job,second,guard)){
    const bottleneck=edited(board,[route,anchor]);
-   for(const slide of clearDiagonal(ctx,bottleneck,diag,true)){
+   for(const slide of clearDiagonal(ctx,bottleneck,diag,guard.preserve?'preserve':true)){
+    if(!hits.every(t=>slide.old.includes(t)))continue;
+    if(guard.preserve){
+     const all=edited(bottleneck,[slide]).shapes;
+     if(!bandFits(job,q,guard,minimum,all)||!bandFits(job,anchor.copper[0],guard,
+      originalBand(ctx.review,job,second,guard),all))continue;
+    }
     yield [route,anchor,slide];break;
    }
   }
@@ -338,10 +403,11 @@ function* extendAnchor(ctx,board,job,v,guard){
  const end=opposite(stub,v.a),dir=opposite(anchor,v.a),ports=[junction(stub,end),junction(anchor,dir)];
  const land=g.pads.filter(f=>f.kind==='PAD'&&f.layer===1&&separation({a:end,b:end,r:0},f,lineDistance)<0);
  if(land.length!==1||!land[0].mapped||!ctx.host.some(t=>t.id===land[0].componentId&&!t.locked))return;
- const allowed=new Set(land),distance=2*guard.clearance+9;
+ const minimum=originalBand(ctx.review,job,v,guard);
+ const allowed=new Set(land),distance=2*guard.clearance+Math.max(9,(minimum??0)+.5);
  const carry=preservedTail(anchor,dir,v.a,board.shapes,g.pads);
  if(!carry)return;
- for(let n=6;n<=22;n++)for(const [dx,dy] of [[n,0],[-n,0],[0,n],[0,-n]]){
+ for(let n=6;n<=(guard.preserve?50:22);n++)for(const [dx,dy] of [[n,0],[-n,0],[0,n],[0,-n]]){
   if((dir[0]-v.a[0])*dx+(dir[1]-v.a[1])*dy>=0)continue;
   const p=roundPoint([v.a[0]+dx,v.a[1]+dy]),q=relocated(v,p);
   if(gap(q,job.copper[0])<distance)continue;

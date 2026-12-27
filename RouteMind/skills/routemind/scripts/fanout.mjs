@@ -3,7 +3,8 @@ import {isDeepStrictEqual as eq} from 'node:util';
 import {parseBoard,topology,lineDistance,sha} from './copper.mjs';
 import {separation} from './features.mjs';
 import {treeGrid} from './tree-grid.mjs';
-import {reachable,protectPlanes,plotInset,corridorCuts} from './plane-relief.mjs';
+import {reachable,protectPlanes,plotInset,corridorCuts,sectionLimits,verifyBands} from './plane-relief.mjs';
+import {compareBands,requireBands} from './plane-width.mjs';
 import {reviewCopper} from './plane.mjs';
 import {verifyCopper} from './via-verify.mjs';
 import {readFileSync} from 'node:fs';
@@ -299,7 +300,7 @@ function applyGroup(ctx,group,src){
  for(const net of new Set(all.map(g=>g.net)))check(eq(partition(b,net),partition(next,net)),'走线连通分组变化 '+net);
  return {candidate,changed,removed,created,a:{...ctx.review.audit.details,groups:[]}};
 }
-function chooseGroup(opts){
+function chooseGroup(opts,preserve){
  const {ctx,choices}=opts,guards=planeGuards(ctx),tried=new Set();
  let why='有限搜索范围内没有可复核的组合',tries=0;
  const layers=new Set(guards.map(t=>t.layer));
@@ -340,20 +341,25 @@ function chooseGroup(opts){
   }
  }
  // Try moving a neighbouring anchor only after simpler alternatives fail.
- const group=protectPlanes(ctx,escapeGroup(opts),guards);
+ const group=protectPlanes(ctx,escapeGroup(opts),guards.map(g=>({...g,preserve})));
  predict(ctx,group,guards);
  return {group,tries:tries+1,guards:guards.length,why};
 }
-export function escapeOptions(src,data,sch){
+export function escapeOptions(src,data,sch,preserve=true){
  const opts=escapeChoices(src,data,sch),{ctx,blocked}=opts;
- const {group,guards,tries,why}=chooseGroup(opts),request=requestFor(ctx,group,sch);
+ const {group,guards,tries,why}=chooseGroup(opts,preserve),request=requestFor(ctx,group,sch);
+ if(preserve&&request.detours.some(t=>t.relief)){
+  request.checkSupplyPaths=true;
+  const limits=sectionLimits(corridorCuts(ctx.review,ctx.review,request));
+  if(limits.length)request.sectionLimits=limits;
+ }
  for(const {j} of opts.choices)if(!group.jobs.some(t=>t.j.id===j.id))
   blocked.push({land:j.land,reason:'本轮保留原位。较大组合被拦截，原因包括 '+why});
  const plan=applyGroup(ctx,group,src);
  return {ctx,blocked,group,request,plan,guards,tries};
 }
-export function escapePlan(src,data,sch,request){
- const opts=escapeOptions(src,data,sch);
+export function escapePlan(src,data,sch,request,{historical=false}={}){
+ const opts=escapeOptions(src,data,sch,!historical);
  check(eq(opts.request,request),'联合移孔、邻线或工程已变化，请重新复核');
  return {...opts.plan,review:opts.ctx.review};
 }
@@ -367,18 +373,23 @@ export function checkPlanes(before,after){
  }
  return groups;
 }
-export function verifyEscapes(src,data,sch,request,candidate,saved,raw,isolated,last){
- const plan=escapePlan(src,data,sch,request);
+export function verifyEscapes(src,data,sch,request,candidate,saved,raw,isolated,last,options){
+ const plan=escapePlan(src,data,sch,request,options);
  const {verified,after,audit}=verifyCopper({...plan,detours:request.detours},false,...arguments);
  const review=reviewCopper(isolated,last,sch);
  const protectedGroups=checkPlanes(plan.review.regions,review.regions);
  const cuts=corridorCuts(plan.review,review,request);
+ if(request.sectionLimits)verifyBands(cuts,request.sectionLimits);
+ const paths=request.checkSupplyPaths?compareBands(plan.review,review,request.detours):[];
+ if(request.checkSupplyPaths)requireBands(paths);
  return {verified:{...verified,protectedGroups,relocated:plan.changed.length,linesRemoved:plan.removed.length,
+  ...(paths.length?{supplyPaths:paths.map(({land,layer,net,count,stats,pairs})=>({land,layer,net,count,stats,pairs}))}:{}),
+  ...(request.sectionLimits?{sectionLimits:request.sectionLimits}:{}),
   ...(cuts.length?{sections:cuts.map(t=>({land:t.land,net:t.net,layer:t.layer,mil:[t.before?.mil??null,t.after?.mil??null]}))}:{}),
   linesCreated:plan.created.length,detours:request.detours.map(({net,oldMil,newMil,travel,relief})=>({net,oldMil,newMil,...(travel?{travel}:{}),
    ...(relief?{preserves:relief.net,layer:relief.layer,kind:relief.kind,land:relief.land,...(relief.pad?{pad:relief.pad}:{})}:{})})),
   warning:'联合移孔只核对连接、规则和制版几何。需复核改道信号的回流路径、串扰、时序、电流和焊接工艺。'},
-  after,audit,review};
+  after,audit,review,paths};
 }
 
 export {reachable};
@@ -422,7 +433,7 @@ export function reliefPlots(before,after,detours){
  }
  return plots;
 }
-export function escapePage({ctx,blocked,group,request,guards,tries},verified){
+export function escapePage({ctx,blocked,group,request,guards,tries},verified,paths=[]){
  const {b}=ctx;
  const removed=new Set(group.old);
  const active=[...group.jobs,...group.detours].flatMap(g=>[...g.old,...g.copper]);
@@ -433,6 +444,6 @@ export function escapePage({ctx,blocked,group,request,guards,tries},verified){
  const pads=b.features.filter(f=>f.kind==='PAD'&&visible(f)).map(({label,layer,vertices,a,b,r})=>({label,layer,vertices,a,b,r}));
  const plots=verified?reliefPlots(ctx.review,verified,request.detours):[];
  const cuts=verified?corridorCuts(ctx.review,verified,request):[];
- const payload=JSON.stringify({request,pads,tracks,blocked,guards,tries,plots,cuts,checked:!!verified}).replaceAll('<','\\u003c');
+ const payload=JSON.stringify({request,pads,tracks,blocked,guards,tries,plots,cuts,paths,checked:!!verified}).replaceAll('<','\\u003c');
  return readFileSync(new URL('./fanout.html',import.meta.url),'utf8').replace('/*DATA*/',()=>payload);
 }

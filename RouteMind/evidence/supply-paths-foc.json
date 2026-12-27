@@ -1,0 +1,65 @@
+{
+  "status": "HOLD",
+  "scope": "Three controlled routing variants of one four-layer FOC840 input. Counts are not independent board benchmarks.",
+  "host": "JLCEDA Pro 4.1.140.8cc86230 offline copies",
+  "layer": 16,
+  "net": "VCC3V3",
+  "supplyVias": 31,
+  "pairs": 465,
+  "gridMil": [1, 0.8],
+  "sectionOrder": ["U700.2 to USART2_TX", "U700.2 to NRST"],
+  "originalSectionsMil": [21.7042, 30.4813],
+  "drcOrder": ["original", "staleFill", "repoured", "reopened"],
+  "variants": [
+    {
+      "change": "previous routing",
+      "sectionsMil": [9.522, 9.9347],
+      "drc": [0, 31, 0, 0],
+      "ratlines": [0, 0, 0, 0],
+      "narrowerPairs": [27, 27],
+      "widerPairs": [0, 0],
+      "unresolvedPairs": [0, 0],
+      "maxLossMil": [22, 22.949]
+    },
+    {
+      "change": "protect the two measured sections only",
+      "sectionsMil": [22.4064, 31.6163],
+      "drc": [0, 33, 0, 0],
+      "ratlines": [0, 0, 0, 0],
+      "narrowerPairs": [27, 27],
+      "widerPairs": [0, 0],
+      "unresolvedPairs": [0, 0],
+      "maxLossMil": [22, 22.949]
+    },
+    {
+      "change": "protect both sections and select a feed via site with additional space",
+      "sectionsMil": [22.4064, 31.6163],
+      "drc": [0, 33, 0, 0],
+      "ratlines": [0, 0, 0, 0],
+      "narrowerPairs": [0, 0],
+      "widerPairs": [20, 20],
+      "unresolvedPairs": [0, 0],
+      "maxLossMil": [0, 0],
+      "repoured": 49,
+      "originalMultiViaGroupsPreserved": 49,
+      "pins": 711,
+      "vias": 587,
+      "drills": 614,
+      "lockedViasUnchanged": 12,
+      "viaPadContacts": [22, 20],
+      "protrudingDrills": [2, 0],
+      "editedRunsMil": {
+        "VCC3V3": [24.6063, 50.891],
+        "NRST": [165.8391, 232.3079],
+        "SENS5_ADC": [291.5071, 349.9335],
+        "USART2_TX": [162.1168, 212.5849]
+      }
+    }
+  ],
+  "limitations": [
+    "Each local cut is measured along the corresponding via-centre line of that version.",
+    "Path widths are raster estimates on one poured polygon without subtracting drills or adding parallel copper. They are not current ratings.",
+    "One existing path still measures approximately 4 to 5 mil depending on sample spacing. Review the longer signal traces and decoupling stub.",
+    "20 remaining contacts, one file-only segment, one format information message. No fabrication or electrical tests."
+  ]
+}

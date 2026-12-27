@@ -13,7 +13,7 @@ assert.ok(lab&&out,'node tests/draft-foc.mjs <private lab> <new local folder>');
 mkdirSync(out);
 write(join(out,'.gitignore'),'*\n');
 const cases=[
- ['chip',['jhh-chip-rotation','jhh-fanout','jhh-supply-corridor'],false,'clear'],
+ ['chip',['jhh-chip-rotation','jhh-fanout','jhh-all-pairs/step-01'],false,'clear'],
  ['series',['jhh-place-check24'],true,'scope'],
  ['signals',['jhh-width-auto'],false,'review'],
  ['ground',['jhh-stitch-final'],true,'scope'],
@@ -82,6 +82,9 @@ for(const [id,sequence,connectOnly,kind] of cases){
   assert.deepEqual(r.steps.map(s=>s.after.contacts),[27,22,20]);
   assert.deepEqual(r.steps[0].changes,[]);
   assert.equal(r.steps[2].sections.length,2);
+  assert.ok(r.steps[2].sections.every(t=>t.mil[1]>=t.mil[0]));
+  assert.deepEqual(r.steps[2].supplyPaths.map(t=>[t.count,...t.stats.map(g=>g.loss)]),[[30,0,0],[30,0,0]]);
+  assert.ok(r.steps[2].supplyPaths.every(t=>t.pairs.every(p=>p.count===465&&p.decreased===0&&p.increased===20)));
  }
  if(id==='series')assert.deepEqual([r.steps[0].parts.length,r.steps[0].changes.length],[6,12]);
  if(id==='signals')assert.equal(r.steps[0].format.error,16);

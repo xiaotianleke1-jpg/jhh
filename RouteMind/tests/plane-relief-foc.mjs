@@ -7,6 +7,7 @@ import {escapeOptions,escapePlan,verifyEscapes,escapeChoices,escapeGroup,reliefP
 import {plotInset,regionsFor} from '../skills/routemind/scripts/plane-relief.mjs';
 import {sha} from '../skills/routemind/scripts/copper.mjs';
 import {hostVias} from '../skills/routemind/scripts/via-verify.mjs';
+import {compareBands,requireBands} from '../skills/routemind/scripts/plane-width.mjs';
 
 const root=process.argv[2];
 const json=f=>JSON.parse(readFileSync(join(root,f),'utf8'));
@@ -28,11 +29,13 @@ const mock={...board,shapes:board.shapes.filter(t=>!direct.old.includes(t)).conc
  [...direct.jobs,...direct.detours].flatMap(t=>t.copper))};
 assert.deepEqual(regionsFor(board,guard).map(t=>t.length),[31]);
 assert.deepEqual(regionsFor(mock,guard).map(t=>t.length),[29,1,1]);
-const {plan,request:derived,blocked,ctx}=escapeOptions(src,data,sch);
+const historical=!request.checkSupplyPaths;
+const {plan,request:derived,blocked,ctx}=escapeOptions(src,data,sch,!historical);
 assert.deepEqual(derived,request);
 assert.deepEqual(blocked,[]);
-assert.equal(sha(plan.candidate),'592a49e9b82930ebf9bd0868c5e5597225c3f5644d1c2b0a324b1c0b7e7f1565');
-const {verified:v,audit,review}=verifyEscapes(src,data,sch,request,plan.candidate,rebuild.src,raw,end.src,end.data);
+assert.equal(sha(plan.candidate),historical?'592a49e9b82930ebf9bd0868c5e5597225c3f5644d1c2b0a324b1c0b7e7f1565':
+ '1dc17a46e884b02a1ee95ed7403c44e0fcf74f6d1e53bd86d0b41edfa92e4c73');
+const {verified:v,audit,review,paths}=verifyEscapes(src,data,sch,request,plan.candidate,rebuild.src,raw,end.src,end.data,{historical});
 assert.deepEqual(v,json('recheck.json'));
 assert.deepEqual(v,json('poured/verified.json'));
 assert.deepEqual(v,report.trial.escape);
@@ -43,7 +46,7 @@ assert.equal(v.source,b.digest);
 assert.deepEqual(v.items,['U700.26','U700.2']);
 assert.deepEqual(v.edges,[2,0]);
 assert.deepEqual(v.overlaps,[22,20]);
-assert.deepEqual(v.drc,[0,31,0,0]);
+assert.deepEqual(v.drc,[0,historical?31:33,0,0]);
 assert.deepEqual(v.ratlines,[0,0,0,0]);
 assert.deepEqual(v.tracks,[1441,1461]);
 assert.deepEqual(v.sections.map(t=>t.net),['USART2_TX','NRST']);
@@ -68,6 +71,26 @@ assert.equal(plots.length,2);
 assert.equal(plots.filter(r=>r.before.xy[0]!==r.after.xy[0]).length,1);
 assert.deepEqual(plots.map(r=>[r.before.count,r.after.count]),[[31,31],[31,31]]);
 assert.deepEqual(regionsFor(end.b,guard).map(t=>t.length),[31]);
+if(historical){
+ const bands=compareBands(ctx.review,review,request.detours);
+ assert.deepEqual(bands[0].stats[0].mil,[31,9]);
+ assert.throws(()=>requireBands(bands),/变窄/);
+ assert.throws(()=>escapePlan(src,data,sch,request),/联合移孔/);
+}else{
+ assert.deepEqual(v.sections.map(t=>t.mil),[[21.7042,22.4064],[30.4813,31.6163]]);
+ assert.deepEqual(request.sectionLimits.map(t=>t.minMil),[21.7042,30.4813]);
+ assert.deepEqual(v.supplyPaths.map(t=>t.count),[30,30]);
+ assert.ok(v.supplyPaths.every(t=>t.pairs.length===2&&t.pairs.every(p=>p.count===465&&
+  p.missing===0&&p.decreased===0&&p.increased===20)));
+ assert.deepEqual(v.supplyPaths[0].stats.map(t=>t.mil),[[31,34.384],[31.2,34.291]]);
+ assert.deepEqual(v.supplyPaths[1].stats.map(t=>t.mil),[[5,5],[4,4]]);
+ assert.deepEqual(paths,compareBands(ctx.review,review,request.detours));
+ requireBands(paths);
+ for(const change of [q=>q.sectionLimits[0].minMil=1,q=>delete q.checkSupplyPaths,q=>delete q.sectionLimits]){
+  const fake=structuredClone(request);change(fake);
+  assert.throws(()=>escapePlan(src,data,sch,fake),/联合移孔/);
+ }
+}
 for(const change of [
  q=>q.detours.pop(),
  q=>q.detours[1].relief.inset=8,
@@ -75,9 +98,9 @@ for(const change of [
  q=>q.moves.reverse()
 ]){
  const fake=structuredClone(request);change(fake);
- assert.throws(()=>escapePlan(src,data,sch,fake),/联合移孔/);
+ assert.throws(()=>escapePlan(src,data,sch,fake,{historical}),/联合移孔/);
 }
 const missing=structuredClone(end.data.bus);
 missing.value.lengths=missing.value.lengths.filter(t=>t.net!=='NRST');
 assert.throws(()=>hostVias(end.b,{...end.data,bus:missing},audit,new Set([...request.detours,...request.moves].map(t=>t.net))),/缺少/);
-console.log('PASS two plane cuts, coupled edits, all 31 supply witnesses, 12 locked vias, 5 rejected inputs');
+console.log('PASS two plane cuts, two-grid path check, 31 supply witnesses, 12 locked vias, historical =',historical);

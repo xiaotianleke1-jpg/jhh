@@ -1,0 +1,156 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>jhh · 供电铜区对比</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef3f5;color:#153747;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+header{background:#123343;color:#fff}.bar,main{width:min(1220px,94%);margin:auto}.bar,.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+.bar{padding:15px 0;font-size:18px}.bar b{color:#83e6c9}.bar small{color:#543413;background:#ffe3b6;padding:3px 9px;border-radius:6px}
+main{padding:20px 0 48px}h1,h2,p,figure{margin:0}h1{font-size:23px}h2{font-size:17px}small,#meta{font-size:13px;color:#506873}
+nav,#views,#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:14px 0}
+button,select{background:white;border:1px solid #c6d6dd;border-radius:8px;font:inherit;cursor:pointer;padding:6px 11px;color:inherit}
+button:hover{border-color:#19786c}button:focus-visible,select:focus-visible{outline:3px solid #ed9c50}
+nav button{text-align:left;padding:12px}nav b,nav small{display:block}nav button[aria-selected=true]{background:#0b635d;color:white}
+nav button[aria-selected=true] small{color:#daf4e9}
+section{padding:16px;border-radius:12px;background:white;border:1px solid #dbe5e9;margin-top:16px}
+#cards{grid-template-columns:repeat(4,1fr)}#cards div{background:#eff4f6;padding:10px;border-radius:8px}
+#cards b{display:block;font-size:24px}#cards div:first-child{background:#fff1dd;color:#934412}
+#cards div:nth-child(2){background:#def4ee;color:#086154}
+#views{grid-template-columns:1fr 1fr}
+figure{border-radius:9px;background:#132e3f;color:white;overflow:hidden}
+figcaption{padding:9px 14px;border-bottom:1px solid #375263;color:#b3eee6}
+svg{display:block;width:100%;aspect-ratio:1.9/1}
+#point{background:#f1f5f8;border-radius:8px;padding:10px;overflow-wrap:anywhere}#point span{display:block}
+#filters{display:flex;gap:8px;flex-wrap:wrap}
+#list{margin:12px 0 5px;max-height:370px;overflow:auto;border:1px solid #dbe5e9;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+td,th{padding:6px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid #dae5e9}
+th{position:sticky;top:0;background:#e5edf0;font-weight:600}
+td:first-child,th:first-child{text-align:left}tr.selected{background:#dff5ee}
+td button{font-size:13px;min-width:88px;text-align:left;padding:3px 8px}
+.negative{color:#aa3e19}.positive{color:#046152}.warn{margin-top:14px;background:#fff2d9;border-radius:8px;padding:12px;color:#734829;font-size:14px}
+@media(max-width:760px){#views{grid-template-columns:1fr}#cards{grid-template-columns:1fr 1fr}nav{grid-template-columns:1fr}section{padding:12px}td,th{padding:5px 7px}.bar{font-size:16px}}
+</style></head>
+<body><header><div class="bar"><b>jhh　/　供电铜区对比</b><small>HOLD · 仅供复核</small></div></header>
+<main>
+<div class="row"><h1 id="title"></h1><label>采样间距　<select id="step"><option value="1">0.8 mil</option><option value="0">1 mil</option></select></label></div>
+<p id="meta"></p><nav id="versions" aria-label="选择对照版本"></nav>
+<section>
+<div class="row"><h2 id="caption"></h2><button id="zoom">放大所选孔对</button></div>
+<div id="cards"></div>
+<div id="views"><figure><figcaption>原始铜区</figcaption><svg id="before" role="img" aria-label="原始孔位"></svg></figure>
+<figure><figcaption id="revision"></figcaption><svg id="after" role="img" aria-label="比较版孔位"></svg></figure></div>
+<div id="point"></div>
+<small>两图共用坐标。橙圈和白圈标出选定的两个孔，虚线仅用于定位。每个数字来自整块铜区的通路搜索，放大不会改变搜索范围。</small>
+</section>
+<section><div class="row"><h2>逐对复核</h2><div id="filters">
+<select id="target" aria-label="限定过孔"><option value="-1">所有过孔</option></select>
+<select id="kind" aria-label="变化"><option value="all">全部变化</option><option value="negative">变窄</option><option value="positive">变宽</option><option value="same">未变</option><option value="unknown">未判定</option></select>
+<button id="csv">导出筛选表</button></div></div>
+<div id="list"><table><thead><tr><th>点击定位</th><th>原始 / mil</th><th>对比 / mil</th><th>变化 / mil</th><th>另一网格的变化 / mil</th></tr></thead>
+<tbody id="pairs"></tbody></table></div><small id="result"></small>
+</section>
+<p class="warn">比较同一块覆铜中，相同过孔对之间能通过的最大圆形探针直径估算值。使用四邻域和两种采样间距，只考虑当前层的光绘填充轮廓。未扣除钻孔，未计入其他图层、焊盘与额外走线的导电能力。变宽不代表载流或温升符合要求。两种网格结论不一致时，请优先核查细节。</p>
+</main><script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id),all=data.versions,base=all[0],n=base.xy.length;
+const text=(id,s)=>$(id).textContent=s;
+function add(parent,tag,s){const e=document.createElement(tag);e.textContent=s;parent.append(e);return e}
+let rev=all.length-1,step=1,selection,rows=[],zoom=false;
+const kind=d=>d==null?'unknown':d>0?'positive':d<0?'negative':'same';
+const val=x=>x==null?'未判定':x.toFixed(3);
+const number=i=>'P'+(i+1);
+const delta=(v,i,j,s)=>{
+ const a=base.matrices[s][i][j],b=v.matrices[s][i][j];
+ return a==null||b==null?null:+(b-a).toFixed(3);
+};
+const summary=v=>'DRC '+v.drc+' · 飞线 '+v.ratlines+' · 文件独有线段 '+v.diskOnly+' · 格式错误 '+v.format;
+text('title',data.net+' · L'+data.layer+' · '+n+' 个过孔');
+text('meta','基准 '+base.hash.slice(0,12)+' · '+summary(base));
+for(let i=0;i<n;i++)$('target').add(new Option(number(i),i));
+function inspectPair(r){
+ selection=r;
+ document.querySelectorAll('#pairs tr').forEach((tr,i)=>tr.classList.toggle('selected',rows[i]===r));
+ const v=all[rev],points=zoom&&r?[base.xy[r.i],base.xy[r.j],v.xy[r.i],v.xy[r.j]]:[...base.path,...v.path];
+ let x=Infinity,y=Infinity,h=-Infinity,k=-Infinity;
+ for(const [a,b] of points){x=Math.min(x,a);h=Math.max(h,a);y=Math.min(y,b);k=Math.max(k,b)}
+ const w=Math.max(h-x+100,(k-y+100)*1.9,230);
+ for(const [id,b] of [['before',base],['after',v]]){
+  const svg=$(id);svg.replaceChildren();svg.setAttribute('viewBox',[(x+h-w)/2,-(k+y+w/1.9)/2,w,w/1.9].join(' '));
+  function shape(tag,attrs){
+   const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+   for(const [key,value] of Object.entries(attrs))e.setAttribute(key,value);
+   svg.append(e);return e;
+  }
+  shape('polygon',{points:b.path.map(([a,c])=>a+','+-c).join(' '),fill:'#20776d','fill-rule':'evenodd'});
+  b.xy.forEach(([cx,cy],i)=>{
+   const dot=shape('circle',{cx,cy:-cy,r:w/155,fill:'#badbd7'});
+   const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent=number(i);dot.append(title);
+  });
+  if(r){
+   const [p,q]=[b.xy[r.i],b.xy[r.j]];
+   shape('line',{x1:p[0],y1:-p[1],x2:q[0],y2:-q[1],stroke:'#ffdb95','stroke-width':w/430,'stroke-dasharray':[w/120,w/150].join(' ')});
+   for(const [i,c] of [[r.i,'#ffb15c'],[r.j,'white']]){
+    const [cx,cy]=b.xy[i];
+    shape('circle',{cx,cy:-cy,r:w/60,stroke:c,fill:'none','stroke-width':w/220});
+   }
+  }
+ }
+ $('zoom').disabled=!r;
+ text('zoom',zoom?'查看整块铜区':'放大所选孔对');
+ const box=$('point');box.replaceChildren();
+ if(!r){box.textContent='当前筛选没有符合的孔对。';return}
+ add(box,'b',number(r.i)+' ↔ '+number(r.j)+'　'+val(r.a)+' → '+val(r.b)+' mil');
+ for(const i of [r.i,r.j]){
+  const point=t=>'('+t.xy[i].map(x=>x.toFixed(2)).join(', ')+')';
+  add(box,'span',number(i)+'　'+point(base)+' → '+point(v)+' mil');
+ }
+}
+function render(keep=false){
+ step=+$('step').value;
+ const v=all[rev],s=v.stats[step],filter=$('kind').value,pin=+$('target').value;
+ $('versions').replaceChildren();$('cards').replaceChildren();$('pairs').replaceChildren();
+ for(let k=1;k<all.length;k++){
+  const item=all[k],stat=item.stats[step];
+  const btn=add($('versions'),'button','');btn.setAttribute('aria-selected',k===rev);
+  add(btn,'b','版本 '+k+' · '+item.hash.slice(0,12));
+  add(btn,'small',stat.decreased+' 对变窄 · '+stat.increased+' 对变宽 · '+stat.missing+' 对未判定');
+  btn.onclick=()=>{rev=k;render(true)};
+ }
+ text('revision','版本 '+rev+'　'+summary(v));
+ text('caption',s.count+' 对通路 · '+(step?'0.8':'1')+' mil 网格');
+ for(const [label,value] of [['变窄',s.decreased],['变宽',s.increased],['未变',s.count-s.decreased-s.increased-s.missing],['未判定',s.missing]]){
+  const card=add($('cards'),'div',label);add(card,'b',value);
+ }
+ rows=[];
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+  if(pin!==-1&&pin!==i&&pin!==j)continue;
+  const d=delta(v,i,j,step),other=delta(v,i,j,1-step);
+  if(filter!=='all'&&kind(d)!==filter)continue;
+  rows.push({i,j,d,other,a:base.matrices[step][i][j],b:v.matrices[step][i][j]});
+ }
+ const rank=r=>r.d==null?-2:r.d<0?-1:r.d>0?0:1;
+ rows.sort((a,b)=>rank(a)-rank(b)||Math.abs(b.d)-Math.abs(a.d)||a.b-b.b);
+ for(const r of rows){
+  const row=add($('pairs'),'tr',''),label=number(r.i)+' · '+number(r.j);
+  const button=add(add(row,'td',''),'button',label);
+  button.onclick=()=>{inspectPair(r);$('caption').scrollIntoView({block:'start'})};
+  add(row,'td',val(r.a));add(row,'td',val(r.b));
+  for(const d of [r.d,r.other])add(row,'td',(d>0?'+':'')+val(d)).className=kind(d);
+ }
+ $('list').scrollTop=0;
+ const different=rows.filter(r=>kind(r.d)!==kind(r.other)).length;
+ text('result',rows.length+' 对符合筛选 · 两种网格的变化分类不同 '+different+' 对 · 编号仅用于本次对照');
+ $('csv').disabled=!rows.length;
+ inspectPair((keep&&selection&&rows.find(r=>r.i===selection.i&&r.j===selection.j))||rows[0]);
+}
+$('zoom').onclick=()=>{zoom=!zoom;inspectPair(selection)};
+$('step').onchange=()=>render(true);
+$('target').onchange=$('kind').onchange=()=>render();
+$('csv').onclick=()=>{
+ const v=all[rev],lines=['baseline,version,grid_mil,via_1,via_2,before_mil,after_mil,delta_mil,other_grid_delta_mil,x1,y1,x2,y2'];
+ for(const t of rows)lines.push([base.hash,v.hash,step ? .8 : 1,number(t.i),number(t.j),t.a,t.b,t.d,t.other,...v.xy[t.i],...v.xy[t.j]].join(','));
+ const a=document.createElement('a');a.download='jhh-plane-'+v.hash.slice(0,12)+'.csv';
+ const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+};
+render();
+</script></body></html>
