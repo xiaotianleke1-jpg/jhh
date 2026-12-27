@@ -156,6 +156,17 @@ if(t?.plots){
  const p=t.plots;
  el($('plan'),'p','制版复检　顶层新增 '+p.top+' 段，底层新增 '+p.bottom+' 段。原有外层走线曝光、'+p.drills+' 处钻孔和 '+p.probePads+' 个焊盘的飞针记录保持不变。');
 }
+if(r.packages&&!r.failed&&(!t||t.packages)){
+ const a=r.packages,m=t?.packages;
+ if(m||a.changes){
+  $('title').textContent=m?'封装过孔与显示字段已复检':a.changes+' 个封装过孔与焊盘异网接触';
+  $('result').textContent=m?m.warning:'打开「核对封装过孔与显示字段」，逐孔确认后导出请求。原理图引脚匹配仍可能存在封装内短路。';
+  $('why').textContent=m?(m.poured?'请复核 poured 副本，rebuild 是重铺中间文件。':'请复核 trial 副本。'):'普通试修不修改过孔网络。';
+ }
+ el($('plan'),'p','封装过孔 '+a.embedded+' 个 · 原生格式错误 '+(m?m.format.join(' → '):a.format)+' 项，含 '+a.references+' 项封装过孔引用提示。');
+ if(m)el($('plan'),'small','修正 '+m.corrected.length+' 个过孔网络，补齐 '+m.settings+' 个字段，核对 '+m.drills+' 个钻孔及 '+m.flashes+' 次过孔曝光。');
+ else if(a.fields)el($('plan'),'small','可单独确认 '+a.fields+' 个缺失字段，保留原有映射。');
+}
 if(t?.poured){
  const a=t.poured;
  $('pourstate').textContent='';

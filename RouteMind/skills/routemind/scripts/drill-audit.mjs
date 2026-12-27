@@ -75,11 +75,16 @@ export function holeMargin(p,xy,diameter){
  check(Number.isFinite(signed),'孔或焊盘坐标不完整');
  return -signed-diameter/2;
 }
-export function viaLand(v,sites){
+function enclosingLand(v,sites){
  const pads=sites.filter(p=>p.component===v.component&&p.layer===1&&p.kind==='RECT'&&!p.radius&&
   !p.hole&&p.angle%90===0&&(p.angle%180?[p.height,p.width]:[p.width,p.height]).every((d,i)=>Math.abs(v.xy[i]-p.xy[i])+v.width/2<d/2));
- check(pads.length===1&&pads[0].net===v.net,'封装过孔未完全落在同网矩形焊盘内 '+v.ref+'.'+v.local);
- return pads[0].label;
+ check(pads.length===1,'封装过孔未完全落在同网矩形焊盘内 '+v.ref+'.'+v.local);
+ return pads[0];
+}
+export function viaLand(v,sites){
+ const pad=enclosingLand(v,sites);
+ check(pad.net===v.net,'封装过孔未完全落在同网矩形焊盘内 '+v.ref+'.'+v.local);
+ return pad.label;
 }
 // Independently reconstruct the intersections from the manufacturer's output.
 // Match only positive top-side pad flashes, never track strokes or fills.
@@ -108,7 +113,7 @@ export function verifyFlashes(lands,flashes,metal,np,onPad,embedded){
  check(!expected.length,'光绘与钻孔未确认全部交叠');
  return {flashes:used.size,intersections:count};
 }
-function boardEvidence(src,data,sch,readOnly=false){
+function boardEvidence(src,data,sch,readOnly=false,diagnose=false){
  const scan=schematicCheck(src,data,sch),b=parseBoard(src);
  check(!scan.issues.length&&!scan.channels.length&&!b.ignored.length&&!b.guardFailures.length,'先核对原理图、通道与未建模图元');
  const geo=captureGeometry(src,data,scan.summary),status=inspected(data.drc,data.net.value.target);
@@ -151,7 +156,7 @@ function boardEvidence(src,data,sch,readOnly=false){
    }
   }
  }
- const embedded=state.embedded.map(v=>({...v,land:viaLand(v,sites),xy:rel(v.xy)}));
+ const embedded=state.embedded.map(v=>({...v,land:diagnose?enclosingLand(v,sites).label:viaLand(v,sites),xy:rel(v.xy)}));
  const vias=b.shapes.filter(t=>t.via).map(t=>{
   check(t.value.viaType==='NORMAL','未核对盲埋孔');
   return circle(t.id,rel(t.a),t.value.holeDiameter);
@@ -204,6 +209,12 @@ function boardEvidence(src,data,sch,readOnly=false){
 }
 // For inspection with existing DRC errors. No virtual PCB, alternate pad
 // state or executable repair request leaves this boundary.
+// Read-only diagnosis. Never return this relaxed state to routing or drill repair.
+export function packageEvidence(src,data,sch){
+ const {details,geo,status,origin,groups,scan}=boardEvidence(src,data,sch,true,true);
+ check(!groups.length,'请先核实贴片焊盘的零孔定义');
+ return {details,geo,status,origin,scan};
+}
 export function reviewDrills(src,data,sch){
  const {details,geo,status,origin,groups,scan}=boardEvidence(src,data,sch,true);
  return {details,geo,status,origin,definitions:groups.flatMap(g=>g.pads).length,summary:scan.summary};

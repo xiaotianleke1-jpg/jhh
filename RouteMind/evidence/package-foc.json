@@ -1,0 +1,36 @@
+{
+  "status": "HOLD",
+  "source": "83be2ae32c61e4c0c0b650fea86cd88d254634d4bb9bd69d8b086dbd99d6fefb",
+  "candidate": "b4dfc3096ba91d4fe66ba2dc7c4c1aae5bff033354788c662161bfdc435471e6",
+  "settings": 4,
+  "format": [
+    16,
+    12
+  ],
+  "references": 12,
+  "embedded": 12,
+  "drills": 613,
+  "vias": 586,
+  "layers": 4,
+  "flashes": 2344,
+  "tracks": 1429,
+  "diskOnly": 1,
+  "pads": 718,
+  "pins": 711,
+  "probeRows": 741,
+  "files": 17,
+  "unchanged": 16,
+  "drc": [
+    15,
+    0
+  ],
+  "ratlines": [
+    3,
+    0
+  ],
+  "correctedVias": 3,
+  "repoured": 49,
+  "outlines": 49,
+  "pinErrors": 0,
+  "netOnlyRestoresReference": true
+}

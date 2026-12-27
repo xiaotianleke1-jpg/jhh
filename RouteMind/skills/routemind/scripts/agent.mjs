@@ -12,11 +12,12 @@ import {inspected,formatData} from './legacy.mjs';
 import {identifyBuses,planBundle,verifyBundle} from './bus-agent.mjs';
 import {busPage} from './bus.mjs';
 import {pairScan} from './pairs.mjs';
-import {sha} from './copper.mjs';
+import {sha,parseBoard} from './copper.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
 import {viaOptions,movePage,planMoves} from './via-move.mjs';
 import {verifyMoves,verifyTrees} from './via-verify.mjs';
+import {viaProbeNets,packagePlan,packagePage,verifyPackage} from './package-links.mjs';
 import {wireOptions,wirePlan,verifySignals} from './wire-signals.mjs';
 import {reviewCopper,planePlan,verifyPlane} from './plane.mjs';
 import {copperPage} from './copper-page.mjs';
@@ -54,13 +55,13 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  const page=(file,title,html)=>{save(file,html);report.pages.push({file,title})};
  const map=[...b.nets.keys()].some(n=>/^M_(DATA_|DQS_)/.test(n))?attempt('识别内存网络',()=>laneMap(src)):undefined;
  log('读取独立副本，等待嘉立创原生检查');
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,map&&laneNets(map),undefined,true,schematic);
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):viaProbeNets(b),undefined,true,schematic);
  unchanged();
  Object.assign(report,summarize(data.drc,b));
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
- let original,channels,padPreview,trees,copper,stitch,signals;
+ let original,channels,padPreview,trees,copper,stitch,signals,packages;
  if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
@@ -80,10 +81,21 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
      report.actions.push({type:'channels',items:original.channels.map(c=>c.ref)});
     }
    }
+   const viaConflict=report.errors.some(e=>e.type==='Clearance Error in the same footprint'&&e.kind==='SMD Pad to Via');
+   if(!original.issues.length&&!original.channels.length&&data.cam&&viaProbeNets(b)&&!map&&
+      (viaConflict||!report.drc&&!report.ratlines)&&(!request||request.action==='package-links')){
+    packages=attempt('封装过孔与显示属性',()=>packagePlan(src,data,schematic));
+    if(packages){
+     const {view:{summary},request:q}=packages;
+     report.packages=summary;
+     if(summary.changes||summary.fields)report.actions.push({type:q.action,items:q.changes.map(t=>t.label),fields:summary.fields});
+     page('package-links.html','核对封装过孔与显示字段',packagePage(packages));
+    }
+   }
    const emptySignals=report.ratlines>=2&&report.drc>report.ratlines&&report.drc<=48&&
     data.drc.value.before.ratlines.every(r=>!b.shapes.some(t=>t.net===r.net));
    if(!original.issues.length&&!original.channels.length&&data.cam&&
-      (emptySignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
+      !packages?.view.changes.length&&(emptySignals||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
     if(report.ratlines===1&&report.drc===2)
      stitch=attempt('地网补孔条件',()=>planePlan(src,data,schematic));
     copper=stitch?.review??attempt('铜层、封装过孔与钻孔',()=>reviewCopper(src,data,schematic));
@@ -138,7 +150,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  log('核对原生走线、焊盘、制版输出与内存网络');
  // A footprint VIA is not a physical pin. Keep the legacy repair
  // pipeline closed and use the verified footprint-aware report instead.
- const embedded=!!copper?.report.embedded;
+ const embedded=!!(copper?.report.embedded||packages?.view.summary.embedded||viaProbeNets(b));
  const cam=embedded||!data.cam?undefined:attempt('钻孔与制版文件',()=>camAudit(src,data));
  const targets=new Set(data.drc.value.before.ratlines.flatMap(t=>[t.startId,t.endId]));
  const plots=cam&&targets.size?attempt('补线制版证据',()=>plotEvidence(src,data,targets,cam)):undefined;
@@ -220,6 +232,35 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
    }catch(e){
     failure=e;report.failed=true;
     report.notes.push({title:label+'未通过，请勿使用试验文件',reason:message(e)});
+   }
+  }else if(request?.action==='package-links'){
+   try{
+    check(packages,'没有已核实的封装过孔或显示请求');
+    unchanged();
+    const {candidate}=packagePlan(src,data,schematic,request);
+    check(!request.changes.length||repour,'修正封装过孔网络需要重铺并重开复检');
+    save('selected.json',request);
+    let rebuilt;
+    if(request.changes.length){
+     log('修正选定的封装过孔网络，在独立副本中重建铺铜');
+     const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+     save('rebuild/repour.json',raw);unchanged();
+     rebuilt={saved,raw,isolated:isolatePours(candidate,saved,raw,true,true).candidate};
+    }
+    const tag=rebuilt?'poured':'trial',board=rebuilt?.isolated??candidate;
+    log('独立重开并核对封装映射、显示字段、钻孔、光绘与飞针记录');
+    const last=inspect(join(dir,tag),meta,board,viaProbeNets(parseBoard(board)),undefined,true,schematic).data;
+    for(const [k,v] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(v));
+    unchanged();
+    const {verified:v,after,review}=verifyPackage(src,data,schematic,request,candidate,last,rebuilt);
+    page('package-checked.html','查看封装复检结果',packagePage({...packages,request},v));
+    page('copper-checked.html','复检后的铜区和封装过孔',copperPage(review));
+    save(tag+'/verified.json',v);save('recheck.json',v);
+    report.trial={type:request.action,items:v.corrected,hash:v.hash,schematic:after.summary,packages:v,
+     drc:0,ratlines:0,warning:v.warning,poured:v.poured};
+   }catch(e){
+    failure=e;report.failed=true;
+    report.notes.push({title:'封装过孔或显示字段复检未通过，请勿使用试验文件',reason:message(e)});
    }
   }else if(request?.action==='smd-holes'){
    try{

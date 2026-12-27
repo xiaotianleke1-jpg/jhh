@@ -1,0 +1,100 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>封装过孔复核 · jhh</title>
+<style>
+*{box-sizing:border-box}body{max-width:1190px;margin:auto;background:#eff3f3;color:#183746;font:16px/1.55 system-ui,sans-serif;padding:22px;overflow-wrap:anywhere}
+h1{font-size:24px;margin:6px 0}h2{font-size:18px;margin:0 0 10px}small{display:block}#status{color:#975317}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(305px,1fr);gap:16px;margin:16px 0}
+section,aside,footer{min-width:0;background:white;padding:18px;border-radius:12px}button{font:inherit;cursor:pointer;color:inherit;background:white;border:1px solid #bcd0d0;border-radius:7px;padding:8px 13px}
+button[aria-pressed=true],#save{background:#086860;color:white}#save:disabled{opacity:.45;cursor:default}
+nav{display:flex;flex-wrap:wrap;gap:6px}svg{background:#112b3b;display:block;width:100%;border-radius:9px;margin:12px 0;max-height:385px}
+#actions label,aside>label{display:flex;gap:8px;align-items:center;border-bottom:1px solid #dae4e3;padding:10px 0}
+input{width:18px;height:18px;accent-color:#096960;flex-shrink:0}#save{width:100%;margin-top:12px}
+#fields{padding:10px 12px;background:#f1f6f6;border-radius:8px;font-size:14px}
+#fields p{margin:4px}#detail,#proof{border-left:4px solid #168679;background:#e7f7f1;padding:10px;margin:12px 0}
+#proof:empty{display:none}#links div{padding:4px 0}#links .warn{color:#a14218;font-weight:bold}
+@media(max-width:760px){main{grid-template-columns:1fr}body{padding:12px}section,aside{padding:12px}}
+</style>
+<header>jhh　/　RouteMind　·　HOLD<h1 id="title">封装过孔与显示字段</h1><div id="stats"></div></header>
+<div id="proof"></div>
+<main><section>
+<nav id="groups"></nav><div id="detail"></div>
+<svg id="map" role="img" aria-label="焊盘和封装过孔位置"></svg>
+<small id="legend"></small><div id="links"></div>
+</section>
+<aside><h2 id="caption"></h2><div id="actions"></div>
+<h2 style="margin-top:18px">缺失字段</h2><div id="fields"></div>
+<label id="opt"><input id="settings" type="checkbox"> 同时补齐以上字段</label>
+<button id="save" disabled>导出修正请求</button>
+<p id="help"></p><div id="status"></div></aside></main>
+<footer>引用提示仍保留在嘉立创格式报告中。程序逐项核对原理图、焊盘、封装映射、原生过孔、钻孔和铜层曝光。未验证散热、电气性能或填孔工艺。</footer>
+<script>
+'use strict';
+const {summary:s,groups,request:r,verified:v}=/*DATA*/;
+const $=id=>document.getElementById(id);
+const el=(e,tag,text)=>{const a=document.createElement(tag);a.textContent=text;e.append(a);return a};
+const boxes=[];
+$('stats').textContent=groups.length+' 个焊盘 · '+s.embedded+' 个封装过孔 · '+s.references+' 项引用提示 · '+s.drills+' 个钻孔';
+$('legend').textContent=v?'绿色为复检后的过孔，金色外圈表示本次修正。':'绿色为同网过孔，橙色为已核对的异网接触。';
+const fixed=t=>t.from!==t.to;
+function show(i){
+ const g=groups[i],svg=$('map');svg.replaceChildren();$('links').replaceChildren();
+ [...$('groups').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ $('detail').textContent=g.land+'　'+g.net+' · '+g.pages.join('、')+' · 焊盘 '+g.size.join(' × ')+' mil';
+ const [w,h]=g.size;
+ svg.setAttribute('viewBox',[-w/2-12,-h/2-12,w+24,h+24].join(' '));
+ function mark(tag,obj){
+  const e=document.createElementNS(svg.namespaceURI,tag);
+  for(const [k,v] of Object.entries(obj))e.setAttribute(k,v);
+  svg.append(e);return e;
+ }
+ mark('rect',{x:-w/2,y:-h/2,width:w,height:h,fill:'#315c68',stroke:'#648897','stroke-width':.6});
+ for(const t of g.holes){
+  const x=t.xy[0]-g.center[0],y=g.center[1]-t.xy[1],color=fixed(t)&&!v?'#ff985e':'#6aebbf';
+  const circle=(radius,fill)=>mark('circle',{cx:x,cy:y,r:radius,fill});
+  if(v&&fixed(t))circle(t.width/2+1.6,'#ffcc6b');
+  circle(t.width/2,color);circle(t.hole/2,'#112b3b');
+  mark('text',{x,y:y+1.35,fill:'white','text-anchor':'middle','font-size':3.8}).textContent=t.local;
+  const row=el($('links'),'div',t.label+'　'+t.from+(fixed(t)?' → '+t.to:'')+'　·　孔径 '+t.hole+' mil'+(t.flagged?'　·　引用提示':''));
+  if(fixed(t)&&!v)row.className='warn';
+ }
+}
+function enable(){$('save').disabled=boxes.some(b=>!b.checked)||(!boxes.length&&!$('settings').checked)}
+for(const [i,g] of groups.entries()){
+ const b=el($('groups'),'button',g.land+(g.holes.some(fixed)?v?' · 已复检':' · 待确认':''));
+ b.onclick=()=>show(i);
+}
+$('caption').textContent=v?'修正记录':s.changes?'逐孔核对网络':'未发现封装过孔异网接触';
+for(const t of r.changes){
+ const line=el($('actions'),'label','');
+ if(!v){
+  const b=el(line,'input','');b.type='checkbox';boxes.push(b);
+  b.onchange=()=>{
+   const i=groups.findIndex(g=>g.land===t.land);
+   $('groups').children[i].textContent=t.land+(b.checked?' · 已确认':' · 待确认');
+   show(i);enable();
+  };
+ }
+ const a=el(line,'span',t.label+'　'+t.from+' → '+t.to);
+ el(a,'small','依据 '+t.land+' · 同封装间距冲突与飞线端点');
+}
+for(const f of r.fields)el($('fields'),'p',f.label+'　'+(f.value===''?'空字符串':f.value?'显示':'隐藏')+' · 第 '+f.line+' 行');
+if(!r.fields.length)$('fields').textContent=s.fields?'已保留原显示设置。':'无需补齐。';
+$('opt').hidden=!!v||!r.fields.length;
+if($('opt').hidden)$('opt').style.display='none';
+if(!s.changes)$('opt').lastChild.textContent=' 确认补齐以上字段';
+$('settings').onchange=enable;
+$('save').hidden=!!v||!r.fields.length&&!s.changes;
+$('help').textContent=$('save').hidden?'':'仅修改新副本。用同一输入执行 --request'+(s.changes?' 和 --repour。':'。');
+$('status').textContent='原生格式错误 '+(v?v.format.join(' → '):s.format)+' 项，保留 '+s.references+' 项引用提示。';
+if(v){
+ $('title').textContent='封装过孔与显示字段已复检';
+ $('proof').textContent='修正 '+v.corrected.length+' 孔 · 补齐 '+v.settings+' 个字段 · 飞线 '+v.ratlines.join(' → ')+' · DRC '+v.drc.join(' → ')+' · 制版输出一致 '+v.unchanged+' / '+v.files;
+}
+$('save').onclick=()=>{
+ enable();if(v||$('save').disabled)return;
+ const copy={...r,fields:$('settings').checked?r.fields:[]};
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(copy,null,2)],{type:'application/json'}));
+ link.download='package-links.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+show(0);
+</script></html>

@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+封装过孔与焊盘异网时，核对 `package-links.html` 的图页、网络、飞线和孔位。请用户逐孔确认，显示字段另选。收到确认的 `package-links.json` 后使用 `--request` 和 `--repour` 修正并重开。仅补显示字段无需重铺。保留 `REF_DANGLING` 及原记录，报告剩余问题。详见[封装过孔复核](../../PACKAGE.md)。
+
 一组多端信号完全未布线时先只检查。若生成 `signals.html`，引导用户核对信号类型、整组范围、线宽、孔径和层。获得用户确认的 `wire-signals.json` 后，使用 `--request` 和 `--repour` 试布。报告实测前后飞线、规则错误、线段数、过孔和未验证项。详见[从飞线布线](../../SIGNALS.md)。
 
 地网断路时先只读检查。若生成 `copper.html`，请用户复核网络、孔位与内层影响。仅在获得用户确认的 `stitch-plane.json` 后对同一输入使用 `--request` 和 `--repour`。检查 `copper-checked.html`、复检报告和未解决项。详见[地网补孔](../../GROUND.md)。
