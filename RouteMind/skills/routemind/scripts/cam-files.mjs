@@ -58,8 +58,22 @@ export function plotStream(s){
  check(commands.filter(Boolean).at(-1)==='M02*'&&['M02*','%MOMM*%','%FSLAX45Y45*%'].every(s=>commands.filter(l=>l===s).length===1),'光绘不完整');
  return {commands:commands.join('\n'),unused:shapes.size-used.size};
 }
+// In absolute metric track strokes EasyEDA sometimes moves to the point
+// just reached. Only fold that exact no-op. Never alter regions, flashes,
+// tool switches, polarity, arcs or a move with different coordinates.
+export function redundantTrackMoves(stream){
+ const lines=stream.split('\n')
+ if(lines.filter(l=>l==='%FSLAX45Y45*%').length!==1)return stream
+ let track=false,absolute=false
+ return lines.filter((line,i)=>{
+  if(line==='%FSLAX45Y45*%')absolute=true
+  if(line==='G04 Track Start*')track=absolute
+  else if(track&&!/^(?:SELECT C,[\d.]+|G01X-?\d+Y-?\d+D0[12]\*)$/.test(line))track=false
+  return !track||!line.endsWith('D02*')||lines[i-1]!==line.slice(0,-2)+'1*'
+ }).join('\n')
+}
 export function fileDigests(files,resolve=false){
- return Object.fromEntries([...files].map(([name,s])=>[name,sha((resolve&&name.startsWith('Gerber_')?plotStream(s).commands:s).replace(
+ return Object.fromEntries([...files].map(([name,s])=>[name,sha((resolve&&name.startsWith('Gerber_')?redundantTrackMoves(plotStream(s).commands):s).replace(
   /^(G04 EasyEDA Pro v[\w.]+, |;EasyEDA Pro Client v[\w.]+, )\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?=\*?\r?$)/gm,'$1'))]));
 }
 const pos='(-?\\d+\\.\\d{1,5})';

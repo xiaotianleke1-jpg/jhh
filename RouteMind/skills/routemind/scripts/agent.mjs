@@ -58,7 +58,7 @@ export function runAgent(input,options={}){
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
  if(!options.solver){
   const bundled=fileURLToPath(new URL('../../../solver/jhhsolver.exe',import.meta.url));
-  if(existsSync(bundled)&&sha(readFileSync(bundled))==='dc050f4bfdd91a16431713a139784aa112a5fff474f4247dd7df40571cd1d5a0')
+  if(existsSync(bundled)&&sha(readFileSync(bundled))==='3c0bf21f5bbe52bc41a3d815fcdb850f81ab02e7a5cacfc970c1a54b0e824fbb')
    options={...options,solver:bundled};
  }
  if(Object.hasOwn(options,'constraints')){
@@ -330,6 +330,21 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  }
  // Mixed cases need pads for the empty links and two measured tips for
  // every broken link. Pad-only jobs keep the ordinary bus workflow.
+ const chooseLength=request?.action==='plan-lengths',applyLength=request?.action==='tune-lengths';
+ const lengths=solver&&map&&schematic&&!draftStep?createRequire(import.meta.url)('../../../solver/lengths.mjs'):null;
+ let placement;
+ if(chooseLength||applyLength){
+  placement=attempt('搜索同网补长位置',()=>{
+   check(solver&&lengths&&data.pair&&data.cam&&data.bus,'需要多层求解器、内存线、完整图纸和制版输出');
+   log('在可用直段上寻找补长位置，检查各网络能否同时布通');
+   return lengths.lengthPlan(solver,src,data,schematic,request);
+  });
+  if(placement){
+   report.lengthPlan=placement.summary;
+   page('length-preview.html','逐线确认补长位置与路径',lengths.lengthPage(placement));
+   report.actions.push({type:'tune-lengths',items:placement.records.map(t=>t.net)});
+  }
+ }
  const clearanceRequest=request?.action==='repair-clearance';
  let clear,conflict;
  if(!draftStep&&(clearanceRequest||!request&&!trial&&map&&schematic&&!report.ratlines&&
@@ -393,6 +408,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   report.memory={nets:audit.nets,groups:audit.groups.length,outliers:audit.groups.filter(g=>g.finding==='OUTLIER').map(g=>g.id)};
   save('lane-map.json',map);
   page('lanes.html','查看内存分组',lanePage(src,audit));
+  if(!request&&!trial&&solver&&lengths&&data.pair&&data.cam&&!report.ratlines&&
+    report.errors.every(e=>['Netlist Error','Clearance Error in the same footprint'].includes(e.type))){
+   const menu=lengths.lengthInputs(audit,schematic.digest);
+   page('lengths.html','按目标总长选择内存数据线',lengths.lengthPage(menu));
+   report.actions.push({type:'plan-lengths',items:menu.rows.map(t=>t.net)});
+  }
  });
  const rounds=cam?.rounds.length&&(!schematic||original&&!original.issues.length&&!original.channels.length)?
   {sha256:b.digest,pins:report.cam.rounds}:undefined;
@@ -408,7 +429,11 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(identityRequest){
+  if(chooseLength){
+   if(!placement){
+    failure=Error('没有通过检查的补长位置，详见报告');report.failed=true;
+   }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换直段。请在预览中逐线确认后再执行补长。'});
+  }else if(identityRequest){
    try{
     check(identities?.candidate,'请核对器件标识、实际引脚和请求条件');
     const {candidate}=identities;
@@ -427,9 +452,9 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }catch(e){
     failure=e;report.failed=true;report.notes.push({title:'标识修正未通过，请勿使用中间文件',reason:message(e)});
    }
-  }else if(memoryRequest||clearanceRequest){
+  }else if(memoryRequest||clearanceRequest||applyLength){
    try{
-    check(repour&&solver&&(clearanceRequest?conflict:restore&&equal(request,restore.request.command)),
+    check(repour&&solver&&(applyLength?placement:clearanceRequest?conflict:restore&&equal(request,restore.request.command)),
      '需要求解器、同一工程导出的修复请求，并启用重铺复检');
     const all=laneNets(map);
     save('selected.json',request);unchanged();
@@ -440,7 +465,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
      return read;
     };
     let opened;
-    if(clearanceRequest){
+    if(applyLength){
+     memory=createRequire(import.meta.url)('../../../solver/memory.mjs');
+     log('在独立副本测量确认的窗口，重新求解并逐段比对');
+     opened=capture('opened',placement.cut);
+     restore=lengths.realizeLengths(solver,placement,data,opened,schematic,request);
+    }else if(clearanceRequest){
      clear.authorize(conflict,request);
      memory=createRequire(import.meta.url)('../../../solver/memory.mjs');
      log('在独立副本中移除确认的走线段，测量实际断点');
@@ -456,12 +486,17 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     save('rebuild/repour.json',raw);unchanged();
     const {candidate:isolated}=isolatePours(candidate,saved,raw,true);
     const last=capture('poured',isolated);
-    const {verified:v,audit}=clearanceRequest?
+    const {verified:v,audit}=applyLength?
+     lengths.lengthVerify(placement,restore,opened,schematic,first,saved,raw,isolated,last):clearanceRequest?
      clear.clearanceVerify(conflict,restore,opened,schematic,first,saved,raw,isolated,last):
      memory.memoryVerify(restore,src,data,schematic,candidate,first,saved,raw,isolated,last);
-    if(clearanceRequest)page('clearance-checked.html','逐处对比走线、间距及线长',clear.clearancePage(conflict,v));
+    if(applyLength)page('length-checked.html','核对实际补长、位置和长度偏差',lengths.lengthPage(placement,v));
+    else if(clearanceRequest){
+     page('clearance-checked.html','逐处对比走线、间距及线长',clear.clearancePage(conflict,v));
+     page('lengths.html','在修复版上选择总长或沿用原线长',lengths.lengthPage(lengths.lengthInputs(audit,schematic.digest,v)));
+    }
     else page('memory-checked.html','查看内存断点修复与补长复检',memory.memoryPage(restore,v));
-    page(clearanceRequest?'lanes-checked.html':'lanes.html','查看修复后全部内存线分组',lanePage(isolated,audit));
+    page(clearanceRequest||applyLength?'lanes-checked.html':'lanes.html','查看修复后全部内存线分组',lanePage(isolated,audit));
     if(restore.bus){
      const actual=Object.fromEntries(v.items.map((n,i)=>[n,v.hostLengths[i]]));
      const checked={...restore.bus,banks:restore.bus.banks.map(k=>({...k,actual,ratlines:v.ratlines,drc:v.drc,
@@ -473,7 +508,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     report.trial={type:request.action,hash:v.hash,drc:v.drc.at(-1),ratlines:v.ratlines.at(-1),
      items:v.items,stages:v.drc,warning:v.warning,memory:v};
    }catch(e){
-    failure=e;report.failed=true;report.notes.push({title:clearanceRequest?'走线冲突修复未通过，请勿使用中间文件':'内存断点修复未通过，请勿使用中间文件',reason:message(e)});
+    failure=e;report.failed=true;report.notes.push({title:applyLength?'选段补长未通过，请勿使用中间文件':clearanceRequest?'走线冲突修复未通过，请勿使用中间文件':'内存断点修复未通过，请勿使用中间文件',reason:message(e)});
    }
   }else if(request?.action==='restore-chip'){
    try{

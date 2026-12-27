@@ -123,7 +123,22 @@ func checkGap(ctx context.Context, b pcbmodel.Board, d Demand, selected []pcbrou
 	total := 0.0
 	for i := 1; i < len(points); i++ {
 		segment := pointDistance(points[i-1], points[i])
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		total += segment
+		// A centerline can be valid while its swept copper bridges a nearby
+		// part of the same signal. Only consecutive segments may touch.
+		a, z := points[i-1], points[i]
+		if i > 1 && segmentDistance(a, z, e[0], e[1]) <= d.Width ||
+			i < len(points)-1 && segmentDistance(a, z, e[2], e[3]) <= d.Width {
+			return fmt.Errorf("gap intersects a retained end")
+		}
+		for j := 1; j < i-1; j++ {
+			if segmentDistance(a, z, points[j-1], points[j]) <= d.Width {
+				return fmt.Errorf("non-adjacent gap segments touch")
+			}
+		}
 		if segment < 1 {
 			return fmt.Errorf("sub-mil sliver at a trace gap")
 		}
@@ -159,15 +174,24 @@ func extendedGaps(a, z pcbmodel.Point, width, extra float64) [][]pcbrouting.Poin
 		round := func(u float64) float64 { return math.Round(u*10000) / 10000 }
 		return pcbmodel.Point{round(a[0] + (dx*x-dy*y)/length), round(a[1] + (dy*x+dx*y)/length)}
 	}
-	var result [][]pcbrouting.Point
+	var result, sweep [][]pcbrouting.Point
 	for _, n := range []int{1, 2, 3, 4, 6, 8} {
 		h := extra / (2 * (math.Sqrt2 - 1) * float64(n))
 		land := math.Max(width*2, 4)
 		space := length - float64(n)*(2*h+land) - float64(n-1)*land - 2*land
-		if space < 0 || h < 1 {
+		if space < 0 || h < 1 || math.Sqrt2*h <= width-0.0002 {
 			continue
 		}
-		for _, portion := range []float64{.5, .15, .85, 0, 1} {
+		// A long run may have only one short free pocket between vias.
+		// Test the original five sites first, then sweep in both directions.
+		portions := []float64{.5, .15, .85, 0, 1}
+		steps := minInt(64, int(math.Ceil(space/math.Max(width, 4))))
+		for k := 1; k < steps; k++ {
+			if k*2 != steps && k*20 != steps*3 && k*20 != steps*17 {
+				portions = append(portions, float64(k)/float64(steps))
+			}
+		}
+		for site, portion := range portions {
 			for _, sign := range []float64{1, -1} {
 				start := land + space*portion
 				path := []pcbmodel.Point{a}
@@ -175,11 +199,15 @@ func extendedGaps(a, z pcbmodel.Point, width, extra float64) [][]pcbrouting.Poin
 					path = append(path, p(start, 0), p(start+h, sign*h), p(start+h+land, sign*h), p(start+2*h+land, 0))
 					start += 2*h + 2*land
 				}
-				result = append(result, append(path, z))
+				if site < 5 {
+					result = append(result, append(path, z))
+				} else {
+					sweep = append(sweep, append(path, z))
+				}
 			}
 		}
 	}
-	return result
+	return append(result, sweep...)
 }
 
 func routeGap(ctx context.Context, b pcbmodel.Board, d Demand, selected []pcbrouting.JointCandidate, job pcbrouting.LayerRequest, base pcbrouting.LayerSegmentClear, via pcbrouting.ViaSiteClear, remaining int) ([]pcbrouting.JointCandidate, int, string, error) {

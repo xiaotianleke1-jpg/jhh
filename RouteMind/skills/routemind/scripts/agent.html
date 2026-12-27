@@ -323,6 +323,14 @@ if(r.clearance&&!r.failed&&(!t||t.type==='repair-clearance')){
  $('why').textContent=v?'请查看重开后的 poured 副本。'+v.warning:'打开走线复核页，确认保留哪条线、替换哪几段。未确认前不会试修。';
  el($('plan'),'p','保留 '+m.locked+' 段锁定走线及 '+m.bridges+' 处待查铜桥。'+m.baseline+' 项其他错误仍需核对。');
 }
+if(r.lengthPlan&&!r.failed){
+ const m=r.lengthPlan,v=t?.memory;
+ $('title').textContent=v?'选段补长已复检':'补长位置待确认';
+ $('result').textContent=v?'复检 '+m.count+' 条，目标长度最大偏差 '+v.maxError+' mil。DRC '+v.drc.join(' → '):
+  m.count+' 条网络已找到位置，'+m.changedSite+' 条选用了较短的可行直段。';
+ $('why').textContent=v?'请复核 poured 副本。'+v.warning:'打开补长预览，核对替换位置。可以排除当前直段并另选位置。';
+ el($('plan'),'p','锁定对象 '+m.locked+' 个，保留待查铜桥 '+m.bridges+' 处。所有结果待人工复核。');
+}
 $('search').oninput=render;render();
 </script>
 </html>

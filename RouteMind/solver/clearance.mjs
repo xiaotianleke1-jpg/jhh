@@ -190,7 +190,13 @@ function guard(plan,stage){
 
 export function reroute(exe,plan,data,opened,sch,request){
  const input=authorize(plan,request)
- const stage=memoryPlan(exe,plan.cut,opened,sch,input)
+ return rejoin(exe,plan,data,opened,sch,input)
+}
+
+// Compare the signed-off source with an independently opened intermediate
+// board. Only the specific measured intervals in records may be missing.
+export function rejoin(exe,plan,data,opened,sch,input,directions){
+ const stage=memoryPlan(exe,plan.cut,opened,sch,input,directions)
  const removed=new Set(plan.records.flatMap(t=>t.remove))
  const before=data.lines.value,after=opened.lines.value
  const omit=({projectId,...content})=>content
@@ -203,8 +209,8 @@ export function reroute(exe,plan,data,opened,sch,request){
  return stage
 }
 
-export function clearanceVerify(plan,stage,opened,sch,trial,saved,raw,isolated,last){
- const {records,summary,original,template}=plan,{candidate,c}=stage
+export function checkReplacements(plan,stage,opened,sch,trial,saved,raw,isolated,last,inspectPath){
+ const {records,original,template}=plan,{candidate,c}=stage
  const projects=[original.proof.projectId,c.evidence.proof.projectId,trial.net.value.target.parentProjectUuid,
   raw.value.target.parentProjectUuid,last.net.value.target.parentProjectUuid]
  check(new Set(projects).size===5&&projects.every(Boolean),'需使用五个独立工程')
@@ -221,19 +227,28 @@ export function clearanceVerify(plan,stage,opened,sch,trial,saved,raw,isolated,l
   check(eq(cam.report.cases,original.cam.report.cases),'封装铜桥证据变化')
   const paths=records.map(t=>{
    const copper=added.filter(a=>a.net===t.net)
-   const min=Math.min(...copper.map(a=>gap(a,b.items.get(t.fixed))))
-   check(copper.length&&min>=t.required-1e-7,'修复后的邻线间距不足 '+t.net)
+   check(copper.length&&v.items.includes(t.net),'缺少新走线 '+t.net)
    const after=v.hostLengths[v.items.indexOf(t.net)]
-   return {net:t.net,after,delta:round(after-plan.lengths.get(t.net)),minimum:round(min),copper:copper.map(line)}
+   return {net:t.net,after,delta:round(after-plan.lengths.get(t.net)),
+    ...inspectPath(t,copper,b,after),copper:copper.map(line)}
   })
   resolved.push(paths)
  }
  check(eq(...resolved),'重铺前后修复路径不一致')
- const verified={...v,engine:'jhh-clearance-v1',source:template.sha256,opened:v.source,
-  ratlines:[0,...v.ratlines],drc:[original.proof.errors.length,...v.drc],clearance:summary,
-  repairs:resolved[1],plots:finalPlots,extensions:stage.request.command.extensions,
-  warning:'只修复已确认的内层走线冲突。原有问题、补长和时序仍需复核，不能据此投板。'}
+ const verified={...v,source:template.sha256,opened:v.source,
+  ratlines:[0,...v.ratlines],drc:[original.proof.errors.length,...v.drc],
+  repairs:resolved[1],plots:finalPlots,extensions:stage.request.command.extensions}
  return {verified,audit}
+}
+
+export function clearanceVerify(plan,stage,opened,sch,trial,saved,raw,isolated,last){
+ const {verified,audit}=checkReplacements(plan,stage,opened,sch,trial,saved,raw,isolated,last,(t,copper,b)=>{
+  const min=Math.min(...copper.map(a=>gap(a,b.items.get(t.fixed))))
+  check(min>=t.required-1e-7,'修复后的邻线间距不足 '+t.net)
+  return {minimum:round(min)}
+ })
+ return {verified:{...verified,engine:'jhh-clearance-v1',clearance:plan.summary,
+  warning:'只修复已确认的内层走线冲突。原有问题、补长和时序仍需复核，不能据此投板。'},audit}
 }
 
 export function clearancePage(plan,verified,alternate){

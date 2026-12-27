@@ -145,17 +145,15 @@ function checkPath(context,j,cut,copper,fixed,features){
  }
  return minimum
 }
-export function memoryPlan(exe,src,data,sch,input){
- const c=context(src,data,sch)
- const {b,layers,jobs,cuts,lengths,bundle}=c
- const command=input??{action:'memory-gaps',sha256:b.digest,schematicHash:sch.digest,extensions:[],zones:[],
-  ...(bundle?{bundle}:{})}
- const extras=tuneMap(command,b.digest,sch.digest,cuts,bundle)
- const config={source:b.digest,width:4,step:4,detour:32,layers,maxVias:0,zones:command.zones}
+// Preview a set of intact spans using the same obstacle model and checks
+// as the subsequent solve on independently measured open tips.
+export function searchWindows(exe,c,extras,zones=[]){
+ const {b,layers,jobs}=c
+ const config={source:b.digest,width:4,step:4,detour:32,layers,maxVias:0,zones}
  const job=problem(c,config)
  for(const d of job.request.routing.demands)if(extras.has(d.net))d.gap.extraMil=extras.get(d.net)
  const report=solve(exe,job)
- check(report.status==='pass','未找到同时满足所有内存线的路径，请核实补长量或避让区 '+(report.reason??''))
+ if(report.status!=='pass')return {report}
  const result=report.candidates[0],fixed=[...b.shapes,...b.arcs],features=[...b.features,...b.guards]
  check(!result.moves?.length&&!result.metrics.newVias&&result.routes.length===jobs.length,'器件或孔发生变化，或遗漏网络')
  let minimum=Infinity
@@ -171,6 +169,22 @@ export function memoryPlan(exe,src,data,sch,input){
   fixed.push(...copper)
   return {...j,copper,newMil,delta,spec:{width:cut.width},cuts:[{...cut,demandId:r.demandId}]}
  })
+ return {report,paths,minimum,job,config}
+}
+export function memoryPlan(exe,src,data,sch,input,directions){
+ const c=context(src,data,sch)
+ if(directions)for(const j of c.jobs){
+  const cut=j.breaks[0],first=directions.get(j.net)
+  if(first===cut.to.id)[cut.from,cut.to]=[cut.to,cut.from]
+  check(first===cut.from.id,'确认的起点与实测端点不同 '+j.net)
+ }
+ const {b,layers,jobs,cuts,lengths,bundle}=c
+ const command=input??{action:'memory-gaps',sha256:b.digest,schematicHash:sch.digest,extensions:[],zones:[],
+  ...(bundle?{bundle}:{})}
+ const extras=tuneMap(command,b.digest,sch.digest,cuts,bundle)
+ const result=searchWindows(exe,c,extras,command.zones)
+ check(result.paths,'未找到同时满足所有内存线的路径，请核实补长量或避让区 '+(result.report.reason??''))
+ const {paths,minimum,config,report,job}=result
  const fences=signalFences(config.zones,layers,jobs.flatMap(j=>j.pads.map(p=>p.center)))
  const gaps=zoneCheck(paths.flatMap(p=>p.copper),fences)
  const routes=paths.map(j=>({net:j.net,cuts:j.cuts,islands:0,lane:j.lane,ends:j.ends,

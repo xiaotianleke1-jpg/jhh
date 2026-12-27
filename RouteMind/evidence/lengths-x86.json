@@ -1,0 +1,46 @@
+{
+  "case": "X86-PC controlled inner-layer repair followed by length restoration",
+  "stages": [
+    "repaired",
+    "opened",
+    "routed",
+    "repoured",
+    "reopened"
+  ],
+  "selected": {
+    "count": 16,
+    "tests": 21,
+    "changedSite": 3,
+    "added": 80,
+    "locked": 40,
+    "bridges": 14
+  },
+  "retained": 41377,
+  "otherNets": 144,
+  "checkedNets": 160,
+  "matchedFormerLength": 16,
+  "maxErrorMil": 0.000038,
+  "minimumMil": 4.278175,
+  "drc": [
+    43,
+    75,
+    43,
+    43,
+    43
+  ],
+  "ratlines": [
+    0,
+    16,
+    0,
+    0,
+    0
+  ],
+  "unchangedDrills": 5659,
+  "repoured": 94,
+  "existingPinDifferences": 88,
+  "existingChannelDifferences": 14,
+  "topStrokes": 16842,
+  "changedInnerPlots": 2,
+  "alternatePreviewChanged": 1,
+  "status": "HOLD"
+}

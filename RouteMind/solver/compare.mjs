@@ -155,3 +155,24 @@ for(const tilt of [0,1]){
   }
 }
 console.log('Measured horizontal and diagonal extensions independently checked')
+
+// Only a pocket near x=100 can accommodate the requested extra copper.
+// The original five placements all collide with one of the side rails.
+{
+ const job=gapSample()
+ job.request.routing.demands[0].gap.extraMil=4
+ for(const y of [60,80])for(const [a,z] of [[30,80],[122,270]])
+  job.board.tracks.push({primitiveId:'f-'+a+'-'+y,net:'BLOCK',layer:16,width:4,points:[[a,y],[z,y]]})
+ const result=trial(job).candidates[0]
+ const points=result.routes[0].routes[0].points
+ assert.equal(points.length,6)
+ assert.ok(points.slice(1,-1).every(([x])=>x>80&&x<122))
+ assert.deepEqual(result.routes[1],straight.routes[1])
+ const tiny=gapSample()
+ tiny.request.routing.demands[0].gap.extraMil=1
+ trial(tiny,'incomplete')
+ result.routes[0].routes[0].points=[[30,70],[144.7929,70],[146,71.2071],[154,71.2071],[155.2071,70],[270,70]]
+ delete result.reservations
+ assert.equal(invoke(ext,{...tiny,candidate:result}).status,'fail')
+}
+console.log('Off-center tuning pocket found and same-net copper overlap rejected')

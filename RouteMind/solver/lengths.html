@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>jhh · 内存线补长</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#192d42;font:15px/1.6 system-ui,"Microsoft Yahei",sans-serif}
+main{max-width:1340px;margin:auto;padding:24px}
+header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+h1,h2,p{margin:0 0 10px}h1{font-size:26px}h2{font-size:20px}b{font-size:17px}
+section,aside{border:1px solid #d9e0e5;background:#fff;border-radius:14px;padding:16px;min-width:0}
+article{display:grid;grid-template-columns:minmax(265px,27%) 1fr;gap:16px;margin:14px 0}
+button,input,select{max-width:100%;font:inherit;color:inherit;background:#fff;border:1px solid #bfccd6;border-radius:7px;padding:7px 11px}
+button{cursor:pointer}button:hover{border-color:#156765}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],#save{background:#06645c;color:white;border-color:#06645c}
+#query{width:100%;margin:10px 0}#items{max-height:510px;overflow:auto;display:grid;gap:5px}
+#items button{text-align:left;overflow-wrap:anywhere;font-size:14px}
+#notice{background:#fff5de;border-left:3px solid #b87523;padding:9px 13px}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;margin-bottom:14px}
+#stats div{background:#edf3f7;border-radius:8px;padding:9px;font-variant-numeric:tabular-nums}
+#stats b{display:block}#goal{max-width:164px}small{color:#51667a}
+svg{width:100%;display:block;background:#112338;border-radius:10px;margin:9px 0}
+#explain{color:#744000}#accept,#exclude{width:18px;height:18px;vertical-align:middle}
+#chart{padding:12px 0}#chart button{border:0;text-align:left;width:100%;display:grid;grid-template-columns:minmax(88px,22%) 1fr 86px;gap:6px;align-items:center;font-size:13px;padding:6px 4px;overflow-wrap:anywhere}
+#chart span{background:#a5d9ec;height:9px;border-radius:2px}
+#chart span i{display:block;background:#149387;height:100%}
+#chart button:hover{background:#e9f7f6}#chart button[aria-pressed=true]:hover{background:#04544f}
+#foot{margin-top:14px}#stage{color:#06645c;font-weight:700}
+@media(max-width:790px){main{padding:12px}article{grid-template-columns:1fr}#items{max-height:140px}section,aside{padding:11px}h1{font-size:23px}}
+</style>
+<main>
+<header><h1>jhh　内存线补长</h1><span id="stage" aria-live="polite"></span></header>
+<p id="notice"></p>
+<article>
+<aside>
+<div class="row"><select id="lane" aria-label="分组"><option value="">全部分组</option></select><span id="count"></span></div>
+<input id="query" type="search" aria-label="搜索网络或引脚" placeholder="搜索网络或引脚">
+<div id="items"></div>
+</aside>
+<section>
+<div class="row"><h2 id="title"></h2><span id="pins"></span></div>
+<div id="stats"></div>
+<div id="choose">
+<div class="row"><label>目标总长 <input id="goal" type="number" min="0" step="0.000001" placeholder="不修改"> mil</label><button id="clear">取消本线目标</button></div>
+<p id="explain"></p>
+<div class="row"><b id="group"></b><button id="equal">补到本组最长线</button></div>
+<div id="chart"></div>
+<small>条形从组内最短线以下 1 mil 起算。绿色是原有长度，浅蓝是拟增加长度。仅可补长 1 至 200 mil，组内批量填入会跳过范围外的网络。</small>
+</div>
+<div id="preview" hidden>
+<div class="row"><button id="zoom">显示整段</button><button id="toggle">原走线</button><span id="rank"></span></div>
+<svg id="svg" viewBox="0 0 880 370" role="img" aria-label="候选直段及邻线"></svg>
+<small>绿 · 新线　蓝 · 原线　金 · 锁定　灰 · 附近铜线与过孔。仅显示所选线附近的走线和过孔。</small>
+<p id="position"></p>
+<div class="row" id="confirm">
+<label><input id="accept" type="checkbox">确认替换这段直线</label>
+<label><input id="exclude" type="checkbox">换个位置再试</label>
+<button id="next">下一条待确认</button>
+</div>
+</div>
+</section>
+</article>
+<div class="row" id="buttons"><button id="former">填入修复前线长</button><button id="reset">清空选择</button><button id="save" disabled>导出选段请求</button></div>
+<p id="foot"></p>
+</main>
+<script>
+'use strict'
+const {template,rows,records,approval,summary,verified:v}=/*LENGTHS*/
+const el=id=>document.getElementById(id),txt=(id,x)=>el(id).textContent=x
+const data=records??rows,editing=!records,goals=new Map(),done=new Set(),skip=new Set()
+const delta=(n,b)=>+(n-b).toFixed(6),allowed=(t,n)=>Number.isFinite(n)&&delta(n,t.before)>=1&&delta(n,t.before)<=200
+const fmt=x=>Number(x.toFixed(6))+' mil'
+let current=data.find(t=>allowed(t,t.former))??data[0],zoom=true,old=false
+const groups=[...new Set(data.map(t=>t.lane))]
+for(const g of groups)el('lane').add(new Option(g,g))
+el('former').hidden=!editing||!data.some(t=>allowed(t,t.former))
+el('choose').hidden=!editing
+el('preview').hidden=editing
+el('confirm').hidden=!!v;el('buttons').hidden=!!v
+txt('notice',v?'已复检，最大长度偏差 '+fmt(v.maxError)+'。'+v.warning:editing?
+ '请选择要补长的线，填写整条网络的平面目标总长，最多 32 条。原线长与组内最长线仅供参考，需自行核对实际时序要求。':
+ '这是试算预览。逐条核对位置并确认后才能请求修改副本。勾选换位置后，导出的是排除当前直段的新试算请求。')
+txt('foot',v?'DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → ')+'。请复核 poured 副本。':
+ '把 JSON 拖到 jhh.cmd，选择本页对应的工程。'+(editing?'选段请求只生成预览。若本页来自修复结果，请选修复目录中的 poured/Review.eprj3。':'请对同一份输入执行请求，确认替换时一并允许重铺。'))
+function update(){
+ const filter=el('lane').value,query=el('query').value.trim().toLowerCase()
+ const filtered=data.filter(t=>(!filter||t.lane===filter)&&[t.net,t.from,t.to].join(' ').toLowerCase().includes(query))
+ txt('count',filtered.length+' / '+data.length)
+ const root=el('items'),scroll=root.scrollTop;root.replaceChildren()
+ for(const t of filtered){
+  const b=document.createElement('button')
+  const mark=skip.has(t.net)?'换位 · ':done.has(t.net)?'✓ ':goals.has(t.net)?'＋ ':''
+  b.textContent=mark+t.net+'　'+t.lane
+  b.setAttribute('aria-pressed',String(t===current))
+  b.onclick=()=>{current=t;show()}
+  root.append(b)
+ }
+ if(!filtered.length)txt('items','没有匹配项，当前选择保留。')
+ root.scrollTop=scroll
+ const invalid=data.filter(t=>goals.has(t.net)&&!allowed(t,goals.get(t.net))).length
+ txt('stage',editing?'已选 '+goals.size+' / 32'+(invalid?'　有 '+invalid+' 项超出范围':''):v?'复检完成 · 待人工核对':
+  skip.size?'换位重算 '+skip.size+' 条':'已确认 '+done.size+' / '+data.length)
+ txt('save',editing?'导出选段请求':skip.size?'导出换位请求':'导出补长请求')
+ el('save').disabled=!!v||(editing?!goals.size||goals.size>32||!!invalid:!skip.size&&done.size!==data.length)
+}
+function chart(){
+ const group=rows.filter(t=>t.lane===current.lane)
+ const min=Math.min(...group.map(t=>t.before))-1
+ const max=Math.max(...group.map(t=>allowed(t,goals.get(t.net))?goals.get(t.net):t.before))
+ const scale=x=>100*(x-min)/(max-min)
+ txt('group',current.lane+' 组 · '+group.length+' 条数据线')
+ txt('explain',goals.has(current.net)&&!allowed(current,goals.get(current.net))?'本线目标应为 '+fmt(current.before+1)+' 到 '+fmt(current.before+200):'选通信号声明 '+current.strobe+'。本页不修改选通信号。')
+ const host=el('chart');host.replaceChildren()
+ for(const t of group){
+  const b=document.createElement('button'),bar=document.createElement('span'),part=document.createElement('i')
+  const n=goals.get(t.net),value=allowed(t,n)?n:t.before
+  b.textContent=t.net;bar.style.width=scale(value)+'%';part.style.width=100*scale(t.before)/scale(value)+'%'
+  bar.append(part);b.append(bar,document.createTextNode(value.toFixed(3)))
+  b.setAttribute('aria-pressed',String(current===t));b.onclick=()=>{current=t;show()}
+  host.append(b)
+ }
+}
+function draw(t){
+ const host=el('svg');host.replaceChildren()
+ const path=t.copper,points=zoom?path.slice(1,-1).flatMap(s=>[s.a,s.b]):t.tips
+ const bounds=[0,1].map(i=>[Math.min(...points.map(p=>p[i])),Math.max(...points.map(p=>p[i]))])
+ const mid=bounds.map(([a,b])=>(a+b)/2),span=bounds.map(([a,b])=>b-a)
+ const scale=Math.min(840/(span[0]+50),340/(span[1]+50))
+ const xy=p=>[440+(p[0]-mid[0])*scale,185-(p[1]-mid[1])*scale]
+ function stroke(s,color){
+  const [x1,y1]=xy(s.a),[x2,y2]=xy(s.b)
+  const l=document.createElementNS('http://www.w3.org/2000/svg','line')
+  for(const [k,x] of Object.entries({x1,x2,y1,y2,stroke:color,'stroke-linecap':'round','stroke-width':s.width*scale}))l.setAttribute(k,x)
+  host.append(l)
+ }
+ for(const s of t.nearby)stroke(s,s.locked?'#fcbe60':s.same?'#83bcf7':'#50637b')
+ if(old)stroke(t.old,'#83bcf7')
+ else for(const s of path)stroke(s,'#40ddaf')
+ txt('zoom',zoom?'显示整段':'放大补长处');txt('toggle',old?'新增走线':'原走线')
+ txt('rank','第 '+t.rank+' 个可选直段，共 '+t.locations+' 个')
+ txt('position','替换直段 '+t.remove[0]+'　'+t.tips.map(p=>'('+p.join(', ')+')').join(' → ')+' mil，保留两端及原线宽 '+fmt(t.old.width))
+}
+function show(){
+ const t=current,n=t.net,r=v?.repairs.find(a=>a.net===n)
+ txt('title',n+'　内层 '+(t.layer-14));txt('pins',t.from+' → '+t.to)
+ const stats=[['当前总长',t.before]]
+ if(t.former!==undefined)stats.push(['修复前长度',t.former])
+ if(!editing)stats.push(['目标总长',t.target],['计划补长',t.extra])
+ if(r)stats.push(['复检总长',r.after],['目标偏差',r.error])
+ el('stats').replaceChildren()
+ for(const [label,value] of stats){
+  const div=document.createElement('div'),b=document.createElement('b')
+  div.textContent=label;b.textContent=fmt(value);div.append(b);el('stats').append(div)
+ }
+ if(editing){el('goal').value=goals.get(n)??'';chart()}
+ else{draw(t);el('accept').checked=done.has(n);el('exclude').checked=skip.has(n)}
+ update()
+}
+el('goal').oninput=e=>{
+ const f=e.target
+ if(f.validity.badInput||!f.validity.valid)goals.set(current.net,NaN)
+ else if(f.value==='')goals.delete(current.net)
+ else goals.set(current.net,f.valueAsNumber)
+ update();chart()
+}
+el('equal').onclick=()=>{
+ const group=rows.filter(t=>t.lane===current.lane),max=Math.max(...group.map(t=>t.before))
+ for(const t of group)if(allowed(t,max))goals.set(t.net,max)
+ show()
+}
+el('clear').onclick=()=>{goals.delete(current.net);show()}
+el('former').onclick=()=>{for(const t of rows)if(allowed(t,t.former))goals.set(t.net,t.former);show()}
+el('zoom').onclick=()=>{zoom=!zoom;draw(current)}
+el('toggle').onclick=()=>{old=!old;draw(current)}
+el('accept').onchange=e=>{
+ if(e.target.checked){skip.delete(current.net);done.add(current.net)}
+ else done.delete(current.net)
+ show()
+}
+el('exclude').onchange=e=>{
+ if(e.target.checked){done.delete(current.net);skip.add(current.net)}
+ else skip.delete(current.net)
+ show()
+}
+el('query').oninput=el('lane').onchange=update
+el('next').onclick=()=>{
+ const i=data.indexOf(current)+1
+ current=[...data.slice(i),...data.slice(0,i)].find(t=>!done.has(t.net)&&!skip.has(t.net))??current
+ el('query').value='';el('lane').value='';old=false;show()
+ el('items').querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'})
+}
+el('reset').onclick=()=>{goals.clear();done.clear();skip.clear();show()}
+el('save').onclick=()=>{
+ if(v||el('save').disabled)return
+ const request=editing?{...template,targets:rows.filter(t=>goals.has(t.net)).map(t=>[t.net,goals.get(t.net)])}:
+  skip.size?{...approval.plan,skip:[...approval.plan.skip,...records.filter(t=>skip.has(t.net)).flatMap(t=>t.remove)]}:approval
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}))
+ a.download='jhh-'+request.action+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)
+}
+show()
+</script>
+</html>
