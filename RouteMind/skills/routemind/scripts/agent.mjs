@@ -8,6 +8,8 @@ import {recheckTerminalPours,suggestTerminals,terminalPage,repairTerminals,reche
 import {plotEvidence,verifyPlots} from './terminal-plots.mjs';
 import {camAudit,camPage,normalizeRounds,recheckRounds} from './cam.mjs';
 import {mountPlan,mountPreview,mountPage,verifyMount} from './mounting.mjs';
+import {senseAudit,sensePage} from './sense.mjs';
+import {linkPage} from './sense-link.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
 import {identifyBuses,planBundle,verifyBundle} from './bus-agent.mjs';
@@ -187,6 +189,21 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  if(cam){
   report.cam={holes:cam.holes.total,pads:cam.pads,cases:cam.cases.length,unresolved:cam.unresolved,rounds:cam.rounds.map(t=>t.id)};
   attempt('制版复核页',()=>page('cam.html','查看钻孔与铜桥',camPage(src,data,cam)));
+  if(cam.cases.some(c=>c.kind==='BRIDGE_REVIEW')||schematic&&data.pair&&!original)attempt('局部双网表与采样路径',()=>{
+   const view=senseAudit(src,data,schematic);
+   if(view.sheets){
+    const s=view.sheets;
+    page('pin-diff.html','对照原理图引脚与实钻孔位',linkPage(view));
+    report.localPins={aliases:s.aliases.length,headers:s.headers.map(h=>h.ref),differences:s.differences.length,
+     channels:s.channels,active:s.active,deleted:s.deleted};
+   }
+   if(view.groups.length||view.sheets)save('sense.json',view);
+   if(view.groups.length){
+    page('sense.html','追踪电感采样路径',sensePage(view));
+    report.sense={groups:view.groups.length,bridges:view.bridges,pending:view.pending.length,
+     checked:view.sheets?.groups.filter(g=>g.ok).length,violations:view.violations,...view.stats};
+   }
+  });
  }
  const askedBus=!!request&&Array.isArray(request.nets);
  let mounts;
@@ -219,7 +236,8 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
   save('lane-map.json',map);
   page('lanes.html','查看内存分组',lanePage(src,audit));
  });
- const rounds=cam?.rounds.length?{sha256:b.digest,pins:report.cam.rounds}:undefined;
+ const rounds=cam?.rounds.length&&(!schematic||original&&!original.issues.length&&!original.channels.length)?
+  {sha256:b.digest,pins:report.cam.rounds}:undefined;
  if(rounds){
   save('rounds.json',rounds);
   report.actions.push({type:'rounds',items:rounds.pins});

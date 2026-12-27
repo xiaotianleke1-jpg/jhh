@@ -106,7 +106,8 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
    inspected(capture.data.drc,tab);
    if(sch){
     const code=fileURLToPath(new URL('./native-netlists.js.txt',import.meta.url));
-    const pageUuid=(sch.pages.find(p=>p.parts.length)||sch.pages[0]).uuid;
+    const pageUuid=(sch.pages.find(p=>!p.deleted&&p.parts.length)||sch.pages.find(p=>!p.deleted))?.uuid;
+    check(pageUuid,'没有可读取的原理图页');
     const request={pageUuid,project:tab.parentProjectUuid,pcbUuid:b.uuid,ascii:true};
     owned(id);checkPages();
     try{

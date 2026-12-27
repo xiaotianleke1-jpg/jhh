@@ -6,7 +6,7 @@ const check=(c,m)=>{if(!c)throw Error(m)};
 const entries=path=>readdirSync(path,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
 const safe=name=>name&&name===basename(name)&&!['..','.'].includes(name)&&!/[\\/:]/.test(name);
 function document(text,kind){
- let active=false,uuid,meta;
+ let active=false,uuid,meta,deleted=false;
  const attrs=new Map(),ids=new Set();
  for(const line of text.replace(/^\uFEFF/,'').split('\n')){
   if(!line.trim())continue;
@@ -27,12 +27,16 @@ function document(text,kind){
    check(!meta,'文档内存在多个 META');
    meta=JSON.parse(body);
   }else if(kind==='SCH_PAGE'){
+   if(h.type==='DELETE_DOC'&&JSON.parse(body).isDelete===true)deleted=true;
    if(h.type==='COMPONENT')ids.add(h.id);
    if(h.type==='ATTR'){
     const a=JSON.parse(body);
     if(!['Unique ID','Designator'].includes(a.key))continue;
     const o=attrs.get(a.parentId)??{};
-    check(!Object.hasOwn(o,a.key),'图页内存在重复器件属性');
+    // Some legacy sheets repeat the same non-empty UID on a component.
+    // Never use attribute ordering to resolve a conflicting identity.
+    check(!Object.hasOwn(o,a.key)||a.key==='Unique ID'&&typeof a.value==='string'&&
+     a.value.trim()&&o[a.key]===a.value,'图页内存在重复器件属性');
     o[a.key]=a.value;attrs.set(a.parentId,o);
    }
   }
@@ -43,7 +47,7 @@ function document(text,kind){
   const p=attrs.get(id);
   if(p?.['Unique ID'])parts.push({uid:p['Unique ID'],ref:p.Designator});
  }
- return {uuid,meta,parts};
+ return {uuid,meta,parts,deleted};
 }
 export function schematicSource(root,src){
  const dirs=entries(root).filter(e=>e.name.toLowerCase()==='sch');
@@ -64,9 +68,9 @@ export function schematicSource(root,src){
  const sch=document(configs[0].text,'SCH'),pcb=document(src,'PCB');
  check(typeof sch.meta.board==='string'&&sch.meta.board&&sch.meta.board===pcb.meta.board,'原理图与 PCB 不属于同一块板');
  const pages=files.filter(f=>f!==configs[0]).map(f=>{
-  const {uuid,meta,parts}=document(f.text,'SCH_PAGE');
+  const {uuid,meta,parts,deleted}=document(f.text,'SCH_PAGE');
   check(meta.schematic===sch.uuid,'图页不属于当前原理图');
-  return {uuid,name:f.name,title:meta.title,parts};
+  return {uuid,name:f.name,title:meta.title,parts,...(deleted?{deleted:true}:{})};
  });
  check(new Set(pages.map(p=>p.uuid)).size===pages.length,'图页标识重复');
  const digest=sha(JSON.stringify([folder,files.map(f=>[f.name,sha(f.text)])]));

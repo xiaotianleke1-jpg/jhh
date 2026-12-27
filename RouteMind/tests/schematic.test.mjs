@@ -49,6 +49,23 @@ test('a full schematic copy preserves bytes and rejects stale or unrelated pages
  writeFileSync(path,page);writeFileSync(join(folder,'P2.esch2'),page);assert.throws(()=>project(dir),/重复/);
  writeFileSync(join(folder,'Demo.ecfg'),config.replace(':"board"',':"other"'));assert.throws(()=>project(dir),/同一块板/);
 });
+test('只兼容完全相同的非空旧版重复 UID，拒绝冲突和重复位号',t=>{
+ const {dir,path,page}=fixture(t);
+ const extra=(key,value)=>writeFileSync(path,page+row('ATTR','extra',{key,value,parentId:'chip'}));
+ extra('Unique ID','u');
+ assert.deepEqual(project(dir).schematic.pages[0].parts,[{uid:'u',ref:'U1'}]);
+ extra('Unique ID','v');assert.throws(()=>project(dir),/重复/);
+ extra('Designator','U1');assert.throws(()=>project(dir),/重复/);
+});
+test('排除明确删除的空页，未删除的图纸仍需在原生页清单中',t=>{
+ const {dir,folder,src,data}=fixture(t);
+ const title=join(folder,'P2.esch2');
+ const page=row('DOCHEAD','unused',{uuid:'old',docType:'SCH_PAGE'})+row('META','meta',{schematic:'sch',title:'P2'});
+ writeFileSync(title,page);
+ assert.throws(()=>schematicCheck(src,data,project(dir).schematic),/图页/);
+ writeFileSync(title,page+row('DELETE_DOC','DELETE_DOC',{isDelete:true}));
+ assert.equal(schematicCheck(src,data,project(dir).schematic).summary.pages,1);
+});
 test('only a verified identity correction is proposed, never a pin rewrite',t=>{
  const {src,sch,data}=fixture(t),check=schematicCheck(src,data,sch);
  assert.deepEqual(check.rows[0].pages,['P1.esch2']);

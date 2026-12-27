@@ -14,12 +14,13 @@ export function schematicCheck(src,data,sch){
  const pcb=netData(b.uuid,data.net);
  inspected(data.drc,target);
  check(equal(pcb,pair.pcb),'切换图页前后 PCB 网表不一致');
- check(Array.isArray(pair.pages)&&pair.pages.length===sch.pages.length&&pair.pageCount===sch.pages.length&&
+ const active=sch.pages.filter(p=>!p.deleted);
+ check(Array.isArray(pair.pages)&&pair.pages.length===active.length&&pair.pageCount===active.length&&
   pair.pages.every(p=>p.parent===sch.uuid)&&pair.pages.some(p=>p.uuid===pair.pageUuid)&&
-  equal(pair.pages.map(p=>p.uuid).sort(),sch.pages.map(p=>p.uuid).sort()),'原理图页清单或父级不匹配');
+  equal(pair.pages.map(p=>p.uuid).sort(),active.map(p=>p.uuid).sort()),'原理图页清单或父级不匹配');
  const audit=nativeAudit(src,data.pair,data.drc),issues=[...audit.issues];
  const locations=new Map();
- for(const page of sch.pages)for(const p of page.parts){
+ for(const page of active)for(const p of page.parts){
   const part=pair.schematic.components[p.uid];
   if(!part||part.props.Designator!==p.ref)issues.push({kind:'SHEET_REF',ref:p.ref,uid:p.uid,page:page.name});
   if(!locations.has(p.uid))locations.set(p.uid,new Set());

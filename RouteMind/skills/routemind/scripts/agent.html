@@ -189,6 +189,23 @@ if(r.packages&&!r.failed&&(!t||t.packages)){
  if(m)el($('plan'),'small','修正 '+m.corrected.length+' 个过孔网络，补齐 '+m.settings+' 个字段，核对 '+m.drills+' 个钻孔及 '+m.flashes+' 次过孔曝光。');
  else if(a.fields)el($('plan'),'small','可单独确认 '+a.fields+' 个缺失字段，保留原有映射。');
 }
+if(r.localPins){
+ const p=r.localPins;
+ el($('plan'),'p','只读比对 '+p.active+' 张有效图页，'+p.aliases+' 对自动网络端点相同，'+p.differences+' 条引脚记录待查。');
+ if(p.headers.length&&!t&&!r.failed){
+  $('title').textContent=p.headers.join('、')+' 的缺脚位置与原理图不一致';
+  $('result').textContent='打开「对照原理图引脚与实钻孔位」查看缺孔和空网位置。需核对实物排针的防呆方向，暂停修改。';
+ }
+}
+if(r.sense){
+ const a=r.sense;
+ el($('plan'),'p','跨网铜桥 '+a.bridges+' 个，涉及 '+a.violations+' 项违规。识别 '+a.groups+' 组疑似电感采样路径，另有 '+a.pending+' 个铜桥未分组。');
+ el($('plan'),'small','相关网络 '+a.nets+' 条，'+a.incomplete+' 条几何连接待查。'+(a.checked==null?'无双网表佐证。':'原理图局部引脚匹配 '+a.checked+' 组。')+'保留全部违规，不自动切断。');
+ if(!t&&!r.failed&&!r.mounts&&!r.schematic&&!r.schematicUnavailable&&!r.ratlines){
+  $('title').textContent='请核实 '+a.groups+' 组电感采样路径';
+  $('result').textContent='打开「追踪电感采样路径」切换各组走线。跨网接触可能是设计要求，请先核对图纸和装配意图。';
+ }
+}
 if(r.mounts&&!r.failed&&(!t||t.mounts)){
  $('title').textContent=t?'已复核 '+t.items.join('、')+' 的接地焊盘':'可逐孔预览 '+r.mounts.join('、')+' 的焊盘退让';
  $('result').textContent=t?t.warning:'调整内缘会减小接触面，普通试修不会修改。请逐孔核对机械要求后再导出请求。';

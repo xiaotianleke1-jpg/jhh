@@ -1,0 +1,30 @@
+{
+  "sample": "X86-PC / mounting trial with matched schematics",
+  "status": "HOLD",
+  "nativeCopies": 2,
+  "source": "02656d1675ba6feb8702fa6ae48680046198bb8c745da55e316c4629d70d6d32",
+  "schematic": "71b5fa84a2bfa8887f0290acc2aed14698567c740d546284bdbc007fbb6001f0",
+  "active": 35,
+  "deleted": 1,
+  "components": 1066,
+  "groups": 7,
+  "bridges": 14,
+  "controllerPins": 14,
+  "nets": 28,
+  "lines": 395,
+  "vias": 28,
+  "incomplete": 0,
+  "aliases": 253,
+  "pinRows": 88,
+  "onlyInSchematic": 75,
+  "onlyInPCB": 7,
+  "channelDifferences": 42,
+  "anonymous": 18,
+  "headerConflicts": [
+    "F_USB1",
+    "F_USB3"
+  ],
+  "nativeDRC": 43,
+  "bridgeClearances": 42,
+  "ratlines": 0
+}

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>jhh · 图纸与实钻孔位</title>
+<style>
+*{box-sizing:border-box}body{max-width:1180px;margin:auto;padding:22px 4%;font:15px/1.6 "Microsoft YaHei",sans-serif;color:#19354a;background:#f3f6f8}
+header,nav,.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}header,.bar{justify-content:space-between}
+header{color:#086c62;font-weight:bold}h1{font-size:clamp(22px,3vw,30px);margin:7px 0}p{margin:7px 0}
+button,input,select{font:inherit;background:white;padding:6px 11px;border-radius:7px;border:1px solid #b2c6d0;color:inherit;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:#116f65;color:white;border-color:#116f65}
+section{border-radius:15px;background:white;border:1px solid #d7e0e6;margin:15px 0;padding:18px}
+#panel{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;align-items:center;margin-top:12px}
+figure{background:#112e43;border-radius:12px;padding:9px;color:white;margin:0;min-width:0}
+svg{display:block;width:100%;max-height:205px}figcaption{font-size:13px;text-align:center;padding:5px}
+aside{padding:9px 12px;background:#fff1d9;color:#804512;border-radius:7px}
+small,footer{display:block;overflow-wrap:anywhere;color:#516c7c}#spec{min-width:0;overflow-wrap:anywhere}
+.scroll{overflow:auto;max-height:380px}table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{text-align:left;border-bottom:1px solid #dfebee;padding:7px 12px;white-space:nowrap}
+th{position:sticky;top:0;background:#eaf0f4}td{font:14px/1.45 Consolas,"Microsoft YaHei",sans-serif}#num{margin:8px 0}
+footer{font:12px/1.6 Consolas,monospace}details{margin-top:9px;overflow-wrap:anywhere}summary{cursor:pointer}
+@media(max-width:760px){body{padding:14px 3%}section{padding:12px}#panel{grid-template-columns:1fr}#find{width:100%}}
+</style>
+<header><span>jhh　/　引脚与钻孔</span><span>HOLD　·　只读</span></header>
+<h1>原理图与 PCB 局部核对</h1><p id="summary"></p>
+<section id="headers">
+<div class="bar"><b>双排插针缺脚位置</b><nav id="refs"></nav></div>
+<div id="panel"><figure>
+<svg viewBox="-65 -65 530 230" aria-label="钻孔对照"></svg>
+<figcaption>青色为已有孔　·　虚线为缺失孔位　·　橙色为额外的空网孔</figcaption>
+</figure><div id="spec"></div></div>
+</section>
+<section><div class="bar"><b>按引脚查差异</b><nav>
+<select id="type" aria-label="记录类型"></select>
+<input id="find" type="search" placeholder="搜索位号或网络" aria-label="查找">
+</nav></div>
+<small id="num"></small>
+<div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+<details><summary>证据范围和限制</summary><p id="note"></p>
+仅当两侧网络均以 $ 开头且完整器件 ID 和引脚集合一致时，才将异名网络归为自动别名。引脚差异表单列同名网络的端点集合差异，数量代表记录数，不能等同于独立故障数。无编号焊盘、器件通道和装配要求仍需复核。</details>
+</section>
+<footer id="hash"></footer>
+<script>
+const {source,drc,ratlines,sheets:s}=/*DATA*/,$=id=>document.getElementById(id);
+const svg=document.querySelector('svg');
+function add(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
+function mark(tag,props,text){
+ const el=document.createElementNS(svg.namespaceURI,tag);svg.append(el);
+ for(const [k,v] of Object.entries(props))el.setAttribute(k,v);
+ if(text)el.textContent=text;
+}
+function show(h){
+ for(const btn of $('refs').children)btn.setAttribute('aria-pressed',h.ref===btn.textContent);
+ svg.replaceChildren();$('spec').replaceChildren();
+ // Actual board positions, with the Y axis flipped for SVG.
+ const xs=h.sites.map(t=>t.xy[0]),ys=h.sites.map(t=>-t.xy[1]),left=Math.min(...xs),top=Math.min(...ys);
+ svg.setAttribute('viewBox',[left-55,top-55,Math.max(...xs)-left+110,Math.max(...ys)-top+110].join(' '));
+ for(const site of h.sites){
+  const [x,y]=site.xy,c=site.num===2?'#ff8d92':site.num===9?'#ffbc69':'#67d5c1';
+  mark('circle',{cx:x,cy:-y,r:(site.diameter??43)/2,stroke:c,'stroke-width':3,fill:site.diameter?c:'none','stroke-dasharray':site.diameter?'none':'6 4'});
+  mark('text',{x,y:-y+6,'font-size':17,'font-weight':700,'text-anchor':'middle',fill:site.diameter?'#102c40':c},site.num);
+ }
+ add($('spec'),'b',h.ref+'　·　'+h.footprint);
+ add($('spec'),'small',h.pages.join('、')+'　·　孔距 '+h.pitch+' mil');
+ add($('spec'),'p','图纸上 1、2 脚同网 '+h.sch+'。PCB 的 1 脚接 '+h.net+'，2 脚位置没有钻孔。9 脚有孔且未分配网络。');
+ add($('spec'),'small','相对制版原点（mil）　2 脚推算位置 ('+h.missing.join(', ')+')　9 脚实测位置 ('+h.extra.join(', ')+')');
+ add($('spec'),'aside','先查实物、连接器规格书和防呆方向。直接改编号无法把孔移到另一端。');
+}
+$('summary').textContent=s.active+' 张有效图页　/　'+s.components+' 个器件　/　原生 DRC '+drc+' 项　/　飞线 '+ratlines+' 条';
+for(const h of s.headers)add($('refs'),'button',h.ref).onclick=()=>show(h);
+if(s.headers.length)show(s.headers[0]);else $('headers').hidden=true;
+const fmt=n=>n===null?'无此脚':n||'空网';
+const tables=[
+ ['引脚差异',['位号','编号','原理图','PCB','需核对'],s.differences.map(t=>[t.ref,t.num,fmt(t.sch),fmt(t.pcb),t.pcb===null?'PCB 缺脚':t.sch===null?'图纸无此脚':'两侧网络不同'])],
+ ['端点集合待查',['PCB 网络'],s.mismatch.map(n=>[n])],
+ ['自动别名',['PCB 网络','原理图网络'],s.aliases],
+ ['无编号空网焊盘',['位号'],s.anonymous.map(n=>[n])],
+ ['通道不一致',['位号'],s.channelRefs.map(n=>[n])]];
+tables.forEach(([name,,rows],i)=>add($('type'),'option',name+' ('+rows.length+')').value=i);
+function render(){
+ const [,keys,items]=tables[$('type').value],q=$('find').value.trim().toLowerCase();
+ const head=document.querySelector('thead'),body=document.querySelector('tbody');head.replaceChildren();body.replaceChildren();
+ const row=add(head,'tr','');keys.forEach(k=>add(row,'th',k));
+ const rows=items.filter(a=>a.join(' ').toLowerCase().includes(q));
+ for(const values of rows){const tr=add(body,'tr','');values.forEach(t=>add(tr,'td',t))}
+ $('num').textContent='显示 '+rows.length+' / '+items.length+' 条';
+}
+$('type').onchange=()=>{$('find').value='';render()};$('find').oninput=render;render();
+$('note').textContent='图纸中有 '+s.deleted+' 个已删除图页。PCB 网络 '+s.nets+' 条，原理图网络 '+s.schematicNets+' 条。';
+$('hash').textContent='PCB　'+source+'　　SCH　'+s.source;
+</script></html>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>jhh · 电感采样路径复核</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:22px 3%;max-width:1360px;background:#f4f6f8;color:#152f44;font:15px/1.55 "Microsoft YaHei",sans-serif}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(23px,3vw,32px);margin:3px 0}h2{font-size:19px}
+header,nav,.bar,#layers,#tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header,.bar{justify-content:space-between}
+header{color:#026d64;font-weight:600}button,input{font:inherit;border:1px solid #bfd0db;border-radius:7px;padding:6px 12px;background:white;color:inherit;max-width:100%}
+button{cursor:pointer}button:hover{border-color:#16ac9e}button[aria-pressed=true]{border-color:#04695f;background:#04695f;color:white}
+nav{margin:16px 0}main{display:grid;grid-template-columns:1fr 1.03fr;gap:16px}section,figure{min-width:0;border-radius:15px;padding:18px}
+section{background:white;border:1px solid #dce3ea}figure{background:#10273a;color:white}
+figure button{background:#19374e;border-color:#456378;font-size:13px;padding:5px 11px}figure button[aria-pressed=true]{background:#d6fff1;color:#103f44}
+svg{display:block;width:100%;height:390px;touch-action:none;cursor:grab}svg:active{cursor:grabbing}figcaption{font-size:13px;color:#bfd0db}
+article{border-left:4px solid var(--c);padding:10px 12px;background:#f5f8fa;margin:12px 0;border-radius:6px;overflow-wrap:anywhere}
+article button{font-weight:600;font-size:14px;padding:3px 10px}article b{font-family:Consolas,monospace;font-size:16px}
+small,footer{color:#516878;overflow-wrap:anywhere}small{display:block;font-size:13px;margin:4px 0}
+#status{padding:10px 14px;background:#ffefd4;color:#724311;border-radius:9px;margin:12px 0}
+#sheets,#evidence{margin-top:10px;overflow-wrap:anywhere}#info{display:flex;gap:13px;flex-wrap:wrap}
+#details{margin:15px 0}summary{cursor:pointer;font-weight:bold}footer{font-size:12px}
+#tools{justify-content:flex-end}#hint{font-size:13px;min-height:22px;color:#b9e2ff}
+@media(max-width:850px){body{padding:16px 3%}main{grid-template-columns:1fr}svg{height:310px}section,figure{padding:14px}}
+</style>
+<header><span>jhh　/　跨网铜桥</span><span>HOLD　·　只读</span></header>
+<h1>电感采样路径复核</h1>
+<p id="counts"></p>
+<nav id="tabs" aria-label="电感分组"><input type="search" id="query" placeholder="查位号、网络或引脚" aria-label="筛选路径"></nav>
+<div id="empty" hidden>没有匹配路径，请修改搜索条件。</div>
+<main id="panel">
+<figure>
+<div class="bar"><h2 id="heading"></h2><div id="layers"></div></div>
+<svg aria-label="采样网络走线与过孔，滚轮缩放或拖动平移"></svg>
+<div id="hint"></div>
+<div class="bar"><figcaption>○ 过孔　□ 焊盘中心　·　顶视方向</figcaption><div id="tools"><button id="near">铜桥端</button><button id="far">芯片端</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="fit">全图</button></div></div>
+</figure>
+<section>
+<div class="bar"><h2 id="title"></h2><button id="both">对照两路</button></div>
+<div id="legs"></div>
+<div id="cap"></div><div id="sheets"></div>
+</section>
+</main>
+<div id="status"></div>
+<details id="details"><summary>核对范围与待查项</summary><p id="evidence"></p><p id="pending"></p></details>
+<footer id="hash"></footer>
+<script>
+const model=/*DATA*/,$=s=>document.getElementById(s),svg=document.querySelector('svg');
+const colors=['#5be5c2','#ffb159'],s=model.stats;
+let g=model.groups[0],side=-1,layer=0,view,drag;
+function add(parent,tag,text){
+ const e=document.createElement(tag);e.textContent=text;parent.append(e);return e;
+}
+function fig(tag,attrs,label){
+ const n=document.createElementNS(svg.namespaceURI,tag);
+ for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+ svg.append(n);
+ if(label)n.onpointerenter=()=>$('hint').textContent=label;
+ return n;
+}
+function setView(v){view=v;svg.setAttribute('viewBox',v.join(' '))}
+function focusEnd(chip){
+ const anchors=g.legs.flatMap((leg,i)=>{
+  if(side!==-1&&side!==i)return [];
+  const label=chip?leg.chip+'.'+leg.pin:leg.bridge.ref+'.'+leg.sense.num;
+  return leg.routes.flatMap(r=>r.pads).filter(p=>p.at&&p.label===label);
+ });
+ if(!anchors.length){$('hint').textContent='未确认端点坐标';return}
+ $('layers').firstElementChild.click();
+ const xs=anchors.map(p=>p.at[0]),ys=anchors.map(p=>-p.at[1]);
+ const left=Math.min(...xs),top=Math.min(...ys);
+ setView([left-140,top-110,Math.max(...xs)-left+280,Math.max(...ys)-top+220]);
+ $('hint').textContent=anchors.map(p=>p.label).join('　·　')+'　/　叠加显示';
+}
+$('near').onclick=()=>focusEnd(false);$('far').onclick=()=>focusEnd(true);
+function zoom(scale,x=.5,y=.5){
+ const [l,t,w,h]=view;
+ if(w*scale<15||w*scale>100000)return;
+ setView([l+x*w*(1-scale),t+y*h*(1-scale),w*scale,h*scale]);
+}
+$('plus').onclick=()=>zoom(.62);$('minus').onclick=()=>zoom(1.6);$('fit').onclick=()=>plot();
+const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+svg.onwheel=e=>{e.preventDefault();const p=point(e);zoom(e.deltaY>0?1.22:.82,(p.x-view[0])/view[2],(p.y-view[1])/view[3])};
+svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);drag=point(e)};
+svg.onpointermove=e=>{if(!drag)return;const p=point(e);setView([view[0]+drag.x-p.x,view[1]+drag.y-p.y,view[2],view[3]])};
+svg.onlostpointercapture=()=>drag=null;
+function plot(){
+ svg.replaceChildren();$('hint').textContent='滚轮缩放，拖动平移。指向图元查看网络。';
+ const pts=[];
+ for(const [i,leg] of g.legs.entries())for(const r of leg.routes){
+  const color=colors[i],opacity=side===-1||side===i?1:.12;
+  for(const l of r.lines){
+   pts.push(l.a,l.b);if(layer&&l.layer!==layer)continue;
+   fig('line',{x1:l.a[0],y1:-l.a[1],x2:l.b[0],y2:-l.b[1],stroke:color,'stroke-width':l.width,
+    'stroke-linecap':'round',opacity},r.net+' · 层 '+l.layer+' · '+l.width+' mil');
+  }
+  for(const v of r.vias){
+   pts.push(v.at);
+   fig('circle',{cx:v.at[0],cy:-v.at[1],r:v.r,fill:'#10273a',stroke:color,'stroke-width':4,opacity},r.net+' · 过孔');
+  }
+  for(const p of r.pads){
+   if(!p.at)continue;
+   pts.push(p.at);if(layer&&p.layer!==layer&&p.layer!==null)continue;
+   fig('rect',{x:p.at[0]-7,y:-p.at[1]-7,width:14,height:14,fill:color,stroke:'#fff','stroke-width':2,opacity},p.label+' · '+r.net);
+  }
+ }
+ if(!pts.length){setView([0,0,100,100]);return}
+ const x=pts.map(p=>p[0]),y=pts.map(p=>-p[1]),left=Math.min(...x),top=Math.min(...y);
+ setView([left-55,top-55,Math.max(...x)-left+110,Math.max(...y)-top+110]);
+}
+function show(){
+ $('panel').style.display=g?'grid':'none';$('empty').hidden=!!g;if(!g)return;
+ for(const e of $('tabs').querySelectorAll('button'))e.setAttribute('aria-pressed',e.textContent===g.inductor);
+ $('legs').replaceChildren();$('sheets').replaceChildren();
+ $('title').textContent=g.inductor+'　→　'+g.legs[0].chip;
+ $('heading').textContent=g.complete?'采样走线':'走线待查';
+ $('both').setAttribute('aria-pressed',side===-1);
+ for(const [i,l] of g.legs.entries()){
+  const a=add($('legs'),'article','');a.style.setProperty('--c',i?'#ef943a':'#16a182');
+  const h=add(a,'div','');h.className='bar';
+  add(h,'b',g.inductor+'.'+l.terminal.num+' → '+l.bridge.ref+' → '+l.series+' → '+l.chip+'.'+l.pin);
+  const btn=add(h,'button',side===i?'已突出':'突出这路');
+  btn.onclick=()=>{side=i;show()};btn.setAttribute('aria-pressed',side===i);
+  add(a,'div',l.terminal.net+' → '+l.sense.net+' → '+l.net);
+  add(a,'small',l.bridge.value+'　·　最小搭接 '+l.bridge.overlap+' mil　·　'+l.series+' '+l.value);
+  const n=l.routes.reduce((n,r)=>n+r.lengthMil,0),v=l.routes.reduce((n,r)=>n+r.vias.length,0);
+  add(a,'small','支路直线总计 '+n.toFixed(2)+' mil　·　'+v+' 个过孔　·　'+l.bridge.violations+' 项原生违规');
+  for(const r of l.routes)if(!r.ok)add(a,'strong',r.net+' 待查，连通分区 '+r.parts+'，自由端 '+r.ends);
+ }
+ $('cap').textContent=g.caps.map(c=>c.ref+' '+c.value+'　跨接 '+c.from+' 与 '+c.to).join('，');
+ if(model.sheets){
+  const q=model.sheets.groups.find(q=>q.inductor===g.inductor);
+  add($('sheets'),'b',q.ok?'本组原理图引脚已对照':'本组存在图纸差异');
+  for(const f of q.pages)add($('sheets'),'small',f);
+  for(const issue of q.issues)add($('sheets'),'small',issue);
+  for(const pin of q.controller)add($('sheets'),'small',pin);
+ }else add($('sheets'),'small','未取得同工程原理图双网表，只展示 PCB 推断。');
+ plot();
+}
+$('both').onclick=()=>{side=-1;show()};
+for(const [i,name] of ['叠加','顶层','底层'].entries()){
+ const b=add($('layers'),'button',name);b.setAttribute('aria-pressed',!i);
+ b.onclick=()=>{layer=i;for(const e of $('layers').children)e.setAttribute('aria-pressed',e===b);plot()};
+}
+function filter(){
+ for(const e of $('tabs').querySelectorAll('button'))e.remove();
+ const text=$('query').value.trim().toLowerCase();
+ const list=model.groups.filter(m=>[...m.refs,...m.legs.flatMap(t=>[t.chip+'.'+t.pin,t.net,t.terminal.net,t.sense.net])].some(n=>n.toLowerCase().includes(text)));
+ for(const m of list)add($('tabs'),'button',m.inductor).onclick=()=>{g=m;side=-1;show()};
+ g=list[0];side=-1;show();
+}
+$('query').oninput=filter;
+$('counts').textContent=model.groups.length+' 组路径　/　'+model.bridges+' 个铜桥　/　'+model.violations+' 项封装内违规　/　全板 '+model.drc+' 项 DRC';
+$('status').textContent='保留全部违规。铜桥跨接两个网络，切断可能影响采样。请核对器件规格、默认开合和装配要求。';
+$('evidence').textContent='核对 '+s.nets+' 条采样网络、'+s.lines+' 段直线和 '+s.vias+' 个过孔，'+s.incomplete+' 条网络待查。图示为串联电阻两侧的走线，不含功率铜区。长度含分支，不包含过孔高度。原理图只能核对连接，不能据此确认装配状态。';
+$('pending').textContent=model.pending.map(p=>p.ref+' '+p.reason).join('，');
+$('hash').textContent='PCB SHA-256　'+model.source;
+filter();
+</script></html>
