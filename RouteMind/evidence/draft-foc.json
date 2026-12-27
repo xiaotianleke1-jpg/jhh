@@ -1,0 +1,61 @@
+{
+  "status": "HOLD",
+  "scope": "Two controlled variants of a single FOC840 design, not independent boards",
+  "host": "EasyEDA Pro 4.1.140.8cc86230, offline headless directory copies",
+  "board": {"layers": 4, "components": 233, "logicalPins": 711},
+  "order": ["input", "beforeRepour", "afterRepour", "independentReopen"],
+  "nativeRuns": [
+    {
+      "input": "one displaced and rotated IC",
+      "connectOnly": false,
+      "steps": [
+        {
+          "action": "restore-chip", "ref": "U700", "anchors": 21, "angleDeg": [180, 90],
+          "drc": [179, 0, 0, 0], "ratlines": [32, 0, 0, 0],
+          "repoured": 49, "changedTrackOrViaNets": 0,
+          "drills": 614, "contactsAfter": 27, "edgeOverlapsAfter": 7
+        },
+        {
+          "action": "escape-vias", "targetHoles": 5,
+          "drc": [0, 22, 0, 0], "ratlines": [0, 0, 0, 0],
+          "repoured": 49, "changedTrackOrViaNets": 5,
+          "drills": 614, "contactsAfter": 22, "edgeOverlapsAfter": 2
+        },
+        {
+          "action": "escape-vias", "targetHoles": 2,
+          "drc": [0, 31, 0, 0], "ratlines": [0, 0, 0, 0],
+          "repoured": 49, "changedTrackOrViaNets": 7,
+          "drills": 614, "contactsAfter": 20, "edgeOverlapsAfter": 0,
+          "localCopperSectionsMil": [[21.7042, 9.522], [30.4813, 9.9347]]
+        }
+      ],
+      "changedTrackOrViaNetsFromInput": 9
+    },
+    {
+      "input": "six series resistors parked off board",
+      "connectOnly": true,
+      "steps": [
+        {
+          "action": "place-series", "plans": 3, "chosenGapMil": 24,
+          "parts": 6, "nets": 12, "addedLines": 66, "addedVias": 4, "addedLengthMil": 3888.663,
+          "drc": [36, 15, 0, 0], "ratlines": [24, 0, 0, 0],
+          "repoured": 49, "changedTrackOrViaNets": 12,
+          "drills": 612, "contactsAfter": 27, "edgeOverlapsAfter": 7
+        }
+      ]
+    }
+  ],
+  "recordingReplays": [
+    {"case": "chip followed by two escape passes", "steps": 3},
+    {"case": "series placement and routing", "steps": 1},
+    {"case": "six signal nets, existing format errors", "steps": 1, "formatErrors": 16},
+    {"case": "ground branch, connection only", "steps": 1, "formatErrors": 16},
+    {"case": "one pin differs between schematic and board", "steps": 0},
+    {"case": "no matching connection or edge issue", "steps": 0}
+  ],
+  "limits": [
+    "Both native runs retain one file-only segment and one format information message. Two supplemental scans cannot reconstruct the host line inventory.",
+    "A local copper section is not a current rating. Inspect power delivery, return paths, timing, placement, soldering and drill process.",
+    "No electrical signoff, assembly, fabrication or bench test."
+  ]
+}

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jhh · 连续试算复核</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#172f38;background:#edf2f3;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;--muted:#536b73;--ink:#123944;--accent:#006d64;--line:#d7e2e4}
+body,h1,h2,h3,p{margin:0}button,input,select,textarea{font:inherit;color:inherit;background:white;border:1px solid #bdced2;border-radius:7px;padding:7px 12px}
+button,select{cursor:pointer}button:hover{border-color:var(--accent)}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #dd8429}
+main,.bar{width:min(1240px,94%);margin:auto}header{background:var(--ink);color:white}.bar,.row,.links{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.bar{padding:16px 0}.brand{font-size:21px;font-weight:700;color:#91ecda;letter-spacing:.04em}.bar small{margin-left:auto;background:#ffdfab;color:#693600;font-weight:700;border-radius:5px;padding:3px 10px}
+main{padding:24px 0 48px}h1{font-size:24px}h2{font-size:20px}h3{font-size:16px}small,.minor{color:var(--muted);font-size:13px}
+p,span,code,small,b,td,th{overflow-wrap:anywhere}.spread{justify-content:space-between}
+.grid{display:grid;grid-template-columns:248px minmax(0,1fr);gap:18px;margin:18px 0;align-items:start}
+section,aside{min-width:0}.card{background:white;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+nav{display:grid;gap:8px;margin-bottom:14px}nav button{text-align:left;padding:14px;display:grid;gap:4px;border-color:var(--line)}nav b{font-weight:600}
+nav button[aria-current=true]{background:var(--ink);color:white;border-color:var(--ink)}nav button[aria-current=true] small{color:#9edbcf}
+a{color:var(--accent);text-decoration:underline;text-underline-offset:4px}.links{gap:10px 18px;margin-top:12px;font-size:14px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.metric{padding:12px;background:#eff6f6;border-radius:8px}.metric b{display:block;font-size:23px;line-height:1.5;color:var(--ink);font-variant-numeric:tabular-nums}
+.warn,.risk{background:#fff4dc;color:#744309;border-radius:7px;padding:12px;margin:10px 0}
+.risk{background:#fbe8e5;color:#892e22}code{font-size:13px;background:#eff4f5;padding:4px}
+#why{margin-top:5px}.compact{padding:4px 9px;font-size:13px}.action{background:#00675e;color:white;border-color:#00675e;font-weight:600}
+#scene{display:block;width:100%;height:226px;margin:10px 0;background:#15303b;border-radius:7px}
+#colors{color:#ffb567;background:#15303b;padding:3px 10px;border-radius:5px;font-size:13px}#colors span{color:#53e1c2}
+#plot{margin-top:12px}#nets button{padding:0;text-decoration:underline;text-underline-offset:4px;border:none;color:#00675e;background:transparent;text-align:left;word-break:break-all}
+#filter{max-width:100%;width:175px}textarea{display:block;width:100%;margin:10px 0;resize:vertical}label{cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;margin:10px 0;text-align:left}
+td,th{padding:8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--muted);font-weight:600}
+tr:last-child td{border:none}td:first-child{font-weight:600;color:var(--ink)}tbody tr:hover{background:#f5f9fa}
+details{margin-top:10px}summary{cursor:pointer;color:var(--accent)}#checks label{display:flex;gap:8px;align-items:baseline;margin:5px 0}
+#checks input{accent-color:var(--accent)}#stop p{margin:6px 0}#sideInfo{display:grid;gap:9px}#scope{font-weight:600;color:var(--accent)}
+[hidden]{display:none!important}
+@media(max-width:840px){.grid{grid-template-columns:1fr}nav{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}#sideInfo{display:none}main{padding-top:14px}}
+@media(max-width:620px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:14px}.bar{font-size:13px}h1{font-size:20px}h2{font-size:18px}
+nav button{padding:10px}.grid{gap:0}table,tbody,tr,td{display:block}thead{display:none}td{display:flex;justify-content:space-between;gap:14px;text-align:right;border:none;padding:3px 0}
+td:before{content:attr(data-label);color:var(--muted);text-align:left;font-weight:400;flex-shrink:0}tr{border-bottom:1px solid var(--line);padding:6px 0}}
+</style></head>
+<body><header><div class="bar"><span class="brand">jhh</span><span>连续试算 / 人工复核</span><small>HOLD · 暂缓投板</small></div></header>
+<main>
+<div class="row spread"><h1 id="name"></h1><span id="scope"></span></div>
+<p class="minor" id="summary"></p>
+<div class="grid"><aside><nav id="steps" aria-label="复核轮次"></nav>
+<div class="card" id="stop"><h3 id="result"></h3><p id="reason"></p><div id="stopLinks"></div></div>
+<div class="card minor" id="sideInfo"><b>原始输入 · 只读</b><span id="source"></span><span>只在独立工程内试算。每轮先重铺铜区，再独立重开检查。通过检查仍需人工复核。</span></div></aside>
+<div id="body">
+<section class="card">
+<div class="row spread"><h2 id="title"></h2><select id="mode" aria-label="比较范围"><option value="before">与上轮比较</option><option value="origin">与原板比较</option></select></div>
+<p class="minor" id="why"></p>
+<div class="metrics" id="metrics"></div>
+<p id="items"></p><p class="minor" id="details"></p>
+<div id="caution"></div>
+<div id="links" class="links"></div>
+<details id="history"><summary>查阅本轮检查记录</summary><div id="timeline"></div><p id="hash" class="minor"></p></details>
+</section>
+<section id="tracks" class="card">
+<div class="row spread"><h2>走线与过孔变化</h2><input id="filter" type="search" placeholder="查找网络…" aria-label="查找网络"></div>
+<div id="plot" hidden>
+<div class="row spread">
+ <span id="colors">● 修改前　<span>● 修改后</span></span>
+ <div class="row"><select id="layer" class="compact" aria-label="图层"></select><select id="side" class="compact" aria-label="叠图版本"><option value="both">前后叠加</option><option value="0">修改前</option><option value="1">修改后</option></select></div>
+</div>
+<svg id="scene" role="img" aria-label="走线与过孔变化叠图"></svg>
+<small id="caption"></small>
+</div>
+<div id="nets"></div><p class="minor" id="legend"></p>
+</section>
+<section id="review" class="card">
+<div class="row spread"><h2>人工复核记录</h2><span id="count" class="minor"></span></div>
+<div id="checks"></div>
+<label for="memo" class="minor">本轮意见与待办</label>
+<textarea id="memo" rows="3" maxlength="4000" placeholder="记录要保留的方案、需调整的网络或补测项目"></textarea>
+<div class="row"><button class="action" id="download">导出全部复核记录</button><small>仅保存在本页，离开前请导出。记录不会修改工程。</small></div>
+</section>
+</div></div></main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id),put=(id,t)=>$(id).textContent=t;
+function add(p,tag,t,cl){
+ const el=document.createElement(tag);
+ if(t!==undefined)el.textContent=t;
+ if(cl)el.className=cl;
+ p.append(el);return el;
+}
+function link(p,step,file,title){
+ if(!/^step-\d{2}$/.test(step)||!/^[a-z0-9-]+\.html$/.test(file))return;
+ const a=add(p,'a',title+' ↗');a.href='./'+step+'/'+file;a.target='_blank';a.rel='noopener';
+}
+function table(p,headers,rows){
+ const grid=add(p,'table'),head=add(add(grid,'thead'),'tr'),body=add(grid,'tbody');
+ for(const h of headers)add(head,'th',h).scope='col';
+ for(const row of rows){
+  const tr=add(body,'tr');row.forEach((t,i)=>{add(tr,'td',t).dataset.label=headers[i]});
+ }
+}
+const steps=data.steps,begin=data.start||{},stop=data.stop;
+const pair=(a,b)=>a==null?(b??'—'):b==null?a:a+' → '+b;
+const fmt=n=>n.toFixed(2),code=h=>h?.slice(0,12)||'—';
+const notes=steps.map(s=>({hash:s.hash,action:s.action,done:[],memo:''}));
+let pos=steps.length-1;
+put('name',data.name);
+put('summary',[begin.schematic?.components+' 个器件',begin.schematic?.pins+' 个引脚'].filter(s=>!s.startsWith('undefined')).concat(steps.length+' 轮已复检').join('  ·  '));
+put('scope',data.connectOnly?'仅修复连接':'连接与孔位联合试算');
+put('source','PCB '+code(data.source)+' · 原理图 '+code(data.schematicHash));
+put('result',({scope:'达到所选范围',review:'转人工处理',failed:'试算中断',clear:'本次检查结束'})[stop.kind]);
+put('reason',stop.reason);
+if(stop.folder)link($('stopLinks'),stop.folder,'index.html','查看停止时的检查');
+if(data.failed)$('stop').classList.add('risk');
+for(const [i,s] of steps.entries()){
+ const btn=add($('steps'),'button');
+ add(btn,'small','第 '+(i+1)+' 轮  /  '+steps.length);
+ add(btn,'b',s.title);
+ add(btn,'small','飞线 '+s.ratlines.at(-1)+'  ·  孔边伸出 '+s.after.edges);
+ btn.onclick=()=>{if(i!==pos){pos=i;$('filter').value='';$('layer').value='0';$('side').value='both';render()}};
+}
+function draw(rows){
+ const box=$('plot'),host=$('scene');
+ const drawings=rows.flatMap(x=>x.drawing||[]).flat();
+ box.hidden=!drawings.length;
+ if(!drawings.length)return;
+ const ns='http://www.w3.org/2000/svg';
+ const svg=(tag,attrs)=>{
+  const el=document.createElementNS(ns,tag);
+  for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+  host.append(el);return el;
+ };
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+ for(const [,x,y,u,v,r] of drawings){
+  left=Math.min(left,x-r,u-r);right=Math.max(right,x+r,u+r);
+  top=Math.min(top,-y-r,-v-r);bottom=Math.max(bottom,-y+r,-v+r);
+ }
+ const span=Math.max(60,right-left,bottom-top),margin=span*.07;
+ const w=Math.max(25,right-left+margin*2),h=Math.max(25,bottom-top+margin*2);
+ host.replaceChildren();
+ host.setAttribute('viewBox',[(left+right-w)/2,(top+bottom-h)/2,w,h].join(' '));
+ const active=$('side').value,layer=Number($('layer').value);
+ let count=0;
+ for(const j of [0,1]){
+  if(active!=='both'&&Number(active)!==j)continue;
+  const color=j?'#53e1c2':'#ffb567';
+  for(const row of rows){
+   for(const [l,x,y,u,v,r] of row.drawing[j]){
+    if(l&&layer&&layer!==l)continue;
+    const width=Math.max(r*2,span/110),shape=l?
+     svg('line',{x1:x,y1:-y,x2:u,y2:-v,'stroke-width':width,'stroke-linecap':'round'}):
+     svg('circle',{cx:x,cy:-y,r:Math.max(r*.77,span/120),'stroke-width':Math.max(r*.46,span/230),fill:'#15303b'});
+    shape.setAttribute('stroke',color);shape.setAttribute('opacity',active==='both' ? .77 : 1);
+    const title=document.createElementNS(ns,'title');
+    title.textContent=row.net+' · '+(j?'修改后':'修改前')+' · '+(l?'层 '+l+' · '+fmt(r*2)+' mil':'过孔');
+    shape.append(title);count++;
+   }
+  }
+ }
+ put('caption',count?'仅显示改动几何，过孔跨层显示。为便于查看，细线和小孔已加粗。':'所选图层及版本没有改动几何。');
+}
+function plotControls(rows){
+ const menu=$('layer'),old=menu.value;
+ menu.replaceChildren(new Option('全部图层','0'));
+ const layers=new Set(rows.flatMap(x=>x.drawing||[]).flat().map(t=>t[0]).filter(Boolean));
+ for(const l of [...layers].sort((a,b)=>a-b))menu.add(new Option('层 '+l,l));
+ if(layers.has(Number(old)))menu.value=old;
+ menu.onchange=$('side').onchange=()=>draw(rows);
+ draw(rows);
+}
+function nets(){
+ const s=steps[pos],overall=$('mode').value==='origin',all=overall?s.overall:s.changes;
+ const q=$('filter').value.toLowerCase().trim();
+ const exact=all.find(x=>String(x.net).toLowerCase()===q);
+ const rows=exact?[exact]:all.filter(x=>String(x.net).toLowerCase().includes(q));
+ const p=$('nets');p.replaceChildren();
+ plotControls(rows);
+ $('filter').hidden=!all.length;
+ if(rows.length)table(p,['网络','平面线长 / mil','变化 / mil','过孔数','更换线段 −/+','更换孔 −/+'],rows.map(x=>{
+  const [a,b]=x.length,d=b-a;
+  return [x.net||'无网络',pair(fmt(a),fmt(b)),(d>0?'+':'')+fmt(d),pair(...x.vias),x.lines.join(' / '),x.holes.join(' / ')];
+ }));
+ else add(p,'p',all.length?'没有匹配的网络。':'本轮保留原有走线与过孔。');
+ for(const [i,cell] of [...p.querySelectorAll('tbody td:first-child')].entries()){
+  const label=cell.textContent;
+  cell.replaceChildren();
+  const btn=add(cell,'button',label);btn.title='单独查看该网络';
+  btn.onclick=()=>{
+   $('filter').value=rows[i].net;
+   $('side').value='both';$('layer').value='0';
+   nets();$('plot').scrollIntoView({block:'nearest'});
+  };
+ }
+ put('legend',all.length?(overall?'原板至所选轮':'本轮')+' · '+rows.length+' / '+all.length+' 个网络。移位或改形分别计入移除和新增。线长不含过孔竖向距离及铺铜。':'');
+}
+function checklist(s){
+ const entry=notes[pos],p=$('checks');p.replaceChildren();
+ const tasks=['已核对引脚对应关系、器件朝向和装配空间','已检查回流、串扰和信号时序','已核对孔盘关系及焊接工艺'];
+ if(s.sections?.length)tasks.push('已复核变窄的供电通路与电流余量');
+ if(s.diskOnly||s.format?.error||s.format?.info)tasks.push('已核对板图与宿主的差异及格式提示');
+ const count=()=>put('count',entry.done.length+' / '+tasks.length+' 项已核对');
+ for(const t of tasks){
+  const row=add(p,'label'),box=add(row,'input');box.type='checkbox';box.checked=entry.done.includes(t);
+  add(row,'span',t);box.onchange=()=>{entry.done=tasks.filter((_,i)=>p.children[i].firstChild.checked);count()};
+ }
+ count();$('memo').value=entry.memo;
+}
+function render(){
+ const s=steps[pos],overall=$('mode').value==='origin',orig={drc:begin.drc,ratlines:begin.ratlines,edges:begin.drills?.edges,contacts:begin.drills?.touch};
+ const a=s&&!overall?s.before:orig;
+ $('mode').hidden=pos<1;
+ Array.from($('steps').children).forEach((b,i)=>b.setAttribute('aria-current',String(i===pos)));
+ put('title',s?'第 '+(pos+1)+' 轮 · '+s.title:'输入检查');
+ put('why',s?s.reason:'本次没有生成改动副本。');
+ for(const id of ['tracks','review','history'])$(id).hidden=!s;
+ for(const id of ['metrics','links','caution'])$(id).replaceChildren();
+ for(const [name,v,w] of [['规则错误',a.drc,s?.drc.at(-1)],['飞线',a.ratlines,s?.ratlines.at(-1)],['孔边伸出',a.edges,s?.after.edges],['孔盘接触',a.contacts,s?.after.contacts]]){
+  const m=add($('metrics'),'div',undefined,'metric');add(m,'small',name);add(m,'b',pair(v,w));
+ }
+ const risk=$('caution'),links=$('links');
+ if(!s){
+  if(begin.format?.error)add(risk,'p','另有 '+begin.format.error+' 项格式错误。','warn');
+  if(begin.notes?.length)add(risk,'p','检查提示 · '+begin.notes.map(n=>n.title+'（'+n.reason+'）').join('、'),'warn');
+  if(begin.schematic?.issues)put('items','图板差异 '+begin.schematic.issues+' 项，其中引脚差异 '+begin.schematic.pinErrors+' 项。');
+  if(stop.folder&&begin.schematic)link(links,stop.folder,'schematic.html','原理图与焊盘对照');
+  add(risk,'p',stop.reason,data.failed?'risk':'warn');return;
+ }
+ put('items',s.ref?s.ref+'  ·  '+s.angle.join('° → ')+'°  ·  '+s.anchors+' 个定位依据':(s.parts||s.items||[]).join('、'));
+ put('details','重铺 '+s.repoured+' 个铜区  ·  '+s.after.drills+' 个钻孔  ·  '+s.schematic.pins+' 个引脚已核对');
+ if(data.failed)add(risk,'p','本次试算中断，请勿采用试验文件。','risk');
+ else add(links,'code',s.folder+'/poured/Review.eprj3');
+ if(s.sections?.length){
+  const box=add(risk,'div',undefined,'risk');add(box,'strong','供电通路变窄，请优先复核电流余量');
+  for(const v of s.sections)add(box,'p',v.land+' 附近 · '+v.net+' 改道处 · 层 '+v.layer+' · '+v.mil.map(fmt).join(' → ')+' mil');
+ }
+ const box=add(risk,'div',undefined,'warn');
+ if(s.after.unresolved.length)add(box,'p','孔边仍伸出焊盘  ·  '+s.after.unresolved.join('、'));
+ if(s.after.contacts)add(box,'p','仍有 '+s.after.contacts+' 处孔盘接触。请核对焊接工艺和过孔处理。');
+ if(s.diskOnly||s.format?.error||s.format?.info)add(box,'p','仅板图文件记录的线段 '+(s.diskOnly||0)+' 条  ·  格式错误 '+(s.format?.error||0)+' 项  ·  提示 '+(s.format?.info||0)+' 项');
+ if(s.notes?.length)add(box,'p','补充检查未完成 · '+s.notes.map(n=>n.title+'（'+n.reason+'）').join('、'));
+ add(box,'p',s.warning);
+ for(const p of s.pages.filter(t=>t.file.includes('checked')||['signals.html','fanout.html'].includes(t.file)))link(links,s.folder,p.file,p.title);
+ link(links,s.folder,'index.html','完整检查');
+ $('timeline').replaceChildren();
+ table($('timeline'),['项目','输入','重铺前','重铺后','重开后'],[['规则错误',...s.drc],['飞线',...s.ratlines]]);
+ put('hash','板图指纹 '+code(s.source)+' → '+code(s.hash));
+ $('history').open=false;
+ nets();checklist(s);
+}
+$('mode').onchange=render;$('filter').oninput=nets;
+$('memo').oninput=()=>{notes[pos].memo=$('memo').value};
+$('download').onclick=()=>{
+ const report={kind:'jhh-review-notes',status:'HOLD',source:data.source,schematic:data.schematicHash,notes};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='jhh-review-'+code(data.source)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+};
+render();
+</script></body></html>

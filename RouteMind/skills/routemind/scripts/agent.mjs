@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {project,workspace,inspectCopy,repourCopy,write,json} from './agent-host.mjs';
+import {runDraft,chooseStep,holeState} from './draft.mjs';
 import {isolatePours} from './pair-pours.mjs';
 import {recheckTerminalPours,suggestTerminals,terminalPage,repairTerminals,recheckTerminals} from './terminals.mjs';
 import {plotEvidence,verifyPlots} from './terminal-plots.mjs';
@@ -51,14 +52,19 @@ function summarize(drc,b){
    measured:e.explanation.param?.minDistance??e.explanation.param?.width,required:e.explanation.param?.shouldBe})),
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
-export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,log=()=>{}}={}){
- check(!repour||trial||request,'重铺需要同时指定试修或请求');
+export function runAgent(input,options={}){
+ check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
+ if(options.draft)return runDraft(input,options,runStep);
+ return runStep(input,options);
+}
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,log=()=>{},connectOnly=false}={},draftStep=false){
+ check(!repour||trial||request||draftStep,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
  check(!request||request.sha256===b.digest,'修复请求与当前板图指纹不符');
  const dir=workspace(out),save=(f,s)=>write(join(dir,f),s);
  log('本地结果目录 '+dir);
  const report={status:'HOLD',name,source:b.digest,nets:b.nets.size,pairs:pairScan(b).pairs.length,
-  notes:[],blocked:[],pages:[],actions:[],mode:request?'request':trial?'trial':'inspect'};
+  notes:[],blocked:[],pages:[],actions:[],mode:draftStep?'draft':request?'request':trial?'trial':'inspect'};
  const attempt=(title,fn)=>{
   try{return fn()}catch(e){report.notes.push({title,reason:message(e)})}
  };
@@ -187,7 +193,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
        if(options.jobs.length)report.actions.push({type:'move-vias',items:options.jobs.map(g=>g.j.land)});
        page('via-moves.html','对照移孔和走线',movePage(options,schematic));
       }
-      if(report.drills.edges&&(!request||request.action==='escape-vias')){
+      if(report.drills.edges&&!connectOnly&&(!request||request.action==='escape-vias')){
        log('试算孔边出线和相邻信号改道，预测内层供电连通');
        escapes=attempt('联合移孔与改线',()=>escapeOptions(src,data,schematic));
        if(escapes){
@@ -197,7 +203,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
         page('fanout.html','联合移孔与邻线对照',escapePage(escapes));
        }
       }
-      if(!request||request.action==='route-trees'){
+      if(!draftStep&&(!request||request.action==='route-trees')){
        log('试算多端信号网络，检查跨层出线和焊盘间距');
        trees=attempt('整网重布',()=>treeOptions(src,data,schematic));
        if(trees?.plans.length){
@@ -302,6 +308,10 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
   save('rounds.json',rounds);
   report.actions.push({type:'rounds',items:rounds.pins});
  }
+ if(draftStep){
+  request=chooseStep(report,{chip,series,signals,stitch,escapes},connectOnly);
+  log(report.draft.reason);
+ }
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
@@ -321,6 +331,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     const reopened=project(final);
     check(reopened.src===isolated,'重开后板图变化');
     const {verified:v,review,scan}=verifyChip(src,data,schematic,request,saved,raw,isolated,last,reopened.schematic);
+    if(draftStep)report.afterHoles=holeState(review);
     reopened.unchanged();unchanged();
     save('poured/verified.json',v);save('recheck.json',v);
     page('chip-checked.html','对照恢复后的引脚和铜线',chipPage(chip,v));
@@ -351,6 +362,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     const reopened=project(final);
     check(reopened.src===isolated&&reopened.schematic?.digest===schematic.digest,'布局布线副本或原理图已改变');
     const {verified:v,after,review}=verifySeries(src,data,schematic,request,mid,staged.candidate,saved,raw,isolated,last);
+    if(draftStep)report.afterHoles=holeState(review);
     reopened.unchanged();unchanged();
     save('poured/verified.json',v);save('recheck.json',v);
     page('series-checked.html','复核已布器件与两侧信号',seriesPage(series,v));
@@ -385,6 +397,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     unchanged();
     const verify=escape?verifyEscapes:signal?verifySignals:plane?verifyPlane:tree?verifyTrees:verifyMoves;
     const {verified:v,after,audit,review}=verify(src,data,schematic,request,candidate,saved,raw,isolated,last);
+    if(draftStep)report.afterHoles=holeState(review);
     if(escape){
      if(request.detours.some(t=>t.relief))
       page('fanout-checked.html','查看联动改线与实测铜区',escapePage(escapes,review));
@@ -689,11 +702,13 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const [input,...args]=process.argv.slice(2);
-  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--trial | --request 文件.json] [--repour]');
+  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--trial | --request 文件.json | --draft [--connect-only]] [--repour]');
   const opts={log:console.log};
   while(args.length){
    const k=args.shift();
    if(k==='--trial'&&!opts.request&&!opts.trial)opts.trial=true;
+   else if(k==='--draft'&&!opts.draft)opts.draft=true;
+   else if(k==='--connect-only'&&!opts.connectOnly)opts.connectOnly=true;
    else if(k==='--repour'&&!opts.repour)opts.repour=true;
    else if(k==='--out'&&args.length&&!opts.out)opts.out=args.shift();
    else if(k==='--request'&&args.length&&!opts.request&&!opts.trial){
