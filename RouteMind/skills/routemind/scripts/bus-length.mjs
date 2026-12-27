@@ -100,8 +100,9 @@ function intervals(t,grid,wall,r){
   return segments;
 }
 // Prefer a wide offset when it opens a channel alongside a tightly packed lane.
+const goal=(r,t)=>t.limit?.targetMil??r.targetMil;
 function spread(t,routes,grid,r){
-  const room=r.targetMil-total(t),pitch=r.widthMil+r.clearanceMil;
+  const room=goal(r,t)-total(t),pitch=r.widthMil+r.clearanceMil;
   if(room<32)return;
   const wall=grid.prepare(null,routes.filter(v=>v!==t));
   let best=null;
@@ -119,8 +120,8 @@ function spread(t,routes,grid,r){
           const center=point(Math.floor(n/2),0);
           const d=point(Math.floor(n/2),-sign*Math.round(pitch/u));
           const len=dist(a,b),on=p=>Math.abs(dist(p,a)+dist(p,b)-len);
-          if(len>150&&on(d)<.2&&on(center)>on(d)&&r.targetMil-total(v)>120)
-            acc=Math.max(acc,Math.min(len,n*u)*Math.min(400,r.targetMil-total(v)));
+          if(len>150&&on(d)<.2&&on(center)>on(d)&&goal(r,v)-total(v)>120)
+            acc=Math.max(acc,Math.min(len,n*u)*Math.min(400,goal(r,v)-total(v)));
         }
         return acc;
       },0);
@@ -151,13 +152,13 @@ function openBays(routes,grid,r,ratio){
  const moved=new Set();
  function shift(s,dir,cap){
   const {t,a,axis}=s;
-  if(moved.has(s)||r.targetMil-total(t)<40)return 0;
+  if(moved.has(s)||goal(r,t)-total(t)<40)return 0;
   const wall=grid.prepare(null,routes.filter(v=>v!==t));
   const seg=intervals(t,grid,wall,r).find(v=>t.path[v.i-1]===a&&t.path[v.i]===s.b);
   if(!seg)return 0;
   const {i,point,clear,u,n,empty,advance:m}=seg;
   const sign=dir*Math.sign(point(0,1)[1-axis]-s.pos);
-  const max=Math.floor(Math.min(cap,(r.targetMil-total(t)-1)/.83)/u);
+  const max=Math.floor(Math.min(cap,(goal(r,t)-total(t)-1)/.83)/u);
   let best;
   for(let h=max;h*u>=16;h-=Math.max(1,Math.round(2/u))){
    const y=h*sign;
@@ -187,6 +188,7 @@ function openBays(routes,grid,r,ratio){
  }
 }
 function tune(t,routes,grid,r,dense=false){
+  if(t.limit)r={...r,...t.limit};
   const wall=grid.prepare(null,routes.filter(v=>v!==t));
   const edits=[];
   const spans=intervals(t,grid,wall,r);
@@ -210,7 +212,7 @@ function tune(t,routes,grid,r,dense=false){
       }
     }
   }
-  let remaining=r.targetMil-total(t);
+  let remaining=goal(r,t)-total(t);
   const chosen=[];
   edits.sort((a,b)=>b.max*b.u-a.max*a.u);
   for(const e of edits){

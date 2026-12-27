@@ -45,7 +45,9 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 对已布器件的目录工程，优先运行 `node scripts/agent.mjs "工程.eprj3"`。若报告有 bus 字段，查看组名、同通道参考数、选通均长、估算目标和人工避让区。自动计划支持一至四组，已用单组和双组样例验证。所有飞线须属于待布组的数据网络，其他内存网络有可核对的原生读数。多组时按 bus.banks 分别复核每组的选通、未参与试布的对照组、目标和容差，按 trial.banks 报告各组原生长度极差。缺少依据时保留问题，不编造板级参数。组名依据网络命名推断，使用前核对引脚表。
 
-用户要求在副本中完成自动布线与重铺时运行 `node scripts/agent.mjs "工程.eprj3" --trial --repour`。已从页面导出修改请求时用 `--request "bus-request.json" --repour`。只允许调整各组的目标、容差和避让区。保留原板及请求内的分组顺序。确认 report.json 的 trial.type 为 bus 且含 trial.poured，核对四个阶段的飞线与 DRC、剩余问题、原生线长极差和未改网络数。trial 目录使用旧铺铜，优先展示 poured 复核副本及 bus-checked.html。禁止把同组长度统计当作时序设计约束或制造签核。
+用户要求在副本中完成自动布线与重铺时运行 `node scripts/agent.mjs "工程.eprj3" --trial --repour`。已从页面导出修改请求时用 `--request "bus-request.json" --repour`。允许调整各组的目标、容差、避让区和可选的延时模型。保留原板及请求内的分组顺序。确认 report.json 的 trial.type 为 bus 且含 trial.poured，核对四个阶段的飞线与 DRC、剩余问题、原生线长极差和未改网络数。trial 目录使用旧铺铜，优先展示 poured 复核副本及 bus-checked.html。禁止把同组长度统计当作时序设计约束或制造签核。
+
+已知顶层、内层每毫米延时和逐线封装、过孔预算时，可按组设置 `timing`。具体输入见[按估算延时匹配](../../BUS-TIME.md)。无可靠参数时保留几何模式，不代填示例值。核对请求覆盖的网络和时间单位，分别报告每组的估算延时极差、最大绝对目标偏差以及原生平面长度极差。区分假设参数、工程参数和实测结果。
 
 ## 已布内存组的局部补长
 

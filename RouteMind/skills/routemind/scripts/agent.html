@@ -82,12 +82,22 @@ if(r.schematic||r.schematicUnavailable){
 }
 if(r.format?.error)el($('plan'),'p','原板仍有 '+r.format.error+' 项格式错误，详见 source/host-fmt.json。');
 if(bus){
+ if(!r.failed&&(bus.banks??[bus]).some(g=>g.timing)){
+  $('result').textContent=(bus.banks?.length??1)+' 组试布，按各组选择核对估算延时或平面线长。'+
+   (t?'其余 '+t.preserved+' 条内存网络的原生长度保持不变。':'请确认层参数、逐线封装延时、目标和避让范围。');
+ }
  for(const [i,g] of (bus.banks??[bus]).entries()){
   const spread=t?.banks?.[i]?.spreadMil??(t?t.spreadMil:g.spreadMil);
+  if(g.timing){
+   const p=g.timing;
+   el($('plan'),'p',g.group+' 组　'+g.from+' → '+g.to+'　估算目标 '+p.targetPs+' ± '+p.tolerancePs+' ps　最大绝对偏差 '+p.maxErrorPs.toFixed(3)+' ps');
+   el($('plan'),'small','按输入参数估算的组内极差 '+p.spreadPs.toFixed(3)+' ps，平面线长极差 '+spread.toFixed(3)+' mil。未测量信号飞行时间。');
+   continue;
+  }
   el($('plan'),'p',g.group+' 组　'+g.from+' → '+g.to+'　目标 '+g.selectedMil.toFixed(3)+' ± '+g.toleranceMil+' mil　'+(t?'原生':'预计')+'极差 '+spread.toFixed(3)+' mil');
   el($('plan'),'small','选通均长 '+g.strobeMil.toFixed(3)+' + '+g.peers.length+' 个对照组的偏移中位数 '+g.offsetMil.toFixed(3)+' = '+g.targetMil.toFixed(3)+' mil。');
  }
- el($('plan'),'small','分组来自网络名称。目标用于平面长度试算，请结合控制器、封装、叠层和时序预算复核。');
+ el($('plan'),'small','分组来自网络名称。请结合控制器、封装、叠层和时序预算复核。');
  if(t)el($('plan'),'p',(bus.banks?'最大组内极差 ':'原生线长极差 ')+t.spreadMil.toFixed(3)+' mil　DRC '+t.stages.join(' → ')+'　重铺清除 '+t.stale+' 项旧铜区冲突。');
 }
 if(r.drills){

@@ -4,7 +4,8 @@ import {parseBoard,sha,topology,lineDistance} from './copper.mjs';
 import {hit} from './features.mjs';
 import {escapes,gap} from './escape.mjs';
 import {channelGrid} from './bus-grid.mjs';
-import {simplify,matchLengths,total} from './bus-length.mjs';
+import {simplify,matchLengths,total,length} from './bus-length.mjs';
+import {validateTiming,traceLimit,measureTiming} from './bus-time.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {readEvidence,boardRules} from './terminals.mjs';
 import {inspected} from './legacy.mjs';
@@ -95,7 +96,8 @@ export function validate(proof,r,existing=false){
   const {state:{b}}=proof;
   const sizes=[...(existing?[]:['pitchMil']),'widthMil','diameterMil','holeMil','clearanceMil','holeGapMil','padGapMil','edgeMil',
     'targetMil','toleranceMil','marginMil'];
-  keys(r,[...sizes,'sha256','acceptIgnored','acceptDeleted','from','to','layer','stepMil','region','nets','avoid']);
+  keys(r,[...sizes,'sha256','acceptIgnored','acceptDeleted','from','to','layer','stepMil','region','nets','avoid',...(existing?[]:['timing'])]);
+  if(Object.hasOwn(r,'timing'))validateTiming(r.timing,r.nets);
   check(b.digest===r.sha256&&r.acceptIgnored===b.ignored.length&&r.acceptDeleted===b.deleted,'版本或复核记录不匹配');
   const modeled=new Set([...b.guards,...b.arcs].map(g=>g.id));
   check(!b.guardFailures.length&&!b.unsupportedArcNets.size&&b.ignored.every(id=>modeled.has(id)),'存在无避让范围的铜对象');
@@ -248,17 +250,22 @@ function routeStep(src,proof,r,reserved=new Map()){
         routes.push({...ans,link});
       }
       if(routes.length!==links.length)continue;
+      if(r.timing){
+        try{for(const t of routes)t.limit=traceLimit(r.timing,t.net,length(t.link.path))}
+        catch(e){attempt.stopped=e.message;continue}
+      }
+      const matched=t=>Math.abs(total(t)-(t.limit??r).targetMil)<=(t.limit??r).toleranceMil;
       simplify(routes,grid);
       const plain=routes.map(t=>[...t.path]);
       for(const ratio of (strong?[.32,.45,0]:[0,.32])){
         for(const [i,t] of routes.entries())t.path=[...plain[i]];
         matchLengths(routes,grid,r,ratio);
-        if(routes.every(t=>Math.abs(total(t)-r.targetMil)<=r.toleranceMil)){
+        if(routes.every(matched)){
           if(ratio)attempt.bayRatio=ratio;
           break;
         }
       }
-      if(routes.some(t=>Math.abs(total(t)-r.targetMil)>r.toleranceMil)){
+      if(!routes.every(matched)){
         attempt.stopped='LENGTH';continue;
       }
       let gaps;
@@ -275,6 +282,7 @@ function routeStep(src,proof,r,reserved=new Map()){
           '候选网络未完整连通 '+j.net);
       }
       return {proof,candidate,report:{status:'HOLD',source:b.digest,candidateSha256:after.digest,jobs,
+        ...(r.timing?{timing:measureTiming(after,r,jobs)}:{}),
         lines:added.length-jobs.length,vias:jobs.length,initialSpreadMil:spread(jobs.map(j=>j.initialMil)),
         spreadMil:spread(jobs.map(j=>j.lengthMil)),gaps,...(siteDelta?{siteDelta}:{}),fanoutChoices:fan.counts,attempts,
         warning:'必须在独立副本重铺并重新采集验证。平面长度不等于传播延时，未核对阻抗、参考平面、时序或原理图。'}};
@@ -374,8 +382,16 @@ export function verifyBusStages(planResult,r,candidate,trial,saved,repour,isolat
       equal(a.counts,proof.counts),'网表、焊盘、格式或规则变化');
     const lengths=nativeBus(proof.state.b,proof.state.target,d.bus,reference?[...reference.keys()]:nets);
     if(reference)for(const [net,n] of reference)if(!nets.includes(net))check(lengths.get(net)===n,'未授权的网络长度变化 '+net);
-    check(report.jobs.every(j=>Math.abs(lengths.get(j.net)-j.lengthMil)<1.1e-6&&
-      Math.abs(lengths.get(j.net)-(limits?.get(j.net)??r).targetMil)<=(limits?.get(j.net)??r).toleranceMil),'原生长度和几何长度或目标不符');
+    check(report.jobs.every(j=>{
+      const q=limits?.get(j.net)??r,len=lengths.get(j.net);
+      return Math.abs(len-j.lengthMil)<1.1e-6&&(q.timing||Math.abs(len-q.targetMil)<=q.toleranceMil);
+    }),'原生长度和几何长度或目标不符');
+    for(const [i,q] of (r.banks??[r]).entries())if(q.timing){
+      const part=r.banks?report.banks[i]:report;
+      check(d.lines?.ok&&d.lines.value&&['tabId','uuid','parentProjectUuid','documentType'].every(k=>
+        d.lines.value.target?.[k]===proof.state.target[k])&&equal(measureTiming(proof.state.b,q,part.jobs,d.lines.value),part.timing),
+       '重开后分层估算与候选不符');
+    }
     measured.push(lengths);
   }
   check(equal(...measured),'重铺前后原生长度变化');

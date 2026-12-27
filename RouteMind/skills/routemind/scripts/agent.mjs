@@ -196,7 +196,8 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
  if(bundle){
   const {basis,request:q,report:p,candidate}=bundle;
   const summary=(basis,q,p)=>({...basis,from:q.from,to:q.to,layer:q.layer,widthMil:q.widthMil,diameterMil:q.diameterMil,holeMil:q.holeMil,
-   selectedMil:q.targetMil,toleranceMil:q.toleranceMil,lines:p.lines,vias:p.vias,spreadMil:p.spreadMil,...(p.siteDelta?{siteDelta:p.siteDelta}:{})});
+   selectedMil:q.targetMil,toleranceMil:q.toleranceMil,lines:p.lines,vias:p.vias,spreadMil:p.spreadMil,
+   ...(p.timing?{timing:p.timing}:{}),...(p.siteDelta?{siteDelta:p.siteDelta}:{})});
   report.bus=q.banks?{banks:q.banks.map((g,i)=>summary(basis.banks[i],g,p.banks[i])),lines:p.lines,vias:p.vias}:summary(basis,q,p);
   save('lane-map.json',map);
   save('bus.json',q);

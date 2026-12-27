@@ -21,6 +21,10 @@ i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px
 #settings{border-top:1px solid #d9e2e6;margin-top:12px;font-size:13px}#settings label{display:flex;align-items:center;justify-content:space-between;margin:5px 0}
 #settings input{max-width:45%;font:inherit;padding:5px;border:1px solid #9aadb6;border-radius:5px}#pending{color:#9b4e1b}
 #banks{width:94%;margin:14px auto 0;justify-content:start;padding:0}#banks:empty{display:none}
+#calc{padding:12px;overflow:auto;border-top:1px solid #d7dfe5}#calc table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+#calc td,#calc th{text-align:right;padding:6px 5px;white-space:nowrap;border-bottom:1px solid #e5ecec}
+#calc td:first-child,#calc th:first-child{text-align:left}#calc button{padding:2px 4px;color:#0d6969;font-size:13px}
+#inputs b{display:block;margin:9px 0}#time{padding:6px 8px;background:#eff8f6;border-radius:6px}
 </style>
 <header><b>jhh　/　总线复核</b><span id="title"></span><em>HOLD　待工程复核</em></header>
 <nav id="banks" aria-label="字节组"></nav>
@@ -28,7 +32,7 @@ i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px
 <nav><div class="row" id="tabs"><button>全路径</button><button>顶层扇出</button><button>信号内层</button><button>接收端</button></div><label><input type="checkbox" id="base" checked>周围铜线</label></nav>
 <canvas aria-label="候选走线，滚轮缩放，拖动平移"></canvas>
 <div id="caption"></div>
-<footer><button id="draw">框选避让区</button><button id="undo">撤销框选</button><small id="count"></small><button id="save">导出新请求</button></footer>
+<footer><button id="draw">框选避让区</button><button id="undo">撤销框选</button><small id="count"></small><button id="save">导出新请求</button></footer><div id="calc" hidden></div>
 </section>
 <aside><div class="row"><h2>平面线长</h2><button id="all">显示全部</button></div>
 <p id="spread"></p>
@@ -36,6 +40,9 @@ i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px
 <div id="list"></div><div id="detail"></div><small id="limits"></small><div id="settings" hidden>
 <p id="basis"></p><label>目标长度 / mil <input id="target" type="number" min="0.001" step="any"></label>
 <label>容差 / mil <input id="tolerance" type="number" min="0.001" step="any"></label>
+<div id="time"><label>按估算延时匹配 <input id="enable-time" type="checkbox"></label>
+<small>开启后取代本组的统一线长目标。请填写叠层及器件参数，过孔项包括换层及接收端孔段。未计项须明确填 0。估算不等于时序签核。</small>
+<div id="inputs" hidden></div></div>
 <p id="pending" role="status"></p></div></aside></main>
 <div id="status"></div>
 <script>
@@ -50,36 +57,90 @@ if(views.length>1){
   button.onclick=()=>show(i);$('#banks').append(button);
  });
  const hint=document.createElement('small');
- hint.textContent='长度和避让区只作用于当前组。导出时保留所有组的修改。';$('#banks').append(hint);
+ hint.textContent='目标、延时和避让区只作用于当前组。导出时保留所有组的修改。';$('#banks').append(hint);
+}
+const params=[['topPsPerMm','顶层 · ps/mm'],['innerPsPerMm','内层 · ps/mm'],['viaPs','过孔合计 · ps'],['targetPs','目标 · ps'],['tolerancePs','允许偏差 · ps']];
+function validDelay(q){
+ const v=q.timing;
+ if(v===undefined)return true;
+ return params.every(([k])=>Number.isFinite(v[k])&&(k==='viaPs'?v[k]>=0:v[k]>0))&&
+  q.nets.every(n=>Number.isFinite(v.packagePs[n])&&v.packagePs[n]>=0&&v.packagePs[n]+v.viaPs+v.tolerancePs<v.targetPs);
+}
+const drafts=views.map(({r})=>r.timing?structuredClone(r.timing):{packagePs:Object.create(null)});
+function buildDelay(index,edit,r,d,refresh){
+ const wrap=$('#inputs'),toggle=$('#enable-time'),draft=drafts[index];
+ wrap.replaceChildren();
+ function field(key,title,obj){
+  const label=document.createElement('label'),input=document.createElement('input');
+  input.type='number';input.min='0';input.step='any';input.dataset.key=key;
+  input.value=Number.isFinite(obj[key])?obj[key]:'';
+  label.textContent=title;label.append(input);wrap.append(label);
+  input.oninput=()=>{obj[key]=input.valueAsNumber;refresh()};
+ }
+ for(const [k,title] of params)field(k,title,draft);
+ const subtitle=document.createElement('b');subtitle.textContent='各线两端封装延时之和 · ps';wrap.append(subtitle);
+ for(const n of r.nets)field(n,n,draft.packagePs);
+ toggle.checked=!!edit.timing;
+ function mode(){
+  wrap.hidden=!toggle.checked;
+  $('#target').disabled=$('#tolerance').disabled=toggle.checked;
+  if(toggle.checked)edit.timing=draft;
+  else delete edit.timing;
+ }
+ toggle.onchange=()=>{mode();refresh()};mode();
+ const report=$('#calc');report.replaceChildren();report.hidden=!d.timing;
+ if(!d.timing)return;
+ const t=d.timing;
+ const h=document.createElement('h2');h.textContent='估算延时 · '+t.targetPs+' ± '+t.tolerancePs+' ps';report.append(h);
+ const text=document.createElement('p');
+ text.textContent='组内极差 '+t.spreadPs.toFixed(3)+' ps　最大绝对偏差 '+t.maxErrorPs.toFixed(3)+' ps。'+(d.actual?'已按重开后线段复算。':'待重开核对。')+'以下各项单位为 ps。';
+ report.append(text);
+ const table=document.createElement('table');report.append(table);
+ const header=table.createTHead().insertRow();
+ for(const title of ['网络','顶层','内层','过孔','封装','合计','偏差']){
+  const th=document.createElement('th');th.textContent=title;header.append(th);
+ }
+ const body=table.createTBody();
+ for(const row of [...t.rows].sort((a,b)=>a.net.localeCompare(b.net,undefined,{numeric:true}))){
+  const tr=body.insertRow(),btn=document.createElement('button');btn.textContent=row.net;
+  btn.onclick=()=>$('#list').children[d.jobs.findIndex(j=>j.net===row.net)].click();tr.insertCell().append(btn);
+  for(const k of ['topPs','innerPs','viaPs','packagePs','totalPs','errorPs'])tr.insertCell().textContent=row[k].toFixed(3);
+ }
 }
 function show(index){
  observer?.disconnect();$('#list').replaceChildren();
  document.querySelectorAll('#banks button').forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
  const {r,report:d,context}=views[index],edit=edits[index];
-const c=$('canvas'),ctx=c.getContext('2d'),jobs=d.jobs.sort((a,b)=>a.net.localeCompare(b.net));
+const c=$('canvas'),ctx=c.getContext('2d'),jobs=d.jobs.sort((a,b)=>a.net.localeCompare(b.net,undefined,{numeric:true}));
 const colors=['#63dfd0','#ffc665','#fa8ea9','#99acff','#b8dd6a','#fe9465','#68cdfe','#c695fa'];
 const boxes=edit.avoid,fixed=r.avoid?.length??0,fmt=v=>v.toFixed(3);
 let mode=0,chosen=-1,draw=false,drag=null,k=1,x=0,y=0,W,H;
 txt('#title',r.from+'  →  '+r.to+'　 /　'+d.lines+' 段线　'+d.vias+' 个过孔');
 txt('#spread','组内极差　'+fmt(d.initialSpreadMil)+' → '+fmt(d.nativeSpreadMil??d.spreadMil)+' mil');
 txt('#limits','目标 '+r.targetMil+' ± '+r.toleranceMil+' mil　·　线宽 '+r.widthMil+' mil　·　层 ID '+r.layer);
+if(d.timing)txt('#limits','按延时预算逐线补长　·　线宽 '+r.widthMil+' mil　·　层 ID '+r.layer);
 txt('#result',d.actual?'原生 / mil':'候选 / mil');
 txt('#status',(d.drc?'飞线 '+d.ratlines.join(' → ')+'　DRC '+d.drc.join(' → ')+'（输入、初布后、重铺后、重开）　':'')+d.warning);
 function updateRequest(){
  edit.targetMil=$('#target').valueAsNumber;edit.toleranceMil=$('#tolerance').valueAsNumber;
- const invalid=edits.findIndex(q=>!(q.targetMil>q.toleranceMil&&q.toleranceMil>0&&Number.isFinite(q.targetMil)));
+ const invalid=edits.findIndex(q=>!validDelay(q)||!(q.targetMil>q.toleranceMil&&q.toleranceMil>0&&Number.isFinite(q.targetMil)));
  const valid=invalid===-1;
  const changed=edits.some((q,i)=>{
   const old=views[i].r;
-  return q.avoid.length>(old.avoid?.length??0)||q.targetMil!==old.targetMil||q.toleranceMil!==old.toleranceMil;
+  return JSON.stringify(q.timing)!==JSON.stringify(old.timing)||q.avoid.length>(old.avoid?.length??0)||q.targetMil!==old.targetMil||q.toleranceMil!==old.toleranceMil;
  });
  $('#save').disabled=!valid||!changed;
- txt('#pending',!valid?(views[invalid].report.basis?.group??'')+' 请填写有效的正数，容差需小于目标。':changed?'尚未重算。导出后在 jhh 中重新运行，图中仍为原方案。':'框选避让区或调整目标可导出请求。');
+ const tip=!valid?(views[invalid].report.basis?.group??'')+(!validDelay(edits[invalid])?
+  ' 请填全各项延时，确保扣除过孔、封装和容差后仍有正的预算。':' 请填写有效的长度和容差，容差需小于目标。'):
+  changed?'尚未重算。导出后在 jhh 中重新运行，图中仍为原方案。':'框选避让区或调整目标可导出请求。';
+ txt('#pending',tip);
+ $('#save').title=tip;
 }
 $('#target').value=Number.isFinite(edit.targetMil)?edit.targetMil:'';
 $('#tolerance').value=Number.isFinite(edit.toleranceMil)?edit.toleranceMil:'';
 if(d.basis){
  $('#settings').hidden=false;
+ buildDelay(index,edit,r,d,updateRequest);
  txt('#basis',d.basis.group+' 组　选通均长 '+fmt(d.basis.strobeMil)+' + '+d.basis.peers.length+' 组偏移中位数 '+fmt(d.basis.offsetMil)+' = '+fmt(d.basis.targetMil)+' mil。仅为几何参考。');
  $('#target').oninput=$('#tolerance').oninput=updateRequest;
 }
@@ -124,7 +185,8 @@ function render(){
   g.fillStyle='#ff636347';g.strokeStyle='#ff8c86';g.lineWidth=1.6/k;g.fillRect(l,b,h-l,t-b);g.strokeRect(l,b,h-l,t-b);
  }
  const j=jobs[chosen];
- txt('#detail',j?j.from+' → '+j.to+'　过孔 ('+j.at.join(', ')+') mil　距目标 '+fmt(j.lengthMil-r.targetMil)+' mil':'点击网络高亮走线，查看起止引脚和过孔位置。');
+ const timing=d.timing?.rows.find(t=>t.net===j?.net);
+ txt('#detail',j?j.from+' → '+j.to+'　过孔 ('+j.at.join(', ')+') mil　距目标 '+fmt(j.lengthMil-(timing?.targetMil??r.targetMil))+' mil'+(timing?'　目标线长 '+fmt(timing.targetMil)+' mil · 估算偏差 '+fmt(timing.errorPs)+' ps':''):'点击网络高亮走线，查看起止引脚和过孔位置。');
  txt('#caption',draw?'拖动绘制跨层避让框。导出请求后需基于原输入重新布线。':'滚轮缩放 · 拖拽平移 · 点击视图复位　|　局部示意，省略铺铜、圆弧与部分焊盘');
  txt('#count',boxes.length+' 个避让区');$('#undo').disabled=boxes.length<=fixed;updateRequest();
  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));$('#draw').setAttribute('aria-pressed',draw);c.style.cursor=draw?'crosshair':'grab';
@@ -140,6 +202,7 @@ c.onpointercancel=()=>{drag=null;render()};
 $('#draw').onclick=()=>{draw=!draw;render()};
 $('#undo').onclick=()=>{if(boxes.length>fixed)boxes.pop();render()};
 $('#save').onclick=()=>{
+ updateRequest();if($('#save').disabled)return;
  const a=document.createElement('a');a.download='bus-request.json';
  a.href=URL.createObjectURL(new Blob([JSON.stringify(request.banks?{...request,banks:edits}:edits[0],null,2)],{type:'application/json'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)

@@ -3,6 +3,7 @@ import {isDeepStrictEqual as equal} from 'node:util';
 import {boardRules,readEvidence} from './terminals.mjs';
 import {compareLanes,laneInputs,laneMap,laneNets,laneAudit} from './lanes.mjs';
 import {routeBus,recheckBus,routeBanks,verifyBusStages} from './bus.mjs';
+import {validateTiming} from './bus-time.mjs';
 const check=(v,msg)=>{if(!v)throw Error(msg)};
 const round=n=>+n.toFixed(6);
 const id=g=>g.channel+'/'+g.index;
@@ -115,8 +116,9 @@ export function busSelection(expected,provided){
   }
   return provided;
  }
- const fixed=({avoid,targetMil,toleranceMil,...rest})=>rest;
+ const fixed=({avoid,targetMil,toleranceMil,timing,...rest})=>rest;
  check(equal(fixed(expected),fixed(provided)),'请求超出已识别的网络、板图或布线参数');
+ if(Object.hasOwn(provided,'timing'))validateTiming(provided.timing,expected.nets);
  check(Number.isFinite(provided.targetMil)&&provided.targetMil>0&&Number.isFinite(provided.toleranceMil)&&
   provided.toleranceMil>0&&provided.toleranceMil<provided.targetMil,'需要有效的目标长度和容差');
  return provided;
