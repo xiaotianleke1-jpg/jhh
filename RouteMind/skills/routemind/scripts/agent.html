@@ -197,6 +197,11 @@ if(r.escape&&!r.failed&&(!t||t.escape)){
  if(r.escape.detours.length)el($('plan'),'p','关联改线　'+r.escape.detours.join('、'));
  if(v){
   el($('plan'),'p','孔边伸出 '+v.edges.join(' → ')+'　核对 '+v.drills+' 个钻孔、'+v.protectedGroups+' 组同网过孔。');
+  if(v.detours.some(q=>q.preserves)){
+   el($('plan'),'p','打开「查看联动改线与实测铜区」对照两版光绘。过孔共移动 '+v.relocated+' 个。');
+   for(const q of v.detours.filter(q=>q.preserves))
+    el($('plan'),'div',q.land+' 联动 '+q.net+'　'+(q.pad||'')+'　局部线长 '+q.oldMil+' → '+q.newMil+' mil');
+  }
   el($('plan'),'small','DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → ')+'。第二阶段为旧铺铜与改动图元的间距提示。');
  }
 }

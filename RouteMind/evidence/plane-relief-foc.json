@@ -1,0 +1,140 @@
+{
+  "sample": "FOC840 / second escape pass on the verified four-layer copy",
+  "status": "HOLD",
+  "items": [
+    "U700.26",
+    "U700.2"
+  ],
+  "moved": 2,
+  "added": 20,
+  "drills": 614,
+  "vias": 587,
+  "flashes": 2348,
+  "layers": 4,
+  "tracks": [
+    1441,
+    1461
+  ],
+  "overlaps": [
+    22,
+    20
+  ],
+  "edges": [
+    2,
+    0
+  ],
+  "drc": [
+    0,
+    31,
+    0,
+    0
+  ],
+  "ratlines": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "repoured": 49,
+  "outlines": 49,
+  "diskOnly": 1,
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "pins": 711,
+  "probeRows": 741,
+  "protectedGroups": 49,
+  "relocated": 5,
+  "linesRemoved": 12,
+  "sections": [
+    {
+      "land": "U700.2",
+      "net": "USART2_TX",
+      "layer": 16,
+      "mil": [
+        21.7042,
+        9.522
+      ]
+    },
+    {
+      "land": "U700.2",
+      "net": "NRST",
+      "layer": 16,
+      "mil": [
+        30.4813,
+        9.9347
+      ]
+    }
+  ],
+  "linesCreated": 32,
+  "detours": [
+    {
+      "net": "PWM_WL",
+      "oldMil": 305.224,
+      "newMil": 314.3711
+    },
+    {
+      "net": "VCC3V3",
+      "oldMil": 24.6063,
+      "newMil": 50.5648,
+      "travel": 49.6488,
+      "preserves": "VCC3V3",
+      "layer": 16,
+      "kind": "feed",
+      "land": "U700.26",
+      "pad": "C700.1"
+    },
+    {
+      "net": "USART2_TX",
+      "oldMil": 162.1168,
+      "newMil": 194.2001,
+      "travel": 27.2029,
+      "preserves": "VCC3V3",
+      "layer": 16,
+      "kind": "shift",
+      "land": "U700.2"
+    },
+    {
+      "net": "NRST",
+      "oldMil": 165.8391,
+      "newMil": 188.4665,
+      "travel": 16,
+      "preserves": "VCC3V3",
+      "layer": 16,
+      "kind": "anchor",
+      "land": "U700.2",
+      "pad": "C708.1"
+    },
+    {
+      "net": "SENS5_ADC",
+      "oldMil": 291.5071,
+      "newMil": 325.7498,
+      "preserves": "VCC3V3",
+      "layer": 16,
+      "kind": "jog",
+      "land": "U700.2"
+    }
+  ],
+  "stages": [
+    "source",
+    "before repour",
+    "repoured",
+    "reopened"
+  ],
+  "plotInsetMil": 14.1,
+  "supplyViaCount": 31,
+  "lockedViasUnchanged": 12,
+  "earlierTrialSectionsMil": [
+    {
+      "net": "USART2_TX",
+      "mil": 2.3363
+    },
+    {
+      "net": "NRST",
+      "mil": 2.686
+    }
+  ],
+  "productionApproved": false
+}

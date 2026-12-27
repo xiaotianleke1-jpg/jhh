@@ -17,7 +17,8 @@ aside{padding:10px}aside h2{margin:8px}
 button,select{font:inherit;color:inherit;border:1px solid #c7d4dc;border-radius:7px;background:white;cursor:pointer;padding:6px 12px}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #609ff1}
 button:hover{background:#f1f7f7}
-#items{max-height:470px;overflow:auto}
+#items{max-height:575px;overflow:auto}
+#cuts{margin-top:6px;font-size:13px}
 #items button{width:100%;text-align:left;display:block;border:1px solid transparent;padding:10px;margin-bottom:3px}
 #items small{display:block}#items b{overflow-wrap:anywhere}
 #items button[aria-current=true]{background:#e5f5f1;border-color:#66b8a8}
@@ -37,18 +38,27 @@ details{border-top:1px solid #e1e8ee;margin-top:10px;padding:12px}
 summary{cursor:pointer;font-weight:bold}#blocked{font-size:13px}
 @media(max-width:820px){main{grid-template-columns:1fr}#items{max-height:170px}}
 @media(max-width:550px){#views{grid-template-columns:1fr}article{padding:12px}}
+[hidden]{display:none!important}
+#plots{padding:10px 12px;margin-top:10px;background:#e8f6f2;border-radius:8px;color:#145f56}
+#plots label{font-size:14px}
+#group{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+#group button{font-size:13px;padding:4px 9px}
+#group button[aria-current=true]{border-color:#18635f;background:#e6f4f1}
 </style>
 <header><a href="index.html">← 返回检查报告</a><b>HOLD · 待人工复核</b></header>
 <h1>联合移孔与邻线对照</h1>
 <p id="summary"></p>
-<small>两幅图使用相同坐标。橙色为原线，绿色为候选，金色为当前焊盘，蓝色为同组其他改动。图中不显示铺铜，尺寸单位为 mil。</small>
+<small id="legend">两幅图使用相同坐标。橙色为原线，绿色为候选，金色为当前焊盘，蓝色为同组其他改动。试算不显示铺铜，尺寸单位为 mil。</small>
 <main>
 <aside><h2>逐项核对</h2><div id="items"></div><details><summary id="kept"></summary><div id="blocked"></div></details></aside>
 <article>
 <div class="row"><h2 id="title"></h2><label>铜层<select id="layer"><option value="0">全部相关层</option></select></label></div>
 <p id="info"></p><p id="pos"></p>
+<div id="group" aria-label="本次联动的走线"></div>
+<div id="plots" hidden><div class="row"><strong id="plotStatus"></strong><label><input id="wide" type="checkbox">显示关联供电孔</label></div>
+<small id="plotHint"></small><div id="cuts"></div></div>
 <div id="views"><figure><figcaption>修改前</figcaption><svg id="before" role="img" aria-label="原有走线"></svg></figure>
-<figure><figcaption>候选方案</figcaption><svg id="after" role="img" aria-label="拟改走线"></svg></figure></div>
+<figure><figcaption id="caption">候选方案</figcaption><svg id="after" role="img" aria-label="改动后的走线"></svg></figure></div>
 <p id="note"></p>
 <div class="row"><label><input type="checkbox" id="accept"><span id="ack"></span></label><button id="next">下一项 →</button></div>
 </article></main>
@@ -62,16 +72,33 @@ const data=/*DATA*/,request=data.request,rows=request.moves.concat(request.detou
 const $=id=>document.getElementById(id),scale=n=>n.toFixed(2),confirmed=new Set();
 const el=(p,tag,text)=>{const node=document.createElement(tag);node.textContent=text;p.append(node);return node};
 let current=0;
+const owner=t=>t.land||t.relief?.land||request.moves.find(q=>q.block===t.net)?.land;
+const related=t=>request.detours.find(q=>q.relief?.land===owner(t)&&q.relief)?.relief;
+const plot=t=>data.plots.find(q=>q.land===owner(t));
+const role=t=>t.land||t.relief?.pad||({shift:'移孔',jog:'绕行'})[t.relief?.kind]||'邻线';
+if(data.checked){
+ $('legend').textContent='暗绿色为选中层的同网铜区，金圈为需保留连接的供电孔。橙色为原线，亮绿色为改后走线，浅蓝为其他改动。单位为 mil。';
+ $('caption').textContent='重铺并重开后';
+ $('accept').parentElement.hidden=true;
+ document.querySelector('footer').hidden=true;
+ document.querySelector('aside h2').textContent='复检明细';
+ document.querySelector('h1').textContent='联动改线与实测铜区';
+}
 const layers=[...new Set(rows.flatMap(t=>[...t.before,...t.after].map(l=>l[0])))].sort((a,b)=>a-b);
 for(const l of layers)el($('layer'),'option',l===1?'顶层':l===2?'底层':'内层 L'+l).value=l;
 $('summary').textContent=request.moves.length+' 个目标孔，'+request.detours.length+' 条邻线。检查了 '+data.tries+' 组几何候选，使用 '+data.guards+' 组内层过孔预测铜区连通。';
 $('kept').textContent='保留原位的孔边问题（'+data.blocked.length+'）';
 for(const t of data.blocked)el($('blocked'),'p',t.land+'　'+t.reason);
+if(data.checked)$('summary').textContent='原板与重开副本的 Gerber 光绘对照。仅显示受影响的供电铜区。图中不包含电流、阻抗或回流仿真。';
 function draw(id,m){
  const svg=$(id),old=id==='before',layer=+$('layer').value;
  svg.replaceChildren();
  const xy=[...m.before,...m.after].flatMap(t=>[t[1],t[2]]);
  if(m.id)xy.push(m.from,m.to);
+ const region=plot(m);
+ const cuts=data.cuts.filter(t=>t.land===owner(m)&&t.layer===layer);
+ for(const t of cuts)for(const c of [t.before,t.after])if(c)xy.push(c.start,c.end);
+ if(region&&$('wide').checked)xy.push(region.before.xy,region.after.xy);
  const x=xy.map(p=>p[0]),y=xy.map(p=>p[1]);
  const cx=(Math.min(...x)+Math.max(...x))/2,cy=(Math.min(...y)+Math.max(...y))/2;
  const size=Math.max(86,Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y))+76;
@@ -85,9 +112,10 @@ function draw(id,m){
   shape('circle',{cx:p[0],cy:-p[1],r:d/2,fill});
   shape('circle',{cx:p[0],cy:-p[1],r:h/2,fill:'#0a1e2d'});
  }
- for(const [l,a,b,w,h] of data.tracks)if(show(l))l?line(a,b,w,l===1?'#38556a':'#30495f'):hole(a,w,h,'#608095');
+ if(region&&layer===region.layer)shape('polygon',{points:region[id].path.map(([x,y])=>x+','+-y).join(' '),fill:'#20726b','fill-rule':'evenodd'});
+ for(const [l,a,b,w,h] of data.tracks)if(show(l))l?line(a,b,w,l===1?'#38556a':'#435c70'):hole(a,w,h,'#608095');
  for(const p of data.pads)if(show(p.layer)){
-  const fill=p.label===m.land?'#ffd272':'#6c8291';
+  const fill=p.label===(m.land||m.relief?.pad)?'#ffd272':'#6c8291';
   if(p.vertices)shape('polygon',{points:p.vertices.map(([x,y])=>x+','+-y).join(' '),fill});
   else line(p.a,p.b,2*p.r,fill);
  }
@@ -96,34 +124,67 @@ function draw(id,m){
   for(const [l,a,b,w] of t[id])if(show(l))line(a,b,w,c);
   if(t.id)hole(old?t.from:t.to,t.diameter,t.hole,c);
  }
+ if(region&&layer===region.layer){
+  const {xy:[cx,cy],r}=region[id];
+  shape('circle',{cx,cy:-cy,r:r+3,fill:'none',stroke:'#ffcf64','stroke-width':size/145});
+  for(const t of cuts)if(t[id]){
+   const {start,end}=t[id];
+   line(start,end,size/175,'#ffdc7b');
+   for(const [x,y] of [start,end])shape('circle',{cx:x,cy:-y,r:size/190,fill:'white'});
+  }
+ }
 }
-function select(i){current=i;$('layer').value=0;render()}
+function select(i){current=i;$('layer').value=plot(rows[i])?.layer||0;$('wide').checked=false;render()}
 function render(){
  const m=rows[current];
  $('items').replaceChildren();
  rows.forEach((t,i)=>{
   const btn=el($('items'),'button','');btn.setAttribute('aria-current',i===current);
-  el(btn,'i',confirmed.has(i)?'✓':'');el(btn,'b',(t.land||'邻线')+' · '+t.net);
+  el(btn,'i',confirmed.has(i)?'✓':'');el(btn,'b',role(t)+' · '+t.net);
   el(btn,'small',t.land?'移位 '+scale(t.travel)+'　铜边净距 '+scale(t.clearance):'改线 '+scale(t.oldMil)+' → '+scale(t.newMil));
   btn.onclick=()=>select(i);
  });
- $('title').textContent=(m.land||'邻线')+' · '+m.net;
+ $('title').textContent=role(m)+' · '+m.net;
+ const r=related(m),reg=plot(m);
+ $('group').replaceChildren();
+ if(r)rows.forEach((t,i)=>{
+  if(owner(t)!==r.land)return;
+  const btn=el($('group'),'button',t.net);
+  btn.setAttribute('aria-current',i===current);btn.onclick=()=>select(i);
+ });
+ $('plots').hidden=!reg;
+ if(reg){
+  $('plotStatus').textContent='L'+reg.layer+' · '+reg.net+'　原有 '+reg.count+' 个孔仍在同一铜区';
+  $('plotHint').textContent=+$('layer').value===reg.layer?'轮廓取自制版光绘。试算参考避让距离 '+reg.inset+' mil。':'切换至内层 L'+reg.layer+' 查看供电铜区。';
+  const measures=data.cuts.filter(t=>t.land===owner(m)&&t.layer===+$('layer').value);
+  $('cuts').replaceChildren();
+  if(measures.length){
+   const value=t=>t?scale(t.mil):'未判定';
+   el($('cuts'),'b','黄色短线为两孔中心连线上穿过的铜宽。仅代表所示截面。');
+   for(const t of measures)el($('cuts'),'div',t.land+' 至 '+t.net+' 孔　'+value(t.before)+' → '+value(t.after)+' mil');
+  }
+ }
  $('info').textContent='走线合计 '+scale(m.oldMil)+' → '+scale(m.newMil)+'　线宽 '+[...new Set(m.after.map(t=>t[3]))].join(' / ')+(m.id?'　孔径 '+m.hole+'　外径 '+m.diameter:'');
  $('pos').textContent=m.id?'孔中心 ('+m.from.join(', ')+') → ('+m.to.join(', ')+')　移位 '+scale(m.travel):'保留两端固定接点';
  $('note').textContent=m.land?(m.block?'需要同时改走 '+m.block+'。':'无需邻线让位。')+(m.planes.length?'须重铺并核实原有铜区 '+m.planes.map(([l,n])=>'L'+l+' 的 '+n+' 个孔').join('、')+'。':'请核对接入位置。'):'关联孔位 '+request.moves.filter(t=>t.block===m.net).map(t=>t.land).join('、')+'。请特别检查改线后的信号回流和串扰。';
+ if(r){
+  const what={feed:'移开供电孔并保留原焊盘接点，请复核电容回路。',anchor:'保留内层原分支并调整线尾，请复核复位接线。',shift:'移动换层孔，检查两侧线宽和接点。',jog:'局部绕行，核对采样信号回流与串扰。'};
+  $('note').textContent=r.land+' 关联改动。'+(what[m.relief?.kind]||'需一起核对上方的关联网络。')+' 仅修改目标孔和直接挡线会使 L'+r.layer+' 的 '+r.net+' 存在断路风险。'+(reg?'':'重铺后须核实 '+r.count+' 个供电孔的连通关系。');
+ }
  $('ack').textContent='已核对 '+(m.land||m.net)+' 的改动';$('accept').checked=confirmed.has(current);
  $('count').textContent='已核对 '+confirmed.size+' / '+rows.length+' 项';
  $('save').disabled=confirmed.size!==rows.length;
  draw('before',m);draw('after',m);
 }
 $('layer').onchange=render;
+$('wide').onchange=render;
 $('next').onclick=()=>select((current+1)%rows.length);
 $('accept').onchange=e=>{if(e.target.checked)confirmed.add(current);else confirmed.delete(current);render()};
 $('save').onclick=()=>{
- if(confirmed.size!==rows.length)return;
+ if(data.checked||confirmed.size!==rows.length)return;
  const a=document.createElement('a');a.download='fanout.json';
  a.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}));a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 };
-render();
+select(0);
 </script></html>

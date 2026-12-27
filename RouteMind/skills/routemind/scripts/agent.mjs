@@ -386,6 +386,8 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     const verify=escape?verifyEscapes:signal?verifySignals:plane?verifyPlane:tree?verifyTrees:verifyMoves;
     const {verified:v,after,audit,review}=verify(src,data,schematic,request,candidate,saved,raw,isolated,last);
     if(escape){
+     if(request.detours.some(t=>t.relief))
+      page('fanout-checked.html','查看联动改线与实测铜区',escapePage(escapes,review));
      page('copper-checked.html','查看移孔后的铜区',copperPage(review,null));
      page('drills-checked.html','查看剩余孔边关系',drillPage(audit));
     }else if(signal)page('copper-checked.html','查看布线后的铜区',copperPage(review,null,null,v));

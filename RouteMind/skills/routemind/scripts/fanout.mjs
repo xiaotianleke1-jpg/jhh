@@ -1,74 +1,19 @@
 // Joint escape routing for protruding via drills and obstructing signal runs.
 import {isDeepStrictEqual as eq} from 'node:util';
-import {parseBoard,topology,lineDistance,protectedRoute,sha} from './copper.mjs';
-import {hit,separation} from './features.mjs';
+import {parseBoard,topology,lineDistance,sha} from './copper.mjs';
+import {separation} from './features.mjs';
 import {treeGrid} from './tree-grid.mjs';
-import {channelGrid} from './bus-grid.mjs';
+import {reachable,protectPlanes,plotInset,corridorCuts} from './plane-relief.mjs';
 import {reviewCopper} from './plane.mjs';
 import {verifyCopper} from './via-verify.mjs';
 import {readFileSync} from 'node:fs';
-import {doglegs} from './via-move.mjs';
 import {boardRules} from './terminals.mjs';
 
-const check=(ok,m)=>{if(!ok)throw Error(m)};
-const round=x=>+x.toFixed(4),roundPoint=p=>p.map(round);
-const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-const length=ts=>ts.reduce((s,t)=>s+dist(t.a,t.b),0);
-const gap=(p,q)=>lineDistance(p.a,p.b,q.a,q.b)-p.r-q.r;
-const sameLayer=(p,q)=>p.via||q.via||p.layer===q.layer;
-const near=(a,b)=>dist(a,b)<.0002;
-const line=(net,layer,width,a,b)=>({net,layer,a,b,r:width/2,via:false});
-const limits={clearanceMil:6,edgeMarginMil:12,keepoutMarginMil:12,protectNets:[]};
+import {check,round,roundPoint,dist,length,near,line,drill,around,segment,relocated,touches,
+ active,clears,conflict,planeMembership,guardNet} from './fanout-geometry.mjs';
+export {conflict};
 const head=l=>JSON.parse(l.slice(0,l.indexOf('||')));
 const body=l=>JSON.parse(l.slice(l.indexOf('||')+2).trim().replace(/\|$/,'')||'null');
-const drill=t=>t.value.holeDiameter;
-const around=(a,r)=>t=>t.left<=a[0]+r&&t.right>=a[0]-r&&t.low<=a[1]+r&&t.high>=a[1]-r;
-const segment=(a,q,w,layer,net)=>doglegs(a,q).map(p=>p.slice(1).map((v,i)=>line(net,layer,w,p[i],v)));
-const relocated=(v,p)=>({...v,a:p,b:p,left:p[0]-v.r,right:p[0]+v.r,low:p[1]-v.r,high:p[1]+v.r});
-const touches=(a,b)=>sameLayer(a,b)&&gap(a,b)<.001;
-function active(b,t){
- return t&&t.value.locked===false&&!t.value.groupId&&!t.value.partitionId&&!t.value.ruleName&&
-  !protectedRoute(b,t,limits)&&(t.via?t.value.viaType==='NORMAL'&&!t.value.unusedInnerLayers?.length&&
-  t.value.topSolderExpansion===null&&t.value.bottomSolderExpansion===null&&!t.value.propagationDelay:
-  t.type==='LINE'&&t.r*2>=5&&t.r*2<=16);
-}
-function clears(a,p,allowed){
- if(p.kind==='PAD'&&p.net===a.net){
-  if(!a.via&&allowed.has(p))return true;
-  return !a.via&&p.layer!==null&&p.layer!==a.layer||separation(a,p,lineDistance)>=2;
- }
- return hit(a,p,limits,lineDistance,true)===undefined;
-}
-export function conflict(a,t){
- if(!sameLayer(a,t))return false;
- if(a.via&&t.via&&dist(a.a,t.a)-(drill(a)+drill(t))/2<11.811-1e-7)return true;
- if(a.net===t.net)return a.via&&t.via&&gap(a,t)<6-1e-7;
- return gap(a,t)<(a.via||t.via?6:8)-1e-7;
-}
-function planeMembership(review,id){
- const result=[];
- for(const [layer,regions] of review.regions)for(const r of regions){
-  if(r.vias.some(v=>v.id===id))result.push({layer,net:r.net,ids:r.vias.map(t=>t.id).sort()});
- }
- return result;
-}
-function guardNet(ctx,net,planeOK=false){
- const {b,planes,selectors,design}=ctx,n=b.nets.get(net);
- const sel=selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',net]]));
- // Via dimensions never change. Only a size selector and direct copper
- // connections can coexist with the default track/clearance rules here.
- const known=Object.entries(sel?.ruleKeyValue??{}).every(([k,name])=>{
-  const value=ctx.rules.get(JSON.stringify(['RULE',k,name]))?.ruleContext;
-  if(!value)return false;
-  if(k==='RADIUS')return b.shapes.filter(t=>t.via&&t.net===net).every(t=>
-   t.r>=value.minRadius&&t.r<=value.maxRadius&&drill(t)/2>=value.minInner&&drill(t)/2<=value.maxInner);
-  return k==='COPPER'&&planeOK&&['sglPad','mulPad','track'].every(p=>value[p]?.isOpen&&
-   value[p].content.length&&value[p].content.every(c=>c.connType==='DIRECT'));
- });
- check(net&&n&&!n.differentialName&&!n.equalLengthGroupName&&!b.specialNets.has(net)&&
-  (planeOK||!planes.has(net))&&(!sel||!sel.parent&&known&&eq(sel.copperValue,{})&&eq(sel.innerPlaneValue,{}))&&
-  eq(design.netRule[net]?.ruleMap,{TrackPhysics:''}),'专用规则、铺铜或受保护网络 '+net);
-}
 function context(src,data,sch){
  const review=reviewCopper(src,data,sch),{b,audit}=review;
  check(!audit.status.rows.length&&!audit.status.rats.length&&data.drc.value.before.passed&&!audit.definitions&&
@@ -306,7 +251,7 @@ function requestFor(ctx,{jobs,detours},sch){
  return {action:'escape-vias',sha256:ctx.b.digest,schematicHash:sch.digest,
   moves:jobs.map(g=>({...routeInfo(g),land:g.j.land,block:g.block,
    clearance:round(separation(g.copper[0],g.pad,lineDistance)),planes:g.witnesses.map(t=>[t.layer,t.ids.length])})),
-  detours:detours.map(g=>({...routeInfo(g),anchors:g.ports.map(t=>[t.layer,t.at])}))};
+  detours:detours.map(g=>({...routeInfo(g),anchors:g.ports.map(t=>[t.layer,t.at]),...(g.relief?{relief:g.relief}:{})}))};
 }
 // Compare the partition of the original lands and all board vias. For
 // pours this is the trace-only partition, before adding the copper fills.
@@ -394,7 +339,10 @@ function chooseGroup(opts){
    }
   }
  }
- throw Error(why);
+ // Try moving a neighbouring anchor only after simpler alternatives fail.
+ const group=protectPlanes(ctx,escapeGroup(opts),guards);
+ predict(ctx,group,guards);
+ return {group,tries:tries+1,guards:guards.length,why};
 }
 export function escapeOptions(src,data,sch){
  const opts=escapeChoices(src,data,sch),{ctx,blocked}=opts;
@@ -424,51 +372,57 @@ export function verifyEscapes(src,data,sch,request,candidate,saved,raw,isolated,
  const {verified,after,audit}=verifyCopper({...plan,detours:request.detours},false,...arguments);
  const review=reviewCopper(isolated,last,sch);
  const protectedGroups=checkPlanes(plan.review.regions,review.regions);
+ const cuts=corridorCuts(plan.review,review,request);
  return {verified:{...verified,protectedGroups,relocated:plan.changed.length,linesRemoved:plan.removed.length,
-  linesCreated:plan.created.length,detours:request.detours.map(({net,oldMil,newMil,travel})=>({net,oldMil,newMil,...(travel?{travel}:{})})),
+  ...(cuts.length?{sections:cuts.map(t=>({land:t.land,net:t.net,layer:t.layer,mil:[t.before?.mil??null,t.after?.mil??null]}))}:{}),
+  linesCreated:plan.created.length,detours:request.detours.map(({net,oldMil,newMil,travel,relief})=>({net,oldMil,newMil,...(travel?{travel}:{}),
+   ...(relief?{preserves:relief.net,layer:relief.layer,kind:relief.kind,land:relief.land,...(relief.pad?{pad:relief.pad}:{})}:{})})),
   warning:'联合移孔只核对连接、规则和制版几何。需复核改道信号的回流路径、串扰、时序、电流和焊接工艺。'},
   after,audit,review};
 }
 
-// A prefilter, never evidence for approval. Model the space between
-// foreign wires/vias on an inner layer. If even the unobstructed plane
-// loses a path between original witnesses, do not offer that variant.
-export function reachable(board,layer,net,ids){
- const vias=board.shapes.filter(t=>t.via&&ids.has(t.id));
- check(vias.length===ids.size&&vias.every(t=>t.net===net),'铜区验证孔不完整');
- const zone={...board,shapes:board.shapes.filter(t=>t.net!==net),features:[],guards:[]};
- const {mask,W,index}=channelGrid(zone,[],{layer,stepMil:1.5,marginMil:60,widthMil:0,clearanceMil:8},vias.map(t=>t.a),true);
- const seeds=new Set(vias.map(t=>index(t.a)));
- const queue=new Int32Array(mask.length),start=index(vias[0].a);
- if(mask[start])return false;
- let a=0,b=1;
- queue[0]=start;mask[start]=1;
- while(a<b){
-  const p=queue[a++];
-  if(seeds.delete(p)&&!seeds.size)return true;
-  for(const k of [p-1,p+1,p-W,p+W])if(!mask[k]){mask[k]=1;queue[b++]=k}
- }
- return false;
-}
+export {reachable};
 function planeGuards(ctx){
  const guards=[];
  for(const [layer,regions] of ctx.review.regions)if(ctx.b.layers.get(layer)==='SIGNAL')
   for(const r of regions)if(r.vias.length>1){
    const ids=new Set(r.vias.filter(t=>t.via).map(t=>t.id));
-   if(ids.size>1&&reachable(ctx.b,layer,r.net,ids))guards.push({layer,net:r.net,ids});
+   if(ids.size<2)continue;
+   let clearance=plotInset(ctx.b,layer,r)??8;
+   if(!reachable(ctx.b,layer,r.net,ids,clearance)){
+    if(clearance===8||!reachable(ctx.b,layer,r.net,ids))continue;
+    clearance=8;
+   }
+   guards.push({layer,net:r.net,ids,clearance});
   }
  return guards;
 }
 function predict(ctx,group,guards){
  const removed=new Set(group.old),edited=[...group.jobs,...group.detours].flatMap(g=>g.copper);
  const board={...ctx.b,shapes:ctx.b.shapes.filter(t=>!removed.has(t)).concat(edited)};
- for(const {layer,net,ids} of guards){
+ for(const {layer,net,ids,clearance} of guards){
   if(![...group.old,...edited].some(q=>q.via||q.layer===layer))continue;
-  check(reachable(board,layer,net,ids),'内层铜区可能断开 '+net+' L'+layer);
+  check(reachable(board,layer,net,ids,clearance),'内层铜区可能断开 '+net+' L'+layer);
  }
 }
 
-export function escapePage({ctx,blocked,group,request,guards,tries}){
+export function reliefPlots(before,after,detours){
+ const plots=[];
+ for(const {relief:r} of detours){
+  if(!r||plots.some(p=>p.layer===r.layer&&p.net===r.net&&p.via===r.via))continue;
+  const trace=review=>{
+   const groups=review.regions.get(r.layer)?.filter(g=>g.net===r.net&&g.vias.some(t=>t.id===r.via));
+   check(groups?.length===1,'无法唯一定位联动铜区');
+   const region=groups[0],witness=region.vias.find(t=>t.id===r.via);
+   return {xy:witness.a,r:witness.r,path:region.path.map(roundPoint),count:region.vias.length};
+  };
+  const original=trace(before),final=trace(after);
+  check(original.count>=r.count&&final.count>=original.count,'联动铜区缺孔');
+  plots.push({...r,before:original,after:final});
+ }
+ return plots;
+}
+export function escapePage({ctx,blocked,group,request,guards,tries},verified){
  const {b}=ctx;
  const removed=new Set(group.old);
  const active=[...group.jobs,...group.detours].flatMap(g=>[...g.old,...g.copper]);
@@ -477,6 +431,8 @@ export function escapePage({ctx,blocked,group,request,guards,tries}){
  const visible=t=>t.left<box.right&&t.right>box.left&&t.high>box.low&&t.low<box.high;
  const tracks=b.shapes.filter(t=>!removed.has(t)&&visible(t)).map(t=>[t.via?0:t.layer,t.a,t.b,2*t.r,t.via?drill(t):0]);
  const pads=b.features.filter(f=>f.kind==='PAD'&&visible(f)).map(({label,layer,vertices,a,b,r})=>({label,layer,vertices,a,b,r}));
- const payload=JSON.stringify({request,pads,tracks,blocked,guards,tries}).replaceAll('<','\\u003c');
+ const plots=verified?reliefPlots(ctx.review,verified,request.detours):[];
+ const cuts=verified?corridorCuts(ctx.review,verified,request):[];
+ const payload=JSON.stringify({request,pads,tracks,blocked,guards,tries,plots,cuts,checked:!!verified}).replaceAll('<','\\u003c');
  return readFileSync(new URL('./fanout.html',import.meta.url),'utf8').replace('/*DATA*/',()=>payload);
 }
