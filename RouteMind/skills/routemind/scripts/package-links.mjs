@@ -20,7 +20,7 @@ export function viaProbeNets(b){
  const names=b.features.filter(t=>t.kind==='FP_VIA'&&b.nets.has(t.net)&&t.net).map(t=>t.net);
  if(names.length)return [names.includes('GND')?'GND':names[0]];
 }
-function records(b){
+export function records(b){
  const index=new Map(),fills=new Map();
  let pcb=false;
  for(const [i,l] of b.rows.entries()){

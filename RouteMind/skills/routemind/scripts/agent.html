@@ -170,7 +170,12 @@ if(r.packages&&!r.failed&&(!t||t.packages)){
   $('result').textContent=m?m.warning:'打开「核对封装过孔与显示字段」，逐孔确认后导出请求。原理图引脚匹配仍可能存在封装内短路。';
   $('why').textContent=m?(m.poured?'请复核 poured 副本，rebuild 是重铺中间文件。':'请复核 trial 副本。'):'普通试修不修改过孔网络。';
  }
- el($('plan'),'p','封装过孔 '+a.embedded+' 个 · 原生格式错误 '+(m?m.format.join(' → '):a.format)+' 项，含 '+a.references+' 项封装过孔引用提示。');
+ if(a.floating){
+  $('title').textContent=m?'封装过孔已恢复网络，格式待复核':a.changes+' 个封装过孔在编辑器中没有网络';
+  if(!m)$('result').textContent='打开「核对封装空网过孔」，逐个检查焊盘与铺铜。恢复原生连接预计会新增 '+a.changes+' 项格式错误。';
+  else el($('plan'),'p','空网过孔 '+m.floating.join(' → ')+'　DRC '+m.drc.join(' → ')+'　制版输出一致 '+m.unchanged+' / '+m.files);
+ }
+ el($('plan'),'p','封装过孔 '+a.embedded+' 个 · 原生格式错误 '+(m?m.format.join(' → '):a.format)+' 项，含 '+(m?.references??a.references)+' 项封装过孔引用提示。');
  if(m)el($('plan'),'small','修正 '+m.corrected.length+' 个过孔网络，补齐 '+m.settings+' 个字段，核对 '+m.drills+' 个钻孔及 '+m.flashes+' 次过孔曝光。');
  else if(a.fields)el($('plan'),'small','可单独确认 '+a.fields+' 个缺失字段，保留原有映射。');
 }

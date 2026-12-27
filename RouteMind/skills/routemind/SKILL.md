@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+即使没有飞线，封装过孔也可能在宿主中丢失网络。若发现「核对封装空网过孔」，逐个核实原理图、焊盘、铜区和原生过孔。明确告知恢复网络会产生封装引用格式错误。收到逐孔确认及兼容性确认的 `restore-via-nets.json` 后用 `--request` 和 `--repour` 在独立副本试修。报告 DRC、格式错误和制版对照，保留 HOLD。详见[空网过孔复核](../../FLOATING.md)。
+
 封装过孔与焊盘异网时，核对 `package-links.html` 的图页、网络、飞线和孔位。请用户逐孔确认，显示字段另选。收到确认的 `package-links.json` 后使用 `--request` 和 `--repour` 修正并重开。仅补显示字段无需重铺。保留 `REF_DANGLING` 及原记录，报告剩余问题。详见[封装过孔复核](../../PACKAGE.md)。
 
 已有顶层分支时先只检查。若生成「保留原线并续布」，引导用户核对保留的图元和两类出口。若需避让，用 `node scripts/signal-replan.mjs "检查目录" "wire-zones.json" "新方案.html"` 离线重算。避让框请求只能预览。用户确认新方案并导出 `wire-signals.json` 后才可执行 `--request` 和 `--repour`。报告锁定图元数、重开后实测净距、飞线、DRC 及遗留问题。详见[保留出线](../../LEADS.md)。

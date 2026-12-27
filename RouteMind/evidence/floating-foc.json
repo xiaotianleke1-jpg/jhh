@@ -1,0 +1,43 @@
+{
+  "status": "HOLD",
+  "source": "2694e1a6464e1863e7298a695c07f63a4d16682b411a5dc409009cd38297a075",
+  "candidate": "9851e9b7b40bdf4f93e30ecc5d3ad0a13cf6716d2b41492c5fc39d7567091b9f",
+  "settings": 0,
+  "format": [
+    0,
+    12
+  ],
+  "floating": [
+    12,
+    0
+  ],
+  "references": 12,
+  "embedded": 12,
+  "drills": 612,
+  "vias": 585,
+  "layers": 4,
+  "flashes": 2340,
+  "tracks": 1438,
+  "diskOnly": 1,
+  "pads": 718,
+  "pins": 711,
+  "probeRows": 741,
+  "files": 17,
+  "unchanged": 17,
+  "drc": [
+    36,
+    0,
+    0,
+    0
+  ],
+  "ratlines": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "changedRows": 12,
+  "matchedPriorBoard": true,
+  "repoured": 49,
+  "outlines": 49
+}

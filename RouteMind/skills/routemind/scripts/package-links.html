@@ -22,7 +22,7 @@ input{width:18px;height:18px;accent-color:#096960;flex-shrink:0}#save{width:100%
 <small id="legend"></small><div id="links"></div>
 </section>
 <aside><h2 id="caption"></h2><div id="actions"></div>
-<h2 style="margin-top:18px">缺失字段</h2><div id="fields"></div>
+<h2 id="field-title" style="margin-top:18px">缺失字段</h2><div id="fields"></div>
 <label id="opt"><input id="settings" type="checkbox"> 同时补齐以上字段</label>
 <button id="save" disabled>导出修正请求</button>
 <p id="help"></p><div id="status"></div></aside></main>
@@ -32,14 +32,14 @@ input{width:18px;height:18px;accent-color:#096960;flex-shrink:0}#save{width:100%
 const {summary:s,groups,request:r,verified:v}=/*DATA*/;
 const $=id=>document.getElementById(id);
 const el=(e,tag,text)=>{const a=document.createElement(tag);a.textContent=text;e.append(a);return a};
-const boxes=[];
+const boxes=[],assigned=t=>t.from||'空网';
 $('stats').textContent=groups.length+' 个焊盘 · '+s.embedded+' 个封装过孔 · '+s.references+' 项引用提示 · '+s.drills+' 个钻孔';
 $('legend').textContent=v?'绿色为复检后的过孔，金色外圈表示本次修正。':'绿色为同网过孔，橙色为已核对的异网接触。';
 const fixed=t=>t.from!==t.to;
 function show(i){
  const g=groups[i],svg=$('map');svg.replaceChildren();$('links').replaceChildren();
  [...$('groups').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
- $('detail').textContent=g.land+'　'+g.net+' · '+g.pages.join('、')+' · 焊盘 '+g.size.join(' × ')+' mil';
+ $('detail').textContent=g.land+'　'+g.net+' · '+g.pages.join('、')+' · 焊盘 '+g.size.map(x=>+x.toFixed(4)).join(' × ')+' mil';
  const [w,h]=g.size;
  svg.setAttribute('viewBox',[-w/2-12,-h/2-12,w+24,h+24].join(' '));
  function mark(tag,obj){
@@ -54,7 +54,7 @@ function show(i){
   if(v&&fixed(t))circle(t.width/2+1.6,'#ffcc6b');
   circle(t.width/2,color);circle(t.hole/2,'#112b3b');
   mark('text',{x,y:y+1.35,fill:'white','text-anchor':'middle','font-size':3.8}).textContent=t.local;
-  const row=el($('links'),'div',t.label+'　'+t.from+(fixed(t)?' → '+t.to:'')+'　·　孔径 '+t.hole+' mil'+(t.flagged?'　·　引用提示':''));
+  const row=el($('links'),'div',t.label+'　'+assigned(t)+(fixed(t)?' → '+t.to:'')+'　·　孔径 '+t.hole+' mil'+(t.flagged?'　·　引用提示':''));
   if(fixed(t)&&!v)row.className='warn';
  }
 }
@@ -70,12 +70,13 @@ for(const t of r.changes){
   const b=el(line,'input','');b.type='checkbox';boxes.push(b);
   b.onchange=()=>{
    const i=groups.findIndex(g=>g.land===t.land);
-   $('groups').children[i].textContent=t.land+(b.checked?' · 已确认':' · 待确认');
+   const ready=r.changes.every((q,j)=>q.land!==t.land||boxes[j].checked);
+   $('groups').children[i].textContent=t.land+(ready?' · 已确认':' · 待确认');
    show(i);enable();
   };
  }
- const a=el(line,'span',t.label+'　'+t.from+' → '+t.to);
- el(a,'small','依据 '+t.land+' · 同封装间距冲突与飞线端点');
+ const a=el(line,'span',t.label+'　'+assigned(t)+' → '+t.to);
+ el(a,'small','依据 '+t.land+(s.floating?' · 焊盘和铺铜共 '+t.conflicts+' 项接触冲突':' · 同封装间距冲突与飞线端点'));
 }
 for(const f of r.fields)el($('fields'),'p',f.label+'　'+(f.value===''?'空字符串':f.value?'显示':'隐藏')+' · 第 '+f.line+' 行');
 if(!r.fields.length)$('fields').textContent=s.fields?'已保留原显示设置。':'无需补齐。';
@@ -90,11 +91,26 @@ if(v){
  $('title').textContent='封装过孔与显示字段已复检';
  $('proof').textContent='修正 '+v.corrected.length+' 孔 · 补齐 '+v.settings+' 个字段 · 飞线 '+v.ratlines.join(' → ')+' · DRC '+v.drc.join(' → ')+' · 制版输出一致 '+v.unchanged+' / '+v.files;
 }
+if(s.floating){
+ $('title').textContent=v?'封装过孔已恢复网络 · 仍需核对格式':'封装过孔在编辑器中没有网络';
+ $('stats').textContent=groups.length+' 个焊盘 · '+s.embedded+' 个封装过孔 · '+s.drills+' 个钻孔 · '+(v?'格式错误 '+v.format.join(' → '):'预计新增 '+r.acceptReferences+' 项格式错误');
+ $('field-title').textContent='版本兼容性';
+ $('fields').textContent=v?'副本已恢复 PAD_NET。原生过孔和器件映射均已读回目标网络。格式检查仍报告 '+v.references+' 项 REF_DANGLING。':
+  '文件中的 FOOTPRINT_NET 写有目标网络，但原生过孔和器件映射均为空。恢复 PAD_NET 后会新增 '+r.acceptReferences+' 项 REF_DANGLING 格式错误。仅在新副本中尝试。';
+ $('status').textContent=v?'原生格式错误 '+v.format.join(' → ')+' 项，保持 HOLD。':'原生格式错误 '+s.format+' 项，DRC '+s.drc+' 项，飞线 '+s.ratlines+' 条。';
+ $('legend').textContent=v?'金色外圈表示已复核网络的孔。':'橙色为原生网络为空的孔。切换焊盘核对所有孔位。';
+ document.querySelector('footer').textContent='文件能通过格式检查，过孔仍可能没有网络。请保留原工程，核对编辑器版本、回流、散热和填孔工艺。';
+ if(!v){
+  const label=el($('fields'),'label',''),box=el(label,'input','');
+  box.type='checkbox';box.id='compat';box.onchange=enable;boxes.push(box);
+  label.append(' 知悉新增格式错误，同意在副本试修');
+ }
+}
 $('save').onclick=()=>{
  enable();if(v||$('save').disabled)return;
  const copy={...r,fields:$('settings').checked?r.fields:[]};
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(copy,null,2)],{type:'application/json'}));
- link.download='package-links.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+ link.download=s.floating?'restore-via-nets.json':'package-links.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };
 show(0);
 </script></html>

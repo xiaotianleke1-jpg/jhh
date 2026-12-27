@@ -18,6 +18,7 @@ import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from 
 import {viaOptions,movePage,planMoves} from './via-move.mjs';
 import {verifyMoves,verifyTrees} from './via-verify.mjs';
 import {viaProbeNets,packagePlan,packagePage,verifyPackage} from './package-links.mjs';
+import {floatingPlan,verifyFloating} from './floating-vias.mjs';
 import {wireOptions,wirePlan,verifySignals} from './wire-signals.mjs';
 import {reviewCopper,planePlan,verifyPlane} from './plane.mjs';
 import {copperPage} from './copper-page.mjs';
@@ -84,7 +85,15 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     }
    }
    const viaConflict=report.errors.some(e=>e.type==='Clearance Error in the same footprint'&&e.kind==='SMD Pad to Via');
-   if(!original.issues.length&&!original.channels.length&&data.cam&&viaProbeNets(b)&&!map&&
+   if(viaConflict&&!map&&b.rows.some(l=>l.startsWith('{"type":"FOOTPRINT_NET"'))&&(!request||request.action==='restore-via-nets')){
+    packages=attempt('封装空网过孔',()=>floatingPlan(src,data,schematic));
+    if(packages){
+     report.packages=packages.view.summary;
+     report.actions.push({type:packages.request.action,items:packages.request.changes.map(t=>t.label)});
+     page('package-links.html','核对封装空网过孔',packagePage(packages));
+    }
+   }
+   if(!packages&&!original.issues.length&&!original.channels.length&&data.cam&&viaProbeNets(b)&&!map&&
       (viaConflict||!report.drc&&!report.ratlines)&&(!request||request.action==='package-links')){
     packages=attempt('封装过孔与显示属性',()=>packagePlan(src,data,schematic));
     if(packages){
@@ -240,11 +249,12 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     failure=e;report.failed=true;
     report.notes.push({title:label+'未通过，请勿使用试验文件',reason:message(e)});
    }
-  }else if(request?.action==='package-links'){
+  }else if(['package-links','restore-via-nets'].includes(request?.action)){
    try{
-    check(packages,'没有已核实的封装过孔或显示请求');
+    const floating=request.action==='restore-via-nets';
+    check(packages?.request.action===request.action,'没有已核实的封装过孔或显示请求');
     unchanged();
-    const {candidate}=packagePlan(src,data,schematic,request);
+    const {candidate}=(floating?floatingPlan:packagePlan)(src,data,schematic,request);
     check(!request.changes.length||repour,'修正封装过孔网络需要重铺并重开复检');
     save('selected.json',request);
     let rebuilt;
@@ -259,7 +269,7 @@ export function runAgent(input,{out,trial=false,request,inspect=inspectCopy,repo
     const last=inspect(join(dir,tag),meta,board,viaProbeNets(parseBoard(board)),undefined,true,schematic).data;
     for(const [k,v] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(v));
     unchanged();
-    const {verified:v,after,review}=verifyPackage(src,data,schematic,request,candidate,last,rebuilt);
+    const {verified:v,after,review}=(floating?verifyFloating:verifyPackage)(src,data,schematic,request,candidate,last,rebuilt);
     page('package-checked.html','查看封装复检结果',packagePage({...packages,request},v));
     page('copper-checked.html','复检后的铜区和封装过孔',copperPage(review));
     save(tag+'/verified.json',v);save('recheck.json',v);
