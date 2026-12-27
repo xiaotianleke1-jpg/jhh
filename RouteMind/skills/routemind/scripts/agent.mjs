@@ -21,6 +21,7 @@ import {busPage} from './bus.mjs';
 import {pairScan} from './pairs.mjs';
 import {sha,parseBoard} from './copper.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
+import {identityPlan,verifyIdentity,identityPage} from './identifiers.mjs';
 import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
 import {viaOptions,movePage,planMoves} from './via-move.mjs';
 import {escapeOptions,escapePage,verifyEscapes} from './fanout.mjs';
@@ -304,6 +305,20 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }
   });
  }
+ const identityRequest=request?.action==='repair-identifiers';
+ let identities;
+ if(!draftStep&&schematic&&data.pair&&cam&&!report.ratlines&&
+    (identityRequest||!request&&!trial&&report.errors.some(t=>t.type==='Netlist Error')&&
+     (!original||original.issues.length&&original.channels.length))){
+  identities=attempt('转换工程标识复核',()=>identityPlan(src,data,schematic,request));
+  if(identities){
+   const {summary:s,channels,devices}=identities.view;
+   report.identifiers=s;
+   if(s.devices||s.eligible)report.actions.push({type:'repair-identifiers',
+    items:[...new Set([...devices,...channels].map(c=>c.ref))]});
+   page('identifiers.html','核对器件标识与引脚差异分类',identityPage(identities));
+  }
+ }
  const askedBus=!!request&&Array.isArray(request.nets);
  let mounts;
  if(!schematic&&!report.ratlines&&cam?.cases.some(c=>c.kind==='SLOT_REVIEW')&&(!request||request.action==='recess-mounts')){
@@ -377,7 +392,26 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  let failure;
  if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
-  if(memoryRequest){
+  if(identityRequest){
+   try{
+    check(identities?.candidate,'请核对器件标识、实际引脚和请求条件');
+    const {candidate}=identities;
+    save('selected.json',request);unchanged();
+    log('重开标识修正副本，对照全部网络、器件、DRC 和制版文件');
+    const last=inspect(join(dir,'trial'),meta,candidate,map?laneNets(map):witness,undefined,true,schematic);
+    for(const [k,v] of Object.entries(last.data))save('trial/host-'+k+'.json',JSON.stringify(v));
+    unchanged();
+    const checked=verifyIdentity(src,data,schematic,request,candidate,last.data),v=checked.verified;
+    page('identifiers-checked.html','标识修正结果与仍待复核的引脚',identityPage(checked,v));
+    page('schematic-checked.html','修正后严格对照全部引脚',schematicPage(checked.strict));
+    save('recheck.json',v);
+    report.trial={type:request.action,items:[...new Set([...request.devices,...request.channels].map(t=>t.ref))],
+     hash:v.hash,drc:v.after.drc,ratlines:0,identifiers:v,warning:v.warning};
+    if(repour)report.notes.push({title:'未重铺',reason:'只变更器件标识，保留原有铜图元和所有铺铜缓存。'});
+   }catch(e){
+    failure=e;report.failed=true;report.notes.push({title:'标识修正未通过，请勿使用中间文件',reason:message(e)});
+   }
+  }else if(memoryRequest){
    try{
     check(repour&&restore&&equal(request,restore.request.command),'请选用同一工程导出的断点请求，并启用重铺复检');
     const {candidate}=restore,all=laneNets(map);

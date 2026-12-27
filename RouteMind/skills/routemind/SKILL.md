@@ -63,6 +63,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 ## 未布的内存总线
 
+转换工程提示「器件属性重复」时，查看[标识修正与引脚分类](../../IDENTIFIERS.md)。区分同端点异名、缺脚、无编号、焊盘模型和图页差异。器件标识修正仅在用户选择并确认相应范围时使用 --request jhh-identifiers.json。在 trial 副本复核保留通道、网表、铜图元和制版文件，说明保留的 DRC 和原理图提示。此流程不修改引脚或铺铜。
+
 若原理图对照页有「按原理图恢复焊盘网络」，先向用户说明每个错接引脚的位置、旧网、目标网络、接触的铜线或铺铜及判断局限。仅在用户核实原理图意图并逐脚确认后，使用导出的 `--request "restore-pads.json"`。普通 `--trial` 不会代替确认。获准重铺时追加 `--repour`。只读取 trial.type 为 restore-pads 且有 recheck.json 的复检结果，核对飞针变化、剩余通道差异、格式告警及其他制版输出。若有 poured/verified.json，复核 poured 工程。若有通道差异，保持独立流程，不能混改。任何失败均不使用中途副本，不将 HOLD 当作生产许可。
 
 若报告含 drills，打开 drills.html 核对板级与封装过孔、孔边伸出和共享封装实例。说明板级过孔与贴片焊盘的零直径孔字段相互独立。仅在用户确认各组引脚和所有受影响器件后，使用复核页导出的 `--request "smd-holes.json"` 在新副本试修，保留原铺铜。复核 trial.type 为 smd-holes、recheck.json、drills-checked.html 和残留格式报错。不要据此移动过孔、删除封装映射、豁免通用检查或承诺可投产。

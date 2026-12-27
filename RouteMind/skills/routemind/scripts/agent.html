@@ -307,6 +307,14 @@ if(r.memoryBreaks&&!r.failed){
  if(m.unwired)el($('plan'),'p','本轮将 '+m.unwired+' 条未布线与 '+m.count+' 条内层断线一起处理。请从同一页面导出全部调整。');
  if(v)el($('plan'),'p','保留 '+v.retained.records+' 条原有线孔记录，核对 '+v.controlledNets+' 条内存线。仍有 '+v.baseline+' 项既有错误。');
 }
+if(r.identifiers&&!r.failed&&(!t||t.identifiers)){
+ const s=r.identifiers,v=t?.identifiers;
+ $('title').textContent=v?'已复核器件标识，网络差异仍待处理':'核对转换工程的器件标识';
+ $('result').textContent=v?'重复标识 '+s.devices+' → 0　通道差异 '+s.channels+' → '+v.after.channels+'　'+v.files+' 份制版输出核对一致':
+  s.devices+' 组重复标识，'+s.channels+' 处通道差异。可选择修正其中 '+s.eligible+' 处通道。';
+ $('why').textContent=v?v.warning:'打开标识复核页查看未配对引脚、同端点异名和图页差异。仅在明确导出请求后修改副本。';
+ el($('plan'),'p','引脚提示 '+s.pins+' 条，其中双网表差异 '+(s.stats.mismatch??0)+' 条。另有 '+s.sheets+' 条图页记录需复核。');
+}
 $('search').oninput=render;render();
 </script>
 </html>

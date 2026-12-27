@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 工程标识复核</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f5f6;color:#153138;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;margin:0}
+header{background:#0d3136;color:white}main,header div{max-width:1250px;margin:auto;padding:24px 30px}
+header div,.bar,nav,footer,.metrics{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header div,.bar{justify-content:space-between}
+header b{font-size:21px}header span{color:#ffda98}h1,h2,p{margin:0}h1{font-size:27px}h2{font-size:17px}
+small,.sub{font-size:14px;color:#49656b}section,aside,article{background:#fff;border:1px solid #d5e1e3;border-radius:12px}
+.metrics{margin:19px 0}article{padding:14px 18px;flex:1;min-width:155px}strong{display:block;font:600 23px/1.5 Consolas,monospace}
+button,input{font:inherit;color:inherit}input[type=checkbox]{accent-color:#0f7668;width:17px;height:17px;vertical-align:middle}
+button,input[type=search]{border:1px solid #c4d5d9;background:white;border-radius:7px;padding:6px 12px;max-width:100%}
+input[type=search]{width:295px}button{cursor:pointer}button:disabled{opacity:.48;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #e19228}button[aria-pressed=true],#save{background:#09695e;color:white;border-color:#09695e}
+section,aside{padding:19px 21px;margin-top:16px}nav{margin:15px 0;gap:7px}nav button{font-size:14px}
+.scroll{overflow:auto;max-height:430px;margin:12px 0 7px;border:1px solid #e1e8ea;border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:700px;font-size:14px}
+td,th{text-align:left;padding:10px 12px;border-bottom:1px solid #e6eeee;word-break:break-word;max-width:360px}
+th{background:#eef5f6;color:#415c60;position:sticky;top:0;z-index:1}td:first-child{font-weight:600;white-space:nowrap}
+td:nth-child(2),td:nth-child(3){font-family:Consolas,monospace}tbody tr:hover{background:#f1f9f7}
+aside{background:#fff9ec;border-color:#e6d6b8}footer{justify-content:space-between;margin-top:13px}
+#approve{margin-top:11px;display:block}#notes{background:#e7f2f1;padding:10px 14px;border-radius:7px}#explain{color:#48666b}
+[hidden]{display:none!important}@media(max-width:680px){main,header div{padding:15px}section,aside{padding:14px}article{min-width:42%;padding:10px}strong{font-size:20px}h1{font-size:23px}input[type=search]{width:100%}}
+</style>
+<header><div><b>jhh　/　工程标识复核</b><span>HOLD　待工程确认</span></div></header>
+<main>
+<h1 id="heading">核对器件标识与引脚</h1><p id="meta" class="sub"></p>
+<div class="metrics" id="metrics"></div>
+<section>
+<div class="bar"><h2>逐项核对</h2><input type="search" id="query" placeholder="搜索位号、网络、图页或标识" aria-label="筛选当前分类"></div>
+<nav id="tabs" aria-label="按证据分类"></nav>
+<p id="explain"></p>
+<div class="scroll"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<div class="bar"><small id="count" aria-live="polite"></small><div id="choose" hidden><button id="all">选中筛选结果</button> <button id="none">取消筛选结果</button></div></div>
+</section>
+<aside id="request" hidden>
+<h2>生成副本试修请求</h2>
+<p id="scope"></p>
+<label id="approve"><input type="checkbox" id="confirm"> 我已检查保留的器件标识和所选通道，仅在独立副本试修。</label>
+<footer><small>更换选择后需重新确认。将导出的 JSON 拖到 jhh.cmd，选择同一份原始工程。</small><button id="save" disabled>导出标识请求</button></footer>
+</aside>
+<section><p id="notes"></p><p class="sub">图页按器件归属列出。一个器件可横跨多页。坐标单位为 mil。标识修正不改变任何焊盘网络、器件位置、走线和铺铜，无法消除既有的跨网铜桥或缺脚问题。</p></section>
+</main>
+<script>
+'use strict'
+const {view,template,verified}=/*DATA*/
+const $=id=>document.getElementById(id),s=view.summary
+const make=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
+const txt=(id,v)=>$(id).textContent=v
+txt('meta',s.components+' 个器件　/　'+s.physical+' 个实体焊盘　/　'+s.drc+' 项原生 DRC 错误')
+const metric=(title,value)=>{const e=make('article');e.append(make('small',title),make('strong',value));$('metrics').append(e)}
+const delta=k=>verified?verified.before[k]+' → '+s[k]:s[k]
+metric('重复器件标识',delta('devices'));metric('通道差异',delta('channels'));metric('引脚提示',s.pins);metric('图页提示',s.sheets)
+const columns=['位号 / 引脚','原理图网络','PCB 网络','实际焊盘与图页']
+const information=[
+ ['devices','重复属性','两条隐藏 Device 值与双网表相同。仅清除无外部引用的短标识，保留带父级前缀的记录。',['位号','将清除的短标识','保留的完整标识','相同器件值与图页']],
+ ['channels','可选通道','仅列出身份、逻辑引脚、实体焊盘与全网端点均相符的器件。按需选择，初始不选。',['位号','当前通道','图纸通道','引脚和图页']],
+ ['blocked','暂不修正','以下器件未通过全部条件。不能通过编辑请求绕过检查。',['位号','当前通道','图纸通道','暂缓原因与图页']],
+ ['mismatch','双网表差异','优先检查有编号引脚缺失、实际接线或端点集合不同的网络。缺失与空网单独标明。'],
+ ['sheet','图页待查','这些图页记录没有对应的原生网表器件，未确认同时排除 PCB 和物料表。',['位号','唯一标识','状态','图页']],
+ ['model','焊盘待查','两表的逻辑网络一致，本地基础几何模型未完全对应。下方保留独立原生读取的焊盘供复核。'],
+ ['anonymous','无编号','无编号且空网的焊盘需要对照封装用途。不得自动赋予引脚编号。'],
+ ['alias','同端点异名','自动生成的两个网络名称不同，但完整的器件和引脚集合相同。名称仍按原样保留。'],
+ ['excluded','图页明确排除','图页明确将 Convert to PCB 和 Add into BOM 设为 no。仍保留在严格对照中。',['位号','唯一标识','状态','图页']]
+]
+const chosen=new Set(),groups=Object.groupBy([...view.pins,...view.extra],t=>t.kind)
+let active,filtered=[]
+function selectedRequest(){
+ if(!template||!$('confirm').checked)return null
+ const channels=template.channels.filter(t=>chosen.has(t.uid))
+ return channels.length||template.devices.length?{...template,channels}:null
+}
+function update(change){
+ if(change)$('confirm').checked=false
+ txt('scope','本次包含 '+s.devices+' 组重复属性和 '+chosen.size+' 处已选通道。重复属性需整批核对，清除后才能运行严格全板检查。')
+ $('save').disabled=!selectedRequest()
+}
+function choose(items,on){
+ for(const t of items)if(on)chosen.add(t.uid);else chosen.delete(t.uid)
+ update(true)
+}
+function columnsFor(t){
+ const pages=t.pages.join('、')
+ if(active==='devices')return [t.ref,t.remove,t.retain,t.value+' · '+pages]
+ if(active==='channels'||active==='blocked')return [t.ref,t.from,t.to,(t.reason||t.pins+' 个引脚')+' · '+pages]
+ if(active==='excluded'||active==='sheet')return [t.ref,t.uid,active==='excluded'?'不进 PCB 和 BOM':'人工确认',pages]
+ const net=n=>n===null?'［缺失］':n||'［空网］'
+ const xy=t.points.map(p=>p.kind+' ('+p.xy.map(n=>n.toFixed(2)).join(', ')+')').join(' / ')
+ return [t.ref+'.'+(t.num||'无编号'),net(t.sch),net(t.pcb),(xy?xy+' · ':'')+pages]
+}
+function render(){
+ const [,title,help,labels]=information.find(t=>t[0]===active),list=view[active]??groups[active]??[]
+ const q=$('query').value.trim().toLowerCase()
+ filtered=list.filter(t=>!q||columnsFor(t).join(' ').toLowerCase().includes(q))
+ const header=make('tr');for(const label of labels??columns)header.append(make('th',label))
+ $('head').replaceChildren(header);$('body').replaceChildren()
+ const allowed=active==='channels'&&!!template
+ $('choose').hidden=!allowed
+ for(const item of filtered){
+  const tr=make('tr')
+  for(const [i,value] of columnsFor(item).entries()){
+   const td=make('td',value)
+   if(!i&&allowed){
+    const select=make('input');select.type='checkbox';select.checked=chosen.has(item.uid)
+    select.setAttribute('aria-label','修正 '+item.ref)
+    select.onchange=()=>choose([item],select.checked)
+    td.prepend(select)
+   }
+   tr.append(td)
+  }
+  $('body').append(tr)
+ }
+ document.querySelector('.scroll').scrollTop=0
+ txt('count',title+'　显示 '+filtered.length+' / '+list.length)
+ txt('explain',help)
+ for(const button of $('tabs').children)button.setAttribute('aria-pressed',String(button.dataset.kind===active))
+}
+for(const [kind,title] of information){
+ const n=(view[kind]??groups[kind]??[]).length
+ if(!n)continue
+ active??=kind
+ const button=make('button',title+' '+n);button.dataset.kind=kind
+ button.onclick=()=>{active=kind;$('query').value='';render()}
+ $('tabs').append(button)
+}
+$('query').oninput=render
+$('all').onclick=()=>{choose(filtered,true);render()}
+$('none').onclick=()=>{choose(filtered,false);render()}
+$('confirm').onchange=()=>update(false)
+$('save').onclick=()=>{
+ const req=selectedRequest();if(!req)return
+ const a=make('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(req,null,2)],{type:'application/json'}))
+ a.download='jhh-identifiers.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('request').hidden=!template||!(s.eligible||s.devices)
+if(verified){
+ txt('heading','已重开副本，仍需复核网表')
+ txt('notes',verified.files+' 份制版输出核对一致，'+verified.lines+' 段走线未变。严格检查保留 '+verified.strict+' 条提示。'+verified.warning)
+}else txt('notes','本页只对器件标识提供试修。请在修改前核实图页版本、器件身份和设计意图。')
+update(true)
+if(active)render()
+</script></html>

@@ -40,6 +40,18 @@ function fixture(t){
   drc:ok({target,action:'inspect',before:{passed:false,active:'active',ratlines:[],details}})};
  return {dir,folder,path,page,config,src,sch,data,unchanged};
 }
+test('sheet exclusion annotations require both explicit flags and do not erase components',t=>{
+ const {dir,path,page}=fixture(t);
+ const attr=(id,key,value)=>row('ATTR',id,{parentId:'chip',key,value});
+ const a=attr('convert','Convert to PCB','no'),b=attr('bom','Add into BOM','no');
+ const base={ref:'U1',uid:'u'};
+ for(const flags of [a,b,a+b+attr('conflict','Convert to PCB','yes'),a+b+b]){
+  writeFileSync(path,page+flags);
+  assert.deepEqual(project(dir).schematic.pages[0].parts,[base]);
+ }
+ writeFileSync(path,page+a+b);
+ assert.deepEqual(project(dir).schematic.pages[0].parts,[{...base,excluded:true}]);
+});
 test('a full schematic copy preserves bytes and rejects stale or unrelated pages',t=>{
  const {dir,folder,path,page,config,sch,unchanged}=fixture(t);
  const target=join(dir,'copy');copySchematic(target,sch);

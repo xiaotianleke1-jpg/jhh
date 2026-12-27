@@ -21,7 +21,7 @@ import {camInspection} from '../skills/routemind/scripts/cam.mjs'
 import {matchSheets} from '../skills/routemind/scripts/sense-link.mjs'
 import {fileDigests} from '../skills/routemind/scripts/cam-files.mjs'
 import {compareProbe} from '../skills/routemind/scripts/terminal-plots.mjs'
-import {inspected} from '../skills/routemind/scripts/legacy.mjs'
+import {inspected,stableFindings as memoryFindings} from '../skills/routemind/scripts/legacy.mjs'
 import {isolatePours} from '../skills/routemind/scripts/pair-pours.mjs'
 
 const check=(ok,m)=>{if(!ok)throw Error(m)}
@@ -38,15 +38,7 @@ export function sameTrack(row,t){
 }
 const pack=t=>t.via?['via',t.a,2*t.r,t.value.holeDiameter]:[t.layer,t.a,t.b,2*t.r]
 
-// "Import Changes" references its own generated error number. No physical
-// object ID, rule, location or description may be discarded in this comparison.
-export function memoryFindings(rows){
- return rows.map(e=>{
-  const ref=e.errorType==='Netlist Error'&&e.errorObjType==='Netlist Error'&&
-   e.ruleName==='Import Changes'&&/^err\d+$/.test(e.globalIndex)&&eq(e.objs,[e.globalIndex])
-  return JSON.stringify(ref?{...e,objs:['self']}:e,(k,v)=>k==='globalIndex'?undefined:v)
- }).sort()
-}
+export {stableFindings as memoryFindings} from '../skills/routemind/scripts/legacy.mjs'
 export function tuneMap(command,digest,schematic,order,bundle){
  const fields=['action','extensions','schematicHash','sha256','zones']
  if(bundle){

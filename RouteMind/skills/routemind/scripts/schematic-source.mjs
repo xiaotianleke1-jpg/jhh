@@ -31,8 +31,14 @@ function document(text,kind){
    if(h.type==='COMPONENT')ids.add(h.id);
    if(h.type==='ATTR'){
     const a=JSON.parse(body);
-    if(!['Unique ID','Designator'].includes(a.key))continue;
+    if(!['Unique ID','Designator','Convert to PCB','Add into BOM'].includes(a.key))continue;
     const o=attrs.get(a.parentId)??{};
+    if(['Convert to PCB','Add into BOM'].includes(a.key)){
+     // A repeated or contradictory flag never authorizes exclusion. This
+     // annotation only explains a finding. Keep the part in every audit.
+     o[a.key]=Object.hasOwn(o,a.key)?null:a.value;
+     attrs.set(a.parentId,o);continue;
+    }
     // Some legacy sheets repeat the same non-empty UID on a component.
     // Never use attribute ordering to resolve a conflicting identity.
     check(!Object.hasOwn(o,a.key)||a.key==='Unique ID'&&typeof a.value==='string'&&
@@ -45,7 +51,8 @@ function document(text,kind){
  const parts=[];
  for(const id of ids){
   const p=attrs.get(id);
-  if(p?.['Unique ID'])parts.push({uid:p['Unique ID'],ref:p.Designator});
+  if(p?.['Unique ID'])parts.push({uid:p['Unique ID'],ref:p.Designator,
+   ...(p['Convert to PCB']==='no'&&p['Add into BOM']==='no'?{excluded:true}:{})});
  }
  return {uuid,meta,parts,deleted};
 }

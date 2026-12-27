@@ -6,6 +6,16 @@ import {tunePairs} from './pair-tune.mjs';
 const check=(ok,why)=>{if(!ok)throw Error(why);};
 const text=s=>typeof s==='string'&&s.trim().length>0;
 const key=(...a)=>JSON.stringify(a);
+// "Import Changes" references its own generated error number. No physical
+// object ID, rule, location or description may be discarded in this comparison.
+export function stableFindings(rows){
+ return rows.map(e=>{
+  const ref=e.errorType==='Netlist Error'&&e.errorObjType==='Netlist Error'&&
+   e.ruleName==='Import Changes'&&/^err\d+$/.test(e.globalIndex)&&equal(e.objs,[e.globalIndex])
+  return JSON.stringify(ref?{...e,objs:['self']}:e,(k,v)=>k==='globalIndex'?undefined:v)
+ }).sort()
+}
+
 function insert(m,k,v){check(!m.has(k),'重复记录 '+k);m.set(k,v);}
 export function netData(uuid,resp){
   const {target:t,netlist:n}=resp?.value||{};

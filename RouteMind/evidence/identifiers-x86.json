@@ -1,0 +1,124 @@
+{
+  "host": "JLCEDA Pro 4.1.140.8cc86230",
+  "case": "Edited four-layer X86-PC working copy after mixed memory repair. Two independent trials against the same input, with all eligible channels and with one selected channel.",
+  "runs": [
+    {
+      "status": "HOLD",
+      "before": {
+        "devices": 59,
+        "channels": 42,
+        "eligible": 28,
+        "blocked": 14,
+        "pins": 810,
+        "sheets": 38,
+        "stats": {
+          "alias": 598,
+          "model": 106,
+          "anonymous": 18,
+          "mismatch": 88,
+          "excluded": 31,
+          "sheet": 7
+        },
+        "drc": 43,
+        "physical": 6521,
+        "components": 1066
+      },
+      "after": {
+        "devices": 0,
+        "channels": 14,
+        "eligible": 0,
+        "blocked": 14,
+        "pins": 810,
+        "sheets": 38,
+        "stats": {
+          "alias": 598,
+          "model": 106,
+          "anonymous": 18,
+          "mismatch": 88,
+          "excluded": 31,
+          "sheet": 7
+        },
+        "drc": 43,
+        "physical": 6521,
+        "components": 1066
+      },
+      "removed": 59,
+      "aligned": 28,
+      "drc": [
+        43,
+        43
+      ],
+      "ratlines": [
+        0,
+        0
+      ],
+      "files": 18,
+      "lines": 36819,
+      "diskOnly": 0,
+      "pairLegs": 234,
+      "memoryNets": 160,
+      "strict": 848
+    },
+    {
+      "status": "HOLD",
+      "before": {
+        "devices": 59,
+        "channels": 42,
+        "eligible": 28,
+        "blocked": 14,
+        "pins": 810,
+        "sheets": 38,
+        "stats": {
+          "alias": 598,
+          "model": 106,
+          "anonymous": 18,
+          "mismatch": 88,
+          "excluded": 31,
+          "sheet": 7
+        },
+        "drc": 43,
+        "physical": 6521,
+        "components": 1066
+      },
+      "after": {
+        "devices": 0,
+        "channels": 41,
+        "eligible": 27,
+        "blocked": 14,
+        "pins": 810,
+        "sheets": 38,
+        "stats": {
+          "alias": 598,
+          "model": 106,
+          "anonymous": 18,
+          "mismatch": 88,
+          "excluded": 31,
+          "sheet": 7
+        },
+        "drc": 43,
+        "physical": 6521,
+        "components": 1066
+      },
+      "removed": 59,
+      "aligned": 1,
+      "drc": [
+        43,
+        43
+      ],
+      "ratlines": [
+        0,
+        0
+      ],
+      "files": 18,
+      "lines": 36819,
+      "diskOnly": 0,
+      "pairLegs": 234,
+      "memoryNets": 160,
+      "strict": 848
+    }
+  ],
+  "limits": [
+    "The native netlist finding and all 42 pre-existing footprint clearances remain.",
+    "Only project-local identifiers changed. No electrical or manufacturing signoff."
+  ]
+}
