@@ -202,13 +202,25 @@ export function verifyAdditions(plan,src,data,sch,request,candidate,saved,raw,is
    check(Math.abs(length-(t.keptMil??0)-t.newMil)<.001,'保留线长与新增线长不一致');
    const width=t.spec.width,minimum=request.minimums?.find(([net])=>net===t.net)?.[1];
    const lines=path.tracks.filter(v=>!v.via&&ids.has(v.id));
-   check(lines.length&&lines.every(v=>v.r*2===width)&&(!request.minimums||width>=minimum),'重开后的新增线宽不符 '+t.net);
+   if(t.cuts){
+    const actual=additions.filter(q=>q.net===t.net);
+    check(request.engine==='jhh-multi-v2'&&t.cuts.length&&actual.length===lines.length&&
+     eq(t.widths,actual.map(q=>q.r*2))&&eq(t.widths,t.cuts.flatMap(c=>Array(c.count).fill(c.width))),
+     '重开后补线线宽与保留线头不符 '+t.net);
+   }else check(lines.length&&lines.every(v=>v.r*2===width)&&(!request.minimums||width>=minimum),'重开后的新增线宽不符 '+t.net);
    return {net:t.net,pads:t.pads.length,newMil:t.newMil,vias:path.tracks.filter(v=>v.via).length,
+    ...(t.cuts?{widths:[...new Set(t.widths)],breaks:t.cuts.length,islands:t.islands}:{}),
     ...(request.minimums?{width,minimum}:{}),
     ...(kept.size?{keptMil:t.keptMil,totalMil:round(length)}:{})};
   });
   const {width,diameter,hole}=request.routes[0].spec;
   details={items:nets,routes,addedLines,addedVias,width,diameter,hole};
+  if(routes.some(t=>t.breaks)){
+   details.widths=[...new Set(additions.filter(t=>!t.via).map(t=>t.r*2))].sort((a,b)=>a-b);
+   delete details.width;
+   details.breaks=routes.reduce((n,r)=>n+(r.breaks??0),0);
+   details.islands=routes.reduce((n,r)=>n+(r.islands??0),0);
+  }
   if(request.minimums){
    details.widths=[...new Set(routes.map(t=>t.width))].sort((a,b)=>b-a);
    if(details.widths.length>1)delete details.width;

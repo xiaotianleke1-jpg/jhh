@@ -57,7 +57,7 @@ export function runAgent(input,options={}){
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
  if(!options.solver){
   const bundled=fileURLToPath(new URL('../../../solver/jhhsolver.exe',import.meta.url));
-  if(existsSync(bundled)&&sha(readFileSync(bundled))==='a570bb67769486cf638c90f7c69a702bfdcbba3f15354b164777efa0a4c81cb5')
+  if(existsSync(bundled)&&sha(readFileSync(bundled))==='a60c9524f330a764ea0b2d35f96bb6fe63fa0db5fe3a7c62171e80cd808c7023')
    options={...options,solver:bundled};
  }
  if(Object.hasOwn(options,'constraints')){
@@ -159,12 +159,16 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     report.errors.every(e=>e.type==='Connection Error')&&pendingNets.every(net=>
      b.features.filter(f=>f.net===net&&f.kind==='PAD'&&f.layer===1).length>=3&&
      b.shapes.every(t=>t.net!==net||t.via||t.layer===1));
-   const twoPin=pendingNets.length>=1&&pendingNets.length<=6&&report.ratlines===pendingNets.length&&
+   const intervals=pendingNets.length>=1&&pendingNets.length<=16&&report.ratlines<=48&&
     report.drc===2*report.ratlines&&report.errors.every(e=>e.type==='Connection Error')&&
-    pendingNets.every(net=>b.features.filter(t=>t.net===net&&t.kind==='PAD'&&t.layer===1).length===2);
-   if(twoPin&&!multi)report.notes.push({title:'两端信号待修复',reason:'使用带多层求解器的试用包，或用 --solver 指定本地构建的 jhhsolver。'});
+    pendingNets.every(net=>{
+     const count=b.features.filter(t=>t.net===net&&t.kind==='PAD'&&t.layer===1).length;
+     const tips=report.opens.filter(r=>r.net===net).flatMap(t=>[t.from,t.to]);
+     return count===2||count>=3&&count<=32&&tips.every(id=>b.items.get(id)?.type==='LINE');
+    });
+   if(intervals&&!multi)report.notes.push({title:'局部断路待修复',reason:'使用带多层求解器的试用包，或用 --solver 指定本地构建的 jhhsolver。'});
    if(!original.issues.length&&!original.channels.length&&data.cam&&
-      !chip&&!packages?.view.changes.length&&(pendingRow||pendingSignals||twoPin&&multi||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
+      !chip&&!packages?.view.changes.length&&(pendingRow||pendingSignals||intervals&&multi||b.features.some(f=>f.kind==='FP_VIA')||report.ratlines===1&&report.drc===2)){
     if(report.ratlines===1&&report.drc===2)
      stitch=attempt('地网补孔条件',()=>planePlan(src,data,schematic));
     copper=stitch?.review??attempt('铜层、封装过孔与钻孔',()=>reviewCopper(src,data,schematic));
@@ -180,8 +184,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
        page('series.html','对照串联电阻布局与布线',seriesPage(series));
       }
      }
-     if(twoPin&&multi&&!stitch&&(!request||request.engine==='jhh-multi-v2')){
-      log('核对原线和已有通孔，联合试算两端网络');
+     if(intervals&&multi&&!stitch&&(!request||request.engine==='jhh-multi-v2')){
+      log('核对铜线分支、原有通孔和断点，联合试算多层网络');
       signals=attempt('多层联合布线',()=>multi.multiOptions(solver,src,data,schematic,copper,request?.config??constraints));
       if(signals){
        const first=signals.plans[0].request;
@@ -193,7 +197,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
        save('multi-request.json',first);
       }
      }
-     if(pendingSignals&&!stitch&&!constraints&&(!request||request.action==='wire-signals')){
+     if(pendingSignals&&!signals&&!stitch&&!constraints&&(!request||request.action==='wire-signals'&&!request.engine)){
       log('识别未布线的多端信号，核对飞线和焊盘并试算线宽');
       signals=attempt('多端信号自动布线',()=>wireOptions(src,data,schematic,copper,request?.zones,request?request.minimums:[]));
       if(signals){
@@ -338,7 +342,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   report.actions.push({type:'rounds',items:rounds.pins});
  }
  if(draftStep){
-  if(constraints&&!report.multi)report.draft={kind:'review',reason:'当前两端断路与给定条件不匹配，未尝试其他修改。'};
+  if(constraints&&!report.multi)report.draft={kind:'review',reason:'当前断路与给定条件不匹配，未尝试其他修改。'};
   else request=chooseStep(report,{chip,series,signals,stitch,escapes},connectOnly);
   log(report.draft.reason);
  }

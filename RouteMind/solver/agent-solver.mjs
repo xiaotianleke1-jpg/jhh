@@ -7,7 +7,12 @@ export {verifyMulti,validateConfig}
 
 export function profiles(c){
   // Do not automatically narrow a retained trace to get past congestion.
-  const floor=Math.max(8,...c.jobs.flatMap(j=>(j.seed??[]).filter(t=>!t.via).map(t=>2*t.r)))
+  // Track gaps carry their own measured widths, independent of the
+  // fallback width for any remaining unconnected pads in a mixed job.
+  if(c.jobs.length&&c.jobs.every(j=>j.breaks)){
+    return [4,5].map(step=>({width:c.widthList.includes(8)?8:c.widthList[0],step,detour:32,maxVias:0,layers:c.layers,zones:[]}))
+  }
+  const floor=Math.max(8,...c.jobs.filter(j=>!j.breaks).flatMap(j=>(j.seed??[]).filter(t=>!t.via).map(t=>2*t.r)))
   const widths=c.widthList.filter(w=>w>=floor).sort((a,b)=>b-a).slice(0,2)
   if(!widths.length)throw Error('没有满足原有线宽及 8 mil 自动下限的选项，请人工指定布线条件')
   const [top,bottom,...inner]=c.layers

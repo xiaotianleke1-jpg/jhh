@@ -241,6 +241,7 @@ function render(){
  }
  const box=add(risk,'div',undefined,'warn');
  if(s.engine==='jhh-multi-v2'){
+  if(s.breaks)add(box,'p',s.breaks+' 处断路 · '+s.islands+' 组不带焊盘的原有铜线 · '+s.retained.locked+' 个锁定图元 · 线宽 '+s.widths.join(' / ')+' mil');
   add(box,'strong','新增 '+s.addedLines+' 段走线和 '+s.addedVias+' 个孔，保留 '+(s.retained?.lines??0)+' 段线和 '+(s.retained?.vias??0)+' 个孔');
   for(const r of s.paths)add(box,'p',r.net+' · 新线所在层 '+r.layers.join('、')+' · 保留 '+r.kept+' 个图元'+(r.viaRule?' · 沿用原孔径规则':''));
  }

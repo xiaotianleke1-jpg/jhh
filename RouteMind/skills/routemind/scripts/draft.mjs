@@ -35,6 +35,8 @@ export function chooseDraft(report,choices,connectOnly=false){
   }
   if(signals?.plans.length){
    const q=signals.plans[0].request;
+   const cuts=q.routes?.flatMap(t=>t.cuts??[])??[];
+   if(q.engine==='jhh-multi-v2'&&cuts.length)return select(q,'按原生飞线匹配 '+cuts.length+' 处缺口，逐段保留两侧线宽与所在铜层，复核锁定图元。');
    if(q.engine==='jhh-multi-v2')return select(q,report.multi?.manual?'按人工限定的铜层和避让范围，保留已有出线与通孔。':
     '比较 '+signals.plans.length+' 组多层路径，优先减少新增孔，再比较线宽、线长和弯折。');
    return select(q,'按现有规则优先采用带避让与逐网线宽约束的首个可行方案。');
@@ -100,8 +102,38 @@ export function validatePass(report,input,output,request,verified,seen,prior){
   check(v.engine===request.engine&&request.jobHash===v.jobHash&&request.routes.length===v.routes.length&&
    equal(request.gaps,v.zoneGaps)&&held.length===(v.retained?.lines??0)+(v.retained?.vias??0)&&
    equal(request.routes.map(r=>r.net),v.items),'多层布线复检证据与选定方案不符');
+  const cuts=request.routes.flatMap(r=>r.cuts??[]);
+  if(cuts.length||v.breaks){
+   const widths=[],oldVias=held.filter(t=>t.shape[0]==='via').length;
+   let islands=0,vias=0;
+   for(const [i,r] of request.routes.entries()){
+    const record=v.routes[i];
+    if(!r.cuts){
+     for(const [layer] of r.after)if(layer===null)vias++;else widths.push(r.spec.width);
+     continue;
+    }
+    let start=0;
+    for(const c of r.cuts){
+     const end=start+c.count;
+     check(Number.isInteger(c.count)&&c.count>0&&c.start===start&&end<=r.after.length&&
+      equal(c.from.at,r.after[start][1])&&equal(c.to.at,r.after[end-1][2])&&
+      r.after.slice(start,end).every(([l,a],k)=>l===c.layer&&l!==null&&r.widths[start+k]===c.width&&
+       (!k||equal(a,r.after[start+k-1][2]))),'补线与选定的断点不符');
+     start=end;
+    }
+    check(start===r.widths.length&&start===r.after.length&&record.net===r.net&&
+     record.islands===r.islands&&record.breaks===r.cuts.length&&equal(record.widths,[...new Set(r.widths)]),
+     '逐网缺口或线宽记录不一致');
+    islands+=r.islands;
+    widths.push(...r.widths);
+   }
+   check(cuts.length>0&&cuts.length===v.breaks&&v.islands===islands&&v.addedVias===vias&&v.addedLines===widths.length&&
+    equal(v.widths,[...new Set(widths)].sort((a,b)=>a-b))&&v.retained.vias===oldVias&&
+    v.retained.locked===held.filter(t=>t.locked).length,'断点、锁定图元或新增铜统计不符');
+  }
  }
- return {action:t.type,title:joint?'多层续布两端信号':labels[t.type],reason:d.reason,source:input,hash:output,schematic:s,after,
+ return {action:t.type,title:joint?(v.breaks?'多层断点续布':'多层续布两端信号'):labels[t.type],reason:d.reason,source:input,hash:output,schematic:s,after,
+  ...(v.breaks?{breaks:v.breaks,islands:v.islands,widths:v.widths}:{}),
   ...(joint?{engine:v.engine,retained:v.retained,zoneGaps:v.zoneGaps,paths:v.paths}:{}),
   before:{drc:report.drc,ratlines:report.ratlines,edges:report.drills?.edges,contacts:report.drills?.touch},
   items:t.items,drc:v.drc,ratlines:v.ratlines,format:v.format,diskOnly:v.diskOnly,warning:v.warning,

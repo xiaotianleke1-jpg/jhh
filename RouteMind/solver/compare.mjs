@@ -2,7 +2,7 @@
 import {strict as assert} from 'node:assert'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {sample} from './sample.mjs'
+import {sample,gapSample} from './sample.mjs'
 import {solve,invoke} from './run.mjs'
 
 const root=process.argv[2]
@@ -103,3 +103,28 @@ trial(ref)
 plane.contours.push([[112,5],[120,5],[120,215],[112,215]])
 trial(ref,'incomplete')
 console.log('Hidden obstacles, no-via zones, stack order and reference plane gaps checked')
+
+const gap=gapSample()
+const straight=trial(gap).candidates[0]
+assert.equal(straight.metrics.newVias,0)
+assert.deepEqual(straight.routes[0].routes[0].points,[[30,70],[270,70]])
+for(const edit of [
+  (d,b)=>b.tracks[0].width++,(d,b)=>b.tracks[0].points[1][0]++,
+  (d,b)=>b.tracks[0].net='B',d=>d.gap.toId=d.gap.fromId,d=>d.gap.fromId='missing',
+  d=>d.maxVias=1,d=>d.layers.push(2),d=>d.width++
+]){
+  const bad=structuredClone(gap)
+  edit(bad.request.routing.demands[0],bad.board)
+  trial(bad,'fail')
+}
+for(const points of [[[30,70],[30,90],[50,70],[270,70]],[[30,70],[30.5,70],[270,70]]]){
+  const candidate=structuredClone(straight)
+  candidate.routes[0].routes[0].points=points
+  delete candidate.reservations
+  assert.equal(invoke(ext,{...gap,candidate}).status,'fail')
+}
+const around=trial(gapSample(true)).candidates[0]
+assert.equal(around.metrics.newVias,0)
+assert.ok(around.routes[0].routes[0].points.length>2)
+assert.deepEqual(around.routes[1],straight.routes[1])
+console.log('Measured gaps, unchanged adjacent route, detour and 10 corruptions checked')

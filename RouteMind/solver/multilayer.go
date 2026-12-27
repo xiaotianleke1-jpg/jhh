@@ -76,6 +76,11 @@ func validateStack(b pcbmodel.Board, r Request) error {
 		}
 	}
 	for _, d := range r.Routing.Demands {
+		if d.Gap != nil {
+			if _, err := gapEnds(b, d); err != nil {
+				return err
+			}
+		}
 		if d.From == d.To {
 			return fmt.Errorf("identical terminals for %s", d.ID)
 		}
@@ -204,6 +209,9 @@ func layerChecks(b pcbmodel.Board, d Demand, selected []pcbrouting.JointCandidat
 func multiCandidates(ctx context.Context, b pcbmodel.Board, r RoutingRequest, d Demand, selected []pcbrouting.JointCandidate, remaining int, observe func(Conflict)) ([]pcbrouting.JointCandidate, int, string, error) {
 	job := layerJob(b, r, d)
 	clear, via := layerChecks(b, d, selected, observe)
+	if d.Gap != nil {
+		return routeGap(ctx, b, d, selected, job, clear, via, remaining)
+	}
 	var out []pcbrouting.JointCandidate
 	used := 0
 	// Rerun without each layer used by the first path, when both pads
@@ -278,5 +286,15 @@ func checkMulti(ctx context.Context, b pcbmodel.Board, r RoutingRequest, d Deman
 		vias = append(vias, v.At)
 	}
 	clear, via := layerChecks(b, d, selected, nil)
+	if d.Gap != nil {
+		if len(legs) != 1 || len(vias) != 0 || legs[0].Layer != d.Layers[0] {
+			return fmt.Errorf("gap changes layer")
+		}
+		ends, err := gapEnds(b, d)
+		if err != nil {
+			return err
+		}
+		return checkGap(ctx, b, d, selected, layerJob(b, r, d), clear, via, ends, legs[0].Points)
+	}
 	return pcbrouting.CheckLayers(ctx, layerJob(b, r, d), legs, vias, clear, via)
 }

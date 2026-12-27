@@ -14,6 +14,8 @@ export function snapshot(plan,verified) {
     layers:b.stackup.copper.map(l=>l.id),routes:c.routes,metrics:c.metrics,
     tracks:b.tracks??[],vias:b.vias??[],regions:b.regions??[],
     pads:pads??b.components.flatMap(p=>p.pads),kept,
+    cuts:jobs.flatMap(j=>(j.cuts??[]).map((r,i)=>({id:r.demandId,net:j.net,index:i+1,
+      from:r.from.at,to:r.to.at,layer:r.layer,width:r.width,islands:j.islands}))),
     viaPairs:jobs.filter(j=>j.ports?.length===2&&j.ports.every(p=>p.kind==='via')).map(j=>j.net),
     status:verified?{drc:verified.drc,ratlines:verified.ratlines,groups:verified.protectedGroups,
       gaps:verified.zoneGaps,diskOnly:verified.diskOnly}:null

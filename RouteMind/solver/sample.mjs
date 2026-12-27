@@ -22,3 +22,23 @@ export function sample(count = 4) {
     routing:{demands,step:10,maxDetour:20,maxStates:300000},maxStates:350000,maxCandidates:1}
   return {board,request}
 }
+
+// The terminals in a gap job are disks at measured tips, not physical pads.
+export function gapSample(avoid=false) {
+  const gap=sample(4)
+  gap.board.tracks=[]
+  gap.request.routing.maxDetour=40
+  for(const [i,d] of gap.request.routing.demands.entries()){
+    const y=70+80*i
+    const fromId=d.id+'-a',toId=d.id+'-b'
+    Object.assign(d,{layers:[16],maxVias:0,gap:{fromId,toId}})
+    for(const [primitiveId,x,z] of [[fromId,15,30],[toId,270,285]])
+      gap.board.tracks.push({primitiveId,net:d.net,layer:16,width:4,points:[[x,y],[z,y]]})
+    for(const c of gap.board.components.slice(i*2,i*2+2))
+      Object.assign(c.pads[0],{width:4,height:4,layer:16,shape:'circle'})
+  }
+  gap.board.semanticHash='jhh-sample-gaps'
+  if(avoid)gap.board.regions=[{id:'avoid',kind:'rule',rules:['no-wires'],layer:16,
+    points:[[130,60],[150,60],[150,80],[130,80]]}]
+  return gap
+}

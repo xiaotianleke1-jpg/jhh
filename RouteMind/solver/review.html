@@ -8,6 +8,7 @@ header{justify-content:space-between;margin-bottom:16px}h1{font-size:24px;letter
 article{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:18px;margin:16px 0}aside,section{border:1px solid #304153;border-radius:12px;min-width:0;overflow:hidden}
 aside{padding:18px;background:#162331}section{display:flex;flex-direction:column;background:#0b131d}.tools{padding:12px;background:#15212d}svg{width:100%;height:clamp(360px,59vh,720px);display:block;touch-action:none;cursor:crosshair}
 h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabular-nums;line-height:2}hr{border:0;border-top:1px solid #354858;margin:16px 0}#info,#status{white-space:pre-line;overflow-wrap:anywhere}#status{color:#f6c875}#where{margin-left:auto;font:13px monospace}#legend{display:flex;flex-wrap:wrap;gap:15px;padding:10px 14px}b{font-weight:550}#hint{color:#ffd284}
+.tip{cursor:pointer;pointer-events:all}#diff button{color:#8de1cb;margin:4px;white-space:normal}#diff{overflow-wrap:anywhere}
 @media(max-width:830px){main{padding:12px}article{grid-template-columns:1fr}h1{font-size:21px}svg{height:46vh}}
 </style>
 <main>
@@ -15,6 +16,7 @@ h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabul
 <nav id="tabs"></nav><p id="diff"></p>
 <article><section>
 <div class="tools"><select id="layer" aria-label="查看铜层"></select><select id="net" aria-label="查看网络"></select>
+<select id="cut" aria-label="定位断点"></select>
 <label><input id="old" type="checkbox" checked>周围障碍</label><label><input id="air" type="checkbox">端点连线</label><small id="where"></small></div>
 <svg id="board" xmlns="http://www.w3.org/2000/svg" aria-label="走线、通孔与避让区域"></svg>
 <div id="legend"></div></section>
@@ -38,11 +40,20 @@ let c,zones,start,preview,restrictions
 const label=l=>l===1?'顶层':l===2?'底层':'内层 '+l
 const color=l=>l===2?palette.at(-1):palette[c.layers.indexOf(l)]
 const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,title])=>new Option(title,value)))
+const sameCut=(t,u)=>t.net===u.net&&t.layer===u.layer&&JSON.stringify([t.from,t.to])===JSON.stringify([u.from,u.to])
+function focusCut(id){
+ $('cut').value=id
+ $('cut').onchange()
+}
 function select(i){
+ const prior=c?.cuts.find(t=>t.id===$('cut').value)
  c=cases[i];zones=edits[i].zones;start=preview=null
  Array.from($('tabs').children).forEach((b,n)=>b.setAttribute('aria-pressed',n===i))
  options('layer',[[0,'全部铜层'],...c.layers.map(l=>[l,label(l)])])
- options('net',[['','全部网络'],...c.routes.map(r=>[r.routes[0].net,r.routes[0].net])])
+ const nets=[...new Set(c.routes.map(r=>r.routes[0].net))]
+ options('net',[['','全部网络'],...nets.map(net=>[net,net])])
+ options('cut',[['','全部缺口'],...c.cuts.map(t=>[t.id,t.net+' · '+t.index+' · '+label(t.layer)])])
+ $('cut').hidden=!c.cuts.length
  $('edit').hidden=!c.config
  restrictions=edits[i].restrictions
  $('pinLayer').hidden=!c.viaPairs.length
@@ -57,25 +68,49 @@ function select(i){
    const prev=restrictions.get(net)
    if(prev?.length>1)picker.add(new Option('自定顺序',prev.join(',')))
    picker.value=prev?.join(',')??''
-   picker.onchange=()=>picker.value?restrictions.set(net,picker.value.split(',').map(Number)):restrictions.delete(net)
+   picker.onchange=()=>{
+    if(picker.value)restrictions.set(net,picker.value.split(',').map(Number))
+    else restrictions.delete(net)
+    draw()
+   }
    row.append(picker);$('pins').append(row)
  }
  options('target',[[0,'所有层避让'],...(c.config?.layers??[]).map(l=>[l,label(l)+'避让'])])
  if(c.config)$('target').value='1'
- $('title').textContent=c.layers.length+' 层 · '+c.routes.length+' 条网络'
+ $('title').textContent=c.layers.length+' 层 · '+nets.length+' 条网络'+(c.cuts.length?' · '+c.cuts.length+' 处缺口':'')
  const s=c.status,paths=r=>r.routes.map(t=>label(t.layer)).join(' → ')
- const changed=c.routes.flatMap(r=>{
-  const name=r.routes[0].net,other=cases[0].routes.find(p=>p.routes[0].net===name)
-  return other&&paths(other)!==paths(r)?[name+' 从 '+paths(other)+' 改到 '+paths(r)]:[]
- })
- $('diff').textContent=changed.length?'与方案 1 相比，'+changed.join('，'):i?'与方案 1 没有同名网络的层序变化。请核对线段位置和长度。':''
+ const changed=[]
+ for(const r of c.routes){
+  const name=r.routes[0].net,cut=c.cuts.find(t=>t.id===r.demandId)
+  const oldCut=cut&&cases[0].cuts.find(t=>sameCut(t,cut))
+  const other=cases[0].routes.find(p=>p.routes[0].net===name&&(!cut||p.demandId===oldCut?.id))
+  if(!other)continue
+  const length=route=>route.routes.flatMap(t=>t.points.slice(1).map((p,k)=>Math.hypot(p[0]-t.points[k][0],p[1]-t.points[k][1]))).reduce((s,n)=>s+n,0)
+  const delta=length(r)-length(other)
+  const change=[]
+  if(paths(other)!==paths(r))change.push('从 '+paths(other)+' 改到 '+paths(r))
+  if(Math.abs(delta)>.001)change.push((delta>0?'加长 ':'缩短 ')+Math.abs(delta).toFixed(2)+' mil')
+  if(!change.length&&JSON.stringify(other.routes)!==JSON.stringify(r.routes))change.push('路径或线宽变化')
+  if(!change.length)continue
+  const b=document.createElement('button')
+  b.textContent=name+(cut?' 第 '+cut.index+' 处':'')+' · '+change.join('，')
+  b.onclick=()=>{
+   if(cut)focusCut(cut.id)
+   else{$('net').value=name;$('layer').value='0';$('net').onchange()}
+  }
+  changed.push(b)
+ }
+ $('diff').replaceChildren(changed.length?'与方案 1 相比，点击查看改动':i?'与方案 1 可匹配的路径相同。':'',...changed)
  $('diff').hidden=!i
  $('status').textContent=s?['DRC 错误　'+s.drc[0]+' → '+s.drc.at(-1),'飞线　'+s.ratlines[0]+' → '+s.ratlines.at(-1),
+  s.drc[1]?'重铺前 '+s.drc[1]+' 项，重铺后 '+s.drc[2]+' 项':'',
   '保留 '+s.groups+' 组铜区连接',s.gaps?.length?'避让间距　'+s.gaps.map(d=>d===null?'未经过':d.toFixed(2)).join(' / ')+' mil':'',
   s.diskOnly?'另有 '+s.diskOnly+' 段仅源文件可见，需核对':''].filter(Boolean).join('\n'):'仅通过求解器检查，未做原生 DRC'
- $('legend').replaceChildren(...[...c.layers.map(l=>[label(l),color(l)]),['新增孔','#fff2bf'],['原线与孔','#65dedf'],['避让框','#ffb34e']].map(([name,col])=>{
+ $('legend').replaceChildren(...[...c.layers.map(l=>[label(l),color(l)]),['新增孔','#fff2bf'],['原线与孔','#65dedf'],['已锁定','#ffd761'],['断点','#ffffff'],['避让框','#ffb34e']].map(([name,col])=>{
    const b=document.createElement('b');b.style.color=col;b.textContent='● '+name;return b}))
- draw()
+ const next=prior&&c.cuts.find(t=>sameCut(t,prior))
+ if(next)focusCut(next.id)
+ else draw()
 }
 function node(tag,attrs,tip){
  const n=document.createElementNS(svg.namespaceURI,tag)
@@ -90,15 +125,21 @@ function zone(z){
 function draw(){
  svg.replaceChildren()
  const layer=+$('layer').value,net=$('net').value,visible=l=>!layer||!l||l===12||l===layer
- const active=c.routes.filter(r=>!net||r.routes[0].net===net)
+ const focus=$('cut').value
+ const active=c.routes.filter(r=>focus?r.demandId===focus:!net||r.routes[0].net===net)
  const kept=c.kept.filter(t=>!net||t.net===net),holes=kept.filter(t=>t.via).length
- const points=active.flatMap(r=>r.routes.flatMap(t=>t.points)).concat(kept.flatMap(t=>t.via?[t.at]:t.points))
+ const points=active.flatMap(r=>r.routes.flatMap(t=>t.points)).concat(focus?[]:kept.flatMap(t=>t.via?[t.at]:t.points))
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
  const length=active.flatMap(r=>r.routes).reduce((sum,t)=>sum+t.points.slice(1).reduce((n,p,i)=>
     n+Math.hypot(p[0]-t.points[i][0],p[1]-t.points[i][1]),0),0)
  $('stat').textContent='新增 '+length.toFixed(2)+' mil · '+active.flatMap(r=>r.vias??[]).length+' 孔'
- $('info').textContent=(kept.length?'保留 '+(kept.length-holes)+' 段线和 '+holes+' 个孔\n':'')+
-  active.map(r=>r.routes[0].net+'　'+r.routes.map(t=>label(t.layer)).join(' → ')).join('\n')
+ const locked=kept.filter(t=>t.locked).length
+ const cuts=c.cuts.filter(t=>focus?t.id===focus:!net||t.net===net)
+ const islands=[...new Map(cuts.map(t=>[t.net,t.islands])).values()].reduce((a,v)=>a+v,0)
+ $('info').textContent=(kept.length?'保留 '+(kept.length-holes)+' 段线和 '+holes+' 个孔'+(locked?'，其中 '+locked+' 个已锁定':'')+'\n':'')+
+  (islands?'涉及 '+islands+' 组不带焊盘的原线\n':'')+
+  active.map(r=>{const t=cuts.find(t=>t.id===r.demandId)
+    return r.routes[0].net+(t?' #'+t.index:'')+'　'+r.routes.map(t=>label(t.layer)).join(' → ')+(t?' · '+t.width+' mil':'')}).join('\n')
  const lo=Math.min(...xs),hi=Math.max(...xs),top=Math.max(...ys),bottom=Math.min(...ys),pad=Math.max(45,.12*Math.max(hi-lo,top-bottom))
  svg.setAttribute('viewBox',[lo-pad,-top-pad,hi-lo+2*pad,top-bottom+2*pad].join(' '))
  const coords=ps=>ps.map(([x,y])=>[x,-y].join(',')).join(' ')
@@ -111,19 +152,24 @@ function draw(){
    for(const v of c.vias)via(v,'#59687a')
  }
  for(const p of c.pads)if(visible(p.layer))node('rect',{x:p.center[0]-p.width/2,y:-p.center[1]-p.height/2,width:p.width,height:p.height,fill:'#d9af6c',rx:1},p.net)
- for(const t of kept)if(!t.via&&visible(t.layer))track(t,'#65dedf')
+ for(const t of kept)if(!t.via&&visible(t.layer))track(t,t.locked?'#ffd761':'#65dedf')
  for(const r of active){
    if($('air').checked)node('polyline',{points:coords([r.routes[0].points[0],r.routes.at(-1).points.at(-1)]),stroke:'#fff','stroke-width':1,'stroke-dasharray':'3 4'})
    for(const t of r.routes)if(visible(t.layer))track(t,color(t.layer))
    for(const v of r.vias??[])via(v,'#fff2bf')
  }
- for(const t of kept)if(t.via)via(t,'#65dedf')
+ for(const t of kept)if(t.via)via(t,t.locked?'#ffd761':'#65dedf')
+ for(const t of cuts)if(visible(t.layer))for(const p of [t.from,t.to])
+   node('circle',{class:'tip',cx:p[0],cy:-p[1],r:t.width*.67,stroke:'#fff',fill:'none','stroke-width':1.1},
+    t.net+' #'+t.index+' · '+p.join(', ')+' mil').onclick=()=>focusCut(t.id)
  for(const z of zones)if(visible(z[0]))zone(z)
- $('hint').textContent='已设 '+zones.length+' / 8 个避让框'
+ const dirty=JSON.stringify(zones)!==JSON.stringify(c.config?.zones??[])||
+   JSON.stringify([...restrictions])!==JSON.stringify(c.config?.netLayers??[])
+ $('hint').textContent='已设 '+zones.length+' / 8 个避让框'+(dirty?' · 条件已改。当前走线和检查仍是原结果，导出后需重算。':'')
 }
 const point=e=>{const v=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());return [v.x,-v.y].map(n=>+n.toFixed(2))}
 const box=([x,y],[X,Y])=>[+$('target').value,Math.min(x,X),Math.min(y,Y),Math.max(x,X),Math.max(y,Y)]
-svg.onpointerdown=e=>{if(c.config&&e.button===0&&zones.length<8){start=point(e);svg.setPointerCapture(e.pointerId)}}
+svg.onpointerdown=e=>{if(c.config&&e.button===0&&zones.length<8&&!e.target.classList.contains('tip')){start=point(e);svg.setPointerCapture(e.pointerId)}}
 svg.onpointermove=e=>{const p=point(e);$('where').textContent=p.join(' , ');if(start){preview?.remove();preview=zone(box(start,p))}}
 svg.onpointercancel=()=>{start=preview=null;draw()}
 svg.onpointerup=e=>{
@@ -141,7 +187,14 @@ $('save').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([JSON.stringify({...c.config,zones,netLayers:[...restrictions],source:c.source},null,2)],{type:'application/json'}))
  a.download='jhh-constraints.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-for(const k of ['net','layer','old','air'])$(k).onchange=draw
+for(const k of ['layer','old','air'])$(k).onchange=draw
+$('net').onchange=()=>{if($('cut').value)$('layer').value='0';$('cut').value='';draw()}
+$('cut').onchange=()=>{
+ const t=c.cuts.find(t=>t.id===$('cut').value)
+ $('net').value=t?.net??'';$('layer').value=t?.layer??0
+ if(t)$('target').value=t.layer
+ draw()
+}
 cases.forEach((item,i)=>{
  const mode=item.config?.netLayers?.length?'指定布线层':item.config?.zones?.length?'设有避让框':''
  const b=document.createElement('button');b.textContent=['方案 '+(i+1),mode,item.metrics.newVias+' 个新孔'].filter(Boolean).join('　')

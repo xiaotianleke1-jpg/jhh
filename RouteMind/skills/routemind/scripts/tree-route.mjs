@@ -82,7 +82,7 @@ export function checkTree(fixed,job,copper){
  const complete=copper.concat(job.seed??[]);
  // An unchanged, native-witnessed fanout may enter a pad by less than
  // a full trace radius. Still require its centerline tip strictly inside.
- for(const p of pads)if(p!==job.pin?.land)check(complete.some(t=>!t.via&&t.layer===1&&[t.a,t.b].some(a=>
+ for(const p of pads)if(p!==job.pin?.land)check(job.retainedPads?.has(p)||complete.some(t=>!t.via&&t.layer===1&&[t.a,t.b].some(a=>
    separation({a,b:a,r:0},p,lineDistance)<(job.witnessedLeads&&job.seed?.includes(t)?-1e-4:-t.r))),
    '走线端点没有进入焊盘 '+p.label);
  connected({...fixed,shapes:fixed.shapes.concat(complete)},net);
@@ -183,7 +183,7 @@ export function writeTrees(b,routes,request,audit){
   const h={type:t.via?'VIA':'LINE',ticket:++ticket,id},base={partitionId:'',groupId:0,netName:net};
   const v=t.via?{...base,ruleName:'',centerX:t.a[0],centerY:t.a[1],holeDiameter:spec.hole,viaDiameter:spec.diameter,
    viaType:'NORMAL',topSolderExpansion:null,bottomSolderExpansion:null,locked:false,unusedInnerLayers:[],propagationDelay:0}:
-   {...base,layerId:t.layer,startX:t.a[0],startY:t.a[1],endX:t.b[0],endY:t.b[1],width:spec.width,locked:false,zIndex:-1};
+   {...base,layerId:t.layer,startX:t.a[0],startY:t.a[1],endX:t.b[0],endY:t.b[1],width:request.engine==='jhh-multi-v2'?2*t.r:spec.width,locked:false,zIndex:-1};
   newLines.push(JSON.stringify(h)+'||'+JSON.stringify(v)+'|'+cr);
  }
  const insert=removed.size?Math.min(...removed):b.routeIndex;

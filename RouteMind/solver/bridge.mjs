@@ -1,10 +1,12 @@
-// Convert unconnected 2-pad nets in a verified EasyEDA copy into a local
+// Convert verified EasyEDA terminals and track gaps into a local
 // routing problem. The solver has no access to the project or its raw data.
 import {isDeepStrictEqual as eq} from 'node:util'
 import {twoPinContext,signalFences,zoneCheck} from '../skills/routemind/scripts/wire-signals.mjs'
 import {reviewCopper,verifyAdditions} from '../skills/routemind/scripts/plane.mjs'
 import {checkTree,writeTrees} from '../skills/routemind/scripts/tree-route.mjs'
+import {checkInterval} from '../skills/routemind/scripts/trace-gaps.mjs'
 import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
+import {separation} from '../skills/routemind/scripts/features.mjs'
 import {solve} from './run.mjs'
 const check=(ok,msg)=>{if(!ok) throw Error(msg)}
 const bounds=p=>({minX:p.left,minY:p.low,maxX:p.right,maxY:p.high})
@@ -34,6 +36,13 @@ export function terminals(j){
   })
 }
 
+function sections(jobs){
+  return jobs.flatMap(job=>job.breaks?job.breaks.map(cut=>({job,cut,ends:[cut.from,cut.to].map(p=>{
+    const [x,y]=p.at,r=p.width/2
+    return {net:job.net,center:p.at,left:x-r,right:x+r,low:y-r,high:y+r,layer:p.layer,tip:true,size:p.width}
+  })})):[{job,ends:terminals(job)}])
+}
+
 export function problem(c,config){
   const {b,jobs,diameter,hole,rule}=c
   const {width,step,detour,layers,maxVias}=config
@@ -51,13 +60,20 @@ export function problem(c,config){
   check(edge.length===1&&edge[0].vertices?.length>=4&&eq(edge[0].vertices[0],edge[0].vertices.at(-1)),'需要单一闭合板框')
   const outline={source:'polygon',bbox:bounds(edge[0]),points:edge[0].vertices.slice(0,-1)}
   const stackup={copper:order.map(id=>({id,name:'L'+id,role:'signal'}))}
-  const ends=jobs.map(terminals),endpoints=ends.flat()
+  const paths=sections(jobs),ends=paths.map(p=>p.ends),endpoints=ends.flat()
   const fences=signalFences(config.zones??[],layers,jobs.flatMap(j=>j.pads.map(p=>p.center)))
   const components=endpoints.map((p,i)=>({
     ref:'P'+i,side:1,anchor:p.center,locked:true,bbox:bounds(p),
-    pads:[{padNumber:'1',net:p.net,layer:p.layer,center:p.center,shape:p.tip?'circle':'rect',width:p.right-p.left,height:p.high-p.low}]
+    pads:[{padNumber:'1',net:p.net,layer:p.layer,center:p.center,shape:p.tip?'circle':'rect',width:p.size??(p.right-p.left),height:p.size??(p.high-p.low)}]
   }))
-  const demands=jobs.map((j,i)=>{
+  const demands=paths.map(({job:j,cut},i)=>{
+    if(cut){
+      const chosen=config.netLayers?.find(([n])=>n===j.net)?.[1]??layers
+      check(chosen.every(l=>layers.includes(l))&&chosen.includes(cut.layer)&&cut.width>=rule.stroMin&&cut.width<=rule.stroMax,
+        '保留线头与指定层或板规不符 '+j.net)
+      return {id:'d'+i,net:j.net,from:'P'+(2*i)+'.1',to:'P'+(2*i+1)+'.1',width:cut.width,layers:[cut.layer],
+        maxVias:0,gap:{fromId:cut.from.id,toId:cut.to.id}}
+    }
     const both=ends[i].every(p=>p.layer===12),defaultSet=both?layers.filter(l=>l!==1):layers
     const use=config.netLayers?.find(([n])=>n===j.net)?.[1]??defaultSet
     check(use.length&&use.every(l=>defaultSet.includes(l))&&(both||use.includes(1))&&(!j.viaRule||both),
@@ -67,7 +83,7 @@ export function problem(c,config){
   })
   // Every legal segment lies inside its endpoint box expanded by maxDetour.
   // Filter by obstacle extents, with extra space for via radii and clearance.
-  const extra=detour+Math.max(width,diameter)/2+24
+  const extra=detour+Math.max(width,diameter,...demands.map(d=>d.width))/2+24
   const windows=ends.map(([a,z])=>[0,1].map(i=>[Math.min(a.center[i],z.center[i])-extra,Math.max(a.center[i],z.center[i])+extra]))
   const near=t=>windows.some(([[x0,x1],[y0,y1]])=>t.left<=x1&&t.right>=x0&&t.low<=y1&&t.high>=y0)
   const tracks=[],vias=[],regions=[]
@@ -110,42 +126,59 @@ export function planMulti(exe,src,data,sch,config,review=reviewCopper(src,data,s
   const report=solve(exe,job)
   check(report.status==='pass','未得到可验证解 '+(report.reason||report.firstAttempt?.reason))
   const result=report.candidates[0],fixed={...c.b,shapes:c.b.shapes.slice()}
-  check(!result.moves?.length&&result.routes.length===c.jobs.length,'不接受器件移动或漏网')
+  check(!result.moves?.length&&result.routes.length===job.request.routing.demands.length,'不接受器件移动或漏网')
   const spec={...config,diameter:c.diameter,hole:c.hole}
-  const routes=c.jobs.map((j,i)=>{
-    const {net,pads}=j,route=result.routes.find(t=>t.demandId==='d'+i)
-    const demand=job.request.routing.demands[i]
-    check(route&&route.routes.length===(route.vias?.length??0)+1&&route.routes.length<=demand.maxVias+1,'缺少布线或层间连接')
-    const copper=route.routes.flatMap(({points,layer,net:n,width})=>{
-      check(n===net&&demand.layers.includes(layer)&&width===spec.width,'线路定义冲突')
-      return points.slice(1).map((p,k)=>({a:round(points[k]),b:round(p),via:false,net,layer,r:width/2}))
-    })
-    for(const v of route.vias??[]){
-      check(v.net===net&&v.fromLayer===1&&v.toLayer===2&&v.diameter===spec.diameter&&v.drill===spec.hole,'通孔不符')
-      const a=round(v.at)
-      copper.push({a,b:a,via:true,net,layer:null,r:spec.diameter/2,value:{holeDiameter:spec.hole}})
+  const paths=sections(c.jobs)
+  const routes=c.jobs.map(j=>{
+    const {net,pads}=j
+    const copper=[],cuts=[]
+    for(const [i,path] of paths.entries()){
+      if(path.job!==j)continue
+      const route=result.routes.find(t=>t.demandId==='d'+i)
+      const demand=job.request.routing.demands[i]
+      check(route&&route.routes.length===(route.vias?.length??0)+1&&route.routes.length<=demand.maxVias+1,'缺少布线或层间连接')
+      const segments=route.routes.flatMap(({points,layer,net:n,width})=>{
+        check(n===net&&demand.layers.includes(layer)&&width===demand.width,'线路定义冲突')
+        return points.slice(1).map((p,k)=>({a:round(points[k]),b:round(p),via:false,net,layer,r:width/2}))
+      })
+      if(path.cut){
+        checkInterval(j,path.cut,segments,copper)
+        cuts.push({...path.cut,demandId:route.demandId,start:copper.length,count:segments.length})
+      }
+      const [a,z]=path.ends
+      check(eq(segments[0]?.a,round(a.center))&&eq(segments.at(-1)?.b,round(z.center)),'未接至指定分支 '+net)
+      copper.push(...segments)
+      for(const v of route.vias??[]){
+        check(v.net===net&&v.fromLayer===1&&v.toLayer===2&&v.diameter===spec.diameter&&v.drill===spec.hole,'通孔不符')
+        const a=round(v.at)
+        copper.push({a,b:a,via:true,net,layer:null,r:spec.diameter/2,value:{holeDiameter:spec.hole}})
+      }
     }
     for(const t of copper){
       if(!t.via)check(distance(t.a,t.b)>.0001,'舍入后存在退化线段')
       if(t.via||t.layer===2)for(const g of c.guards)
         check(lineDistance(t.a,t.b,g.at,g.at)-t.r-g.radius>=(t.via?6:8)-1e-7,'地铜保护间距不足')
     }
-    const [a,z]=terminals(j),wires=copper.filter(t=>!t.via)
-    check(eq(wires[0]?.a,round(a.center))&&eq(wires.at(-1)?.b,round(z.center)),'未接至指定分支 '+net)
     for(const v of copper.filter(t=>t.via))for(const t of j.seed??[])if(!t.via)
       check(lineDistance(v.a,v.b,t.a,t.b)-t.r-v.r>=6-1e-7,'新孔侵入保留出线 '+net)
     const others=j.seed?{...fixed,shapes:fixed.shapes.filter(t=>t.net!==net)}:fixed
-    checkTree(others,{...j,spec,witnessedLeads:true},copper)
+    // A pre-existing via-in-pad terminal needs a matching drill witness.
+    // No existing pad/track/through-via record may be edited by this workflow.
+    const retainedPads=new Set(j.breaks?pads.filter(p=>j.seed.some(v=>v.via&&
+      separation({a:v.a,b:v.a,r:0},p,lineDistance)<-.0001&&
+      c.audit.details.onPad.some(t=>t.land===p.label&&t.net===net&&t.id===v.id&&t.marginMil>=0))):[])
+    checkTree(others,{...j,spec,witnessedLeads:true,retainedPads},copper)
     fixed.shapes.push(...copper)
-    return {...j,pads,net,spec,copper}
+    return {...j,pads,net,spec,copper,cuts}
   })
   const fences=signalFences(config.zones??[],config.layers,c.jobs.flatMap(j=>j.pads.map(p=>p.center)))
   const pack=t=>t.via?['via',t.a,t.r*2,t.value.holeDiameter]:[t.layer,t.a,t.b,t.r*2]
   const request={action:'wire-signals',engine:'jhh-multi-v2',sha256:c.b.digest,schematicHash:sch.digest,source:c.b.digest,
     gaps:zoneCheck(routes.flatMap(r=>r.copper),fences),
     schematic:sch.digest,config,jobHash:sha(JSON.stringify(job)),states:report.states,
-    routes:routes.map(({net,pads,spec,copper,seed,ports,viaRule})=>({net,pads:pads.map(({label,center})=>({label,center})),spec,
-      ...(seed?{ports,preserved:seed.map(t=>({id:t.id,locked:t.value.locked,shape:pack(t)})),
+    routes:routes.map(({net,pads,spec,copper,seed,ports,viaRule,cuts,islands})=>({net,pads:pads.map(({label,center})=>({label,center})),spec,
+      ...(cuts.length?{cuts,islands,widths:copper.map(t=>2*t.r)}:{}),
+      ...(seed?{...(ports?{ports}:{}),preserved:seed.map(t=>({id:t.id,locked:t.value.locked,shape:pack(t)})),
         keptMil:+seed.reduce((sum,t)=>sum+distance(t.a,t.b),0).toFixed(4)}:{}),
       ...(viaRule?{viaRule}:{}),
       after:copper.map(t=>[t.layer,t.a,t.b]),newMil:+copper.reduce((sum,t)=>sum+distance(t.a,t.b),0).toFixed(4)}))}
@@ -157,7 +190,7 @@ export function validateConfig(config,digest){
     ['source','width','step','detour','layers','maxVias','zones','netLayers'].includes(k)),'含未支持的布线参数')
   check(config.source===undefined||config.source===digest,'避让条件来自另一个板图版本')
   const sets=config.netLayers??[]
-  check(Array.isArray(sets)&&sets.length<=6&&sets.every(row=>Array.isArray(row)&&row.length===2&&
+  check(Array.isArray(sets)&&sets.length<=16&&sets.every(row=>Array.isArray(row)&&row.length===2&&
     typeof row[0]==='string'&&row[0]&&Array.isArray(row[1])&&row[1].length&&
     row[1].every(Number.isInteger)&&new Set(row[1]).size===row[1].length)&&
     new Set(sets.map(row=>row[0])).size===sets.length,'逐网铜层设置重复或无效')

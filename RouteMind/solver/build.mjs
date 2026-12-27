@@ -39,15 +39,16 @@ function extend() {
   const layout = 'pkg/pcblayout/layout.go', solve = 'pkg/pcbsolve/solve.go', geo = 'pkg/pcbsolve/geometry.go'
   patch(layout, 'type Request struct {', 'type Request struct {\n\tJHHMultilayer bool `json:"jhhMultilayer,omitempty"`')
   patch(layout, 'board.Validate(true)', 'board.Validate(!r.JHHMultilayer)')
-  patch(solve, 'type Demand struct {', 'type Demand struct {\n\tReferenceLayer int `json:"referenceLayer,omitempty"`')
+  patch(solve, 'type Demand struct {', 'type Demand struct {\n\tGap *TraceGap `json:"gap,omitempty"`\n\tReferenceLayer int `json:"referenceLayer,omitempty"`')
   const validate = 'func (r Request) Validate(board pcbmodel.Board) error {'
-  patch(solve, validate, validate + '\n\tif r.Layout.JHHMultilayer { if err := validateStack(board, r); err != nil { return err } } else { for _, d := range r.Routing.Demands { if d.ReferenceLayer != 0 { return fmt.Errorf("reference layer requires a multilayer board") } } }')
+  patch(solve, validate, validate + '\n\tif r.Layout.JHHMultilayer { if err := validateStack(board, r); err != nil { return err } } else { for _, d := range r.Routing.Demands { if d.ReferenceLayer != 0 || d.Gap != nil { return fmt.Errorf("reference or gap requires a multilayer board") } } }')
   patch(solve, 'd.MaxVias > 2', '(d.MaxVias > 2 && (!r.Layout.JHHMultilayer || d.MaxVias > pcbrouting.MaxLayerVias))')
   const anchor = '\tfrom, _, _ := board.Pad(d.From)'
   patch(geo, anchor, '\tif len(board.Stackup.Copper) > 2 { return multiCandidates(ctx, board, req, d, selected, remaining, observe) }\n' + anchor)
   const check = 'd := demands[generic.ID]'
   patch(geo, check, check + '\n\t\tif len(board.Stackup.Copper) > 2 { return checkMulti(ctx, board, req, d, candidate, selected) }')
   input.set('pkg/pcbsolve/multilayer.go', read(join(here,'multilayer.go')))
+  input.set('pkg/pcbsolve/gaps.go', read(join(here,'gaps.go')))
 }
 const root = resolve(dst)
 mkdirSync(root)

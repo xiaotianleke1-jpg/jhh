@@ -18,6 +18,33 @@ function fixture(){
    escape:v,poured:{hash:'new',changed:3,drc:0,ratlines:0}}};
  return {r,q,v};
 }
+test('measured gap reports bind each interval, preserved lock, width and via count',()=>{
+ const {r,q,v}=fixture();
+ const action='wire-signals',engine='jhh-multi-v2',jobHash='trial',net='SIG';
+ Object.assign(r,{draft:{kind:'selected',action},drc:2,ratlines:1});
+ Object.assign(r.trial,{type:action,signals:v});
+ const a=[10,10],b=[20,10],z=[30,10];
+ const cut={from:{at:a},to:{at:z},start:0,count:2,width:7,layer:16};
+ const route={net,cuts:[cut],islands:0,widths:[7,7],after:[[16,a,b],[16,b,z]],
+  preserved:[{shape:[16,[0,10],a,7],locked:true},{shape:[16,z,[40,10],7],locked:false}]};
+ Object.assign(q,{action,engine,jobHash,routes:[route],gaps:[]});
+ Object.assign(v,{engine,jobHash,drc:[2,0,0,0],ratlines:[1,0,0,0],items:[net],zoneGaps:[],
+  routes:[{net,breaks:1,islands:0,widths:[7]}],retained:{lines:2,vias:0,locked:1},
+  breaks:1,islands:0,widths:[7],addedVias:0,addedLines:2});
+ const run=({r,q,v})=>validatePass(r,'old','new',q,v,new Set());
+ const input={r,q,v};
+ assert.equal(run(input).breaks,1);
+ for(const edit of [
+  x=>x.v.breaks++,x=>x.v.islands++,x=>x.v.retained.locked--,x=>x.v.addedVias++,
+  x=>x.v.widths[0]++,x=>x.v.addedLines++,x=>x.v.routes[0].breaks++,
+  x=>x.q.routes[0].after[1][0]=2,x=>x.q.routes[0].after[1][1]=[21,10],
+  x=>x.q.routes[0].cuts[0].count++,x=>x.q.routes[0].widths[1]++
+ ]){
+  const copy=structuredClone(input);
+  edit(copy);
+  assert.throws(()=>run(copy),Error,String(edit));
+ }
+});
 test('interrupted inspection emits HOLD without a usable output or any change to its input',()=>{
  const dir=mkdtempSync(join(tmpdir(),'jhh-unit-draft-')),out=join(dir,'result');
  const board=join(dir,'pcb','demo.epcb2');

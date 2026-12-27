@@ -1,0 +1,133 @@
+{
+  "host": "JLCEDA Pro 4.1.140.8cc86230",
+  "engine": "jhh-multi-v2",
+  "board": "FOC840, 4 copper layers, 233 components, 711 pins",
+  "setup": "On an offline copy, remove 18 interior tracks and lock 4 remaining tracks and 1 via. Compare two runs of the same local draft workflow with the same grid. Only the second run has two user-drawn keepouts.",
+  "netCount": 10,
+  "stages": [
+    "input",
+    "beforeRepour",
+    "afterRepour",
+    "reopened"
+  ],
+  "runs": [
+    {
+      "mode": "automatic",
+      "searchStates": 202,
+      "gridMil": 4,
+      "keepoutLayers": [],
+      "minimumGapsMil": [],
+      "gaps": 14,
+      "padlessIslands": 2,
+      "identicalPatchesVsAuto": 14,
+      "changedPatchesVsAuto": [],
+      "addedTracks": 18,
+      "addedVias": 0,
+      "addedLengthMil": 2029.7958,
+      "originalWidthsMil": [
+        6.4961,
+        6.6929,
+        7.0079,
+        7.0866,
+        7.874
+      ],
+      "retainedTargetTracks": 127,
+      "retainedTargetVias": 26,
+      "retainedLocks": 5,
+      "originalCopperRecordsUnchanged": 2031,
+      "protectedGroups": 49,
+      "drcErrors": [
+        28,
+        0,
+        0,
+        0
+      ],
+      "ratlines": [
+        14,
+        0,
+        0,
+        0
+      ],
+      "probeRows": 741,
+      "sourceOnlyTracks": 1,
+      "format": {
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "status": "HOLD"
+    },
+    {
+      "mode": "manual keepouts",
+      "searchStates": 148393,
+      "gridMil": 4,
+      "keepoutLayers": [
+        2,
+        16
+      ],
+      "minimumGapsMil": [
+        12.2166,
+        12.1339
+      ],
+      "gaps": 14,
+      "padlessIslands": 2,
+      "identicalPatchesVsAuto": 12,
+      "changedPatchesVsAuto": [
+        {
+          "net": "BRAKE_REQ",
+          "ordinal": 2,
+          "layer": 16,
+          "beforeSegments": 2,
+          "afterSegments": 4
+        },
+        {
+          "net": "USART2_TX",
+          "ordinal": 1,
+          "layer": 2,
+          "beforeSegments": 2,
+          "afterSegments": 4
+        }
+      ],
+      "addedTracks": 22,
+      "addedVias": 0,
+      "addedLengthMil": 2069.5603,
+      "originalWidthsMil": [
+        6.4961,
+        6.6929,
+        7.0079,
+        7.0866,
+        7.874
+      ],
+      "retainedTargetTracks": 127,
+      "retainedTargetVias": 26,
+      "retainedLocks": 5,
+      "originalCopperRecordsUnchanged": 2031,
+      "protectedGroups": 49,
+      "drcErrors": [
+        28,
+        3,
+        0,
+        0
+      ],
+      "ratlines": [
+        14,
+        0,
+        0,
+        0
+      ],
+      "probeRows": 741,
+      "sourceOnlyTracks": 1,
+      "format": {
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "status": "HOLD"
+    }
+  ],
+  "limits": [
+    "Three clearance errors in the second run involve old fills before repour, none remain after repour and reopen.",
+    "One pre-existing SWCLK track occurs only in the file. Supplemental drill/plot and differential trace checks remain limited.",
+    "Controlled fault injection on a single four-layer project. No six-layer host test, electrical sign-off or fabrication."
+  ]
+}

@@ -1,5 +1,6 @@
 // Connect multi-terminal nets, optionally retaining the existing fanouts.
 import {leadGroup} from './lead-groups.mjs';
+import {traceGaps} from './trace-gaps.mjs';
 import {hostVias} from './via-verify.mjs';
 import {isDeepStrictEqual as eq} from 'node:util';
 import {topology,sha,lineDistance} from './copper.mjs';
@@ -100,8 +101,8 @@ function context(src,data,sch,review,zones=[],bank=false,two=false){
  const {b,audit}=review;
  const {rows,rats}=audit.status;
  const nets=[...new Set(rats.map(t=>t.net))];
- check(nets.length>=1&&nets.length<=(bank?12:6)&&rows.every(e=>nets.includes(e.net))&&rows.length<=96,
-  bank?'仅支持至多十二条未布线的串联信号':'仅支持一至六个未布完的信号网络');
+ check(nets.length>=1&&nets.length<=(two?16:bank?12:6)&&rows.every(e=>nets.includes(e.net))&&rows.length<=96,
+  two?'多层联合布线每批最多十六网':bank?'仅支持至多十二条未布线的串联信号':'仅支持一至六个未布完的信号网络');
  check(!audit.definitions&&!b.arcs.length&&!b.unsupported.length&&!b.guards.length&&!b.guardFailures.length&&
   !b.lockedLayers.has(12)&&b.digest===sha(src),'不支持当前板图、图元或锁定层');
  const {rules,selectors,regions}=boardRules(b);
@@ -115,18 +116,19 @@ function context(src,data,sch,review,zones=[],bank=false,two=false){
    !/(?:^|[_-])(?:[ADPS]?GND|VCC\w*|VBUS|VDD\w*|VIN|SW|MOT|BATT?|POWER|VSS)(?:$|[_-])/i.test(net)&&
    tracks.length===b.shapes.filter(t=>t.net===net).length,'含铺铜或属于特殊网络 '+net);
   const sel=selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',net]]));
-  const viaRule=two?retainedViaRule(sel,rules,tracks,net):undefined;
+  const broken=two&&group.ends.length>=2&&rows.filter(e=>e.net===net).every(e=>e.errorObjType==='Track');
+  const viaRule=two?retainedViaRule(sel,rules,tracks,net,broken):undefined;
   check((!sel||!sel.parent&&(eq(sel.ruleKeyValue,{})||viaRule)&&eq(sel.copperValue,{})&&eq(sel.innerPlaneValue,{}))&&
    eq(design.netRule[net]?.ruleMap,{TrackPhysics:''}),'网络有专用规则 '+net);
   const supported=p=>p.layer===1||bank&&p.layer===null&&host.get(p.componentId)?.pads.some(t=>
    t.id===id(p)&&t.layer===12&&t.plated===true&&t.hole?.[0]==='ROUND'&&t.net===net);
-  const size=two?pads.length===2:(!bank||!tracks.length&&pads.length===3)&&pads.length>=3&&pads.length<=8;
+  const size=two?pads.length>=2&&pads.length<=(broken?32:2):(!bank||!tracks.length&&pads.length===3)&&pads.length>=3&&pads.length<=8;
   check(size&&new Set(pads.map(p=>p.label)).size===pads.length&&
    pads.every(p=>p.mapped&&p.kind==='PAD'&&supported(p)&&host.get(p.componentId)?.locked===false)&&
-   b.features.filter(f=>f.net===net).length===pads.length,two?'需要两端均为顶层贴片的信号 '+net:
+   b.features.filter(f=>f.net===net).length===pads.length,two?'暂不支持这组信号的焊盘或端点 '+net:
     bank?'需要未布线的三端信号网和可识别的焊盘 '+net:'需要唯一、未锁定的顶层贴片焊盘 '+net);
   return {net,pads,holes:[],old:[],unwired:true,...(viaRule?{viaRule}:{}),
-   ...(tracks.length?leadGroup(group,rows,rats,net,two):openGroup(pads,rows,rats,net,bank))};
+   ...(broken?traceGaps(group,rows,rats,net):tracks.length?leadGroup(group,rows,rats,net,two):openGroup(pads,rows,rats,net,bank))};
  });
  if(jobs.some(j=>j.seed)){
   const witness=data.bus?.value?.lengths;
@@ -169,13 +171,13 @@ function context(src,data,sch,review,zones=[],bank=false,two=false){
  const guards=returnGuards(review.regions,jobs.flatMap(t=>t.pads));
  return {b,audit,sch,unwired:true,order,parts,jobs,diameter,hole,layers,widthList,rule,fences,zones,guards};
 }
-export function retainedViaRule(sel,rules,tracks,net){
+export function retainedViaRule(sel,rules,tracks,net,broken=false){
  const name=sel?.ruleKeyValue?.RADIUS;
  if(typeof name!=='string'||!name||!eq(sel.ruleKeyValue,{RADIUS:name}))return;
  const rule=rules.get(JSON.stringify(['RULE','RADIUS',name])),r=rule?.ruleContext;
  const holes=tracks.filter(t=>t.via);
  check(rule?.ruleState==='NORMAL'&&r?.unit==='mm'&&r.minInner>0&&r.minRadius>0&&
-  r.minRadius<=r.maxRadius&&r.minInner<=r.maxInner&&holes.length===2&&
+  r.minRadius<=r.maxRadius&&r.minInner<=r.maxInner&&(broken||holes.length===2)&&
   holes.every(t=>t.r>=r.minRadius&&t.r<=r.maxRadius&&t.value.holeDiameter>=2*r.minInner&&
    t.value.holeDiameter<=2*r.maxInner),'专用孔径规则与保留孔不符 '+net);
  return name;
