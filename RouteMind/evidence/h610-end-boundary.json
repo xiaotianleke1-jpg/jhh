@@ -1,0 +1,153 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "sample": "H610, original imported six-layer project, no injected faults",
+  "prior": "365163852f3c6427500b530756375a151b711fdd58bddf7753e7f97b1878c20a",
+  "assumptions": [
+    "Public sample only. All 16 sense contacts intentionally shorted. Third probe points may be removed. Not evidence of user or designer approval.",
+    "Only for a disposable public H610 test copy. Assumed 4 drill stacks redundant and 42 groups eligible for locked-position changes. No claim of designer approval or production readiness.",
+    "Public test copy only. Assumed permission to try one locked endpoint. Separate channel ID control. Trial rejected due to changed copper.",
+    "Disposable public copy only. Modelled explicit acceptance of the exact local positive pour change after the strict rejection. No design or production approval."
+  ],
+  "strictRejected": true,
+  "changedInstructions": 5,
+  "local": {
+    "fingerprint": "e3f8f45039231d6909eb61f7e8eaf9270e18408ac9a6c50ee18eb5d01c9105b5",
+    "boundMicrons": 0.268011,
+    "extentMil": 28.440212,
+    "segments": [
+      {
+        "boundMicrons": 0.136015,
+        "extentMil": 20.760979,
+        "kind": "fill",
+        "arc": false,
+        "inherited": false,
+        "instruction": 52863,
+        "widthMil": 0
+      },
+      {
+        "boundMicrons": 0.25807,
+        "extentMil": 20.681063,
+        "kind": "fill",
+        "arc": false,
+        "inherited": false,
+        "instruction": 52864,
+        "widthMil": 0
+      },
+      {
+        "boundMicrons": 0.25807,
+        "extentMil": 22.509071,
+        "kind": "fill",
+        "arc": false,
+        "inherited": false,
+        "instruction": 52865,
+        "widthMil": 0
+      },
+      {
+        "boundMicrons": 0.120416,
+        "extentMil": 24.439853,
+        "kind": "fill",
+        "arc": false,
+        "inherited": true,
+        "instruction": 52866,
+        "widthMil": 0
+      },
+      {
+        "boundMicrons": 0.267697,
+        "extentMil": 24.790554,
+        "kind": "stroke",
+        "arc": true,
+        "inherited": false,
+        "instruction": 84977,
+        "widthMil": 8
+      },
+      {
+        "boundMicrons": 0.268011,
+        "extentMil": 28.440212,
+        "kind": "stroke",
+        "arc": true,
+        "inherited": false,
+        "instruction": 84978,
+        "widthMil": 8
+      }
+    ]
+  },
+  "metrics": {
+    "type": "review-track-end",
+    "status": "HOLD",
+    "items": [
+      "e10744"
+    ],
+    "ref": "R612",
+    "pad": "1",
+    "net": "AUX_SENSE_P",
+    "source": "365163852f3c6427500b530756375a151b711fdd58bddf7753e7f97b1878c20a",
+    "hash": "11caf9d7051d5efc01fb2b3119e9eb8412f7280fed42daf11a2d44ce9bca0729",
+    "drc": [
+      838,
+      837
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "rule": 3.5,
+    "width": 20,
+    "trim": 0.8,
+    "before": 2.945,
+    "after": 3.745,
+    "cam": [
+      2.945276,
+      3.745276
+    ],
+    "cover": 1.199843,
+    "pair": "DP79",
+    "flagConflict": true,
+    "lengths": [
+      [
+        {
+          "net": "AUX_SENSE_N",
+          "lengthMil": 2153.579826,
+          "positive": true
+        },
+        {
+          "net": "AUX_SENSE_P",
+          "lengthMil": 2153.993857,
+          "positive": false
+        }
+      ],
+      [
+        {
+          "net": "AUX_SENSE_N",
+          "lengthMil": 2153.579826,
+          "positive": true
+        },
+        {
+          "net": "AUX_SENSE_P",
+          "lengthMil": 2153.193857,
+          "positive": false
+        }
+      ]
+    ],
+    "skew": [
+      0.414031,
+      0.385969
+    ],
+    "pairsChecked": 156,
+    "tracksUnchanged": 32426,
+    "vias": 6640,
+    "pads": 6513,
+    "files": 21,
+    "layers": 6,
+    "pours": 109,
+    "formatErrors": 1380,
+    "warning": "本次按单独确认的顶层铺铜变化复检。仅在副本中缩回一处锁定线端。应核实差分极性、采样精度、回流与阻抗。平面长度不能代替实际时序和电气验证。",
+    "repeat": {
+      "hash": "1746be82b66cf99308ed26dde44aa746ba41c6c224166cbc762af4d0cba2cc25",
+      "files": 21,
+      "ratlines": 0,
+      "errors": 837,
+      "pours": 109,
+      "sessions": 5
+    }
+  }
+}

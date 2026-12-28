@@ -8,7 +8,7 @@ import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.m
 import {guideSource,verifyGuide} from './blank-guide.mjs';
 import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
 import {lockedOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
-import {trackEndPlan,chooseEnd,verifyEnd,trackEndPage} from './track-ends.mjs';
+import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from './track-ends.mjs';
 import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
 import {repourOpenByte} from './agent-host.mjs';
 import {isolateOpenByte} from './pair-pours.mjs';
@@ -679,22 +679,30 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   report.mode='request';
   try{
    check(endPlan?.sites.length&&repour&&!draftStep&&!trial,'须选择可复核的差分线端并允许重铺');
-   const selected=chooseEnd(src,endPlan,request);
+   const selected=chooseEnd(src,endPlan,splitEndRequest(request).base);
    save('selected.json',request);unchanged();
+   const stage=(name,tag,text)=>{
+    const {saved,raw}=rebuild(join(dir,name),meta,text,undefined,schematic);
+    save(name+'/repour.json',raw);unchanged();
+    const {candidate:isolated}=isolatePours(text,saved,raw,true,true,true);
+    log('独立重开，核对两侧网表、全部差分对、铜层光绘和原有问题');
+    const last=inspect(join(dir,tag),meta,isolated,data.bus.value.lengths.map(t=>t.net),undefined,true,{...schematic,compareNets:true}).data;
+    for(const [k,d] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(d));
+    unchanged();return {saved,raw,isolated,last};
+   };
    log('在副本上缩回一处线端，保持原线宽、过孔和锁定标志，重铺并检查 DRC');
-   const {saved,raw}=rebuild(join(dir,'rebuild'),meta,selected.candidate,undefined,schematic);
-   save('rebuild/repour.json',raw);unchanged();
-   const {candidate:isolated}=isolatePours(selected.candidate,saved,raw,true,true,true);
-   log('独立重开，核对两侧网表、全部差分对、铜层光绘和原有问题');
-   const last=inspect(join(dir,'poured'),meta,isolated,data.bus.value.lengths.map(t=>t.net),undefined,true,{...schematic,compareNets:true}).data;
-   for(const [k,d] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(d));
-   const v=verifyEnd(src,data,schematic,request,saved,raw,isolated,last);
+   const first=stage('rebuild','poured',selected.candidate);
+   const v=checkEndTrial(src,data,schematic,request,first,text=>{
+    log('已核对局部铺铜光绘，另建副本再次重铺，要求全部制版输出稳定');
+    return stage('repeat','reopened',text);
+   });
    page('track-end-checked.html','查看差分线端制版与长度复检',trackEndPage(endPlan,v));
    save('recheck.json',v);report.trial=v;
   }catch(e){
    if(e.review?.type==='review-track-end'&&e.review.failed){
     save('track-end-held.json',e.review);
-    page('track-end-held.html','线端试修未通过，查看制版差异',trackEndPage(endPlan,e.review));
+    if(e.boundary)save('track-end-boundary.json',e.boundary);
+    page('track-end-held.html','线端试修未通过，查看制版差异',trackEndPage(endPlan,e.review,e.boundary,e.reason));
    }
    failure=e;report.failed=true;report.notes.push({title:'线端复检未通过，请勿使用试验副本',reason:message(e)});
   }

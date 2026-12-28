@@ -9,6 +9,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 无飞线但有网表或孔距错误时，打开 [整板钻孔和网表核对](../../TRACK-ENDS.md) 对应的 board-evidence.html。区分过孔之间的重叠、全部实钻重叠和孔距违规，保留原生网表错误。锁定差分线端需由设计者在 track-ends.html 复核锁定原因、过孔和极性后导出 jhh-track-end.json。仅在副本中配合 --request 和 --repour 单独试算。若出现 track-end-held.html，展示差异并保留原输入，不能把试验中的报错下降记为已修复。公开工程的对照假设不能替代设计者确认。
 
+若上述拦截页能定位顶层局部铺铜边界，向设计者展示每段变化、位移上界和受影响范围。只有设计者单独接受此处变化、导出 jhh-track-end-local.json 后，才用原输入配合 --request 和 --repour 再次复核。核实 recheck.json 中的 repeat、额外重铺和重开结果、剩余报错。此流程的最终副本在 reopened。不得以局部位移很小、报错下降或重复输出稳定作为投产依据。
+
 出现带 3 号空网焊盘的 ISEN_SHORT /NI 时按[编号采样连接](../../NUMBERED-LINKS.md)处理。先展示 contacts.html，说明同一封装覆盖的所有实例、锁定位置和飞针点变化。用户需要在页面核实每个短接位置和测试点用途。只用该工程确认后导出的 jhh-numbered-links.json 配合 --request 和 --repour。不得替用户确认。操作只在独立副本中进行。复核 contacts-checked.html、recheck.json 和 poured 目录，并报告剩余错误。公开样板的回归假设不代替真实工程的设计确认。
 
 普通孔距页的锁定孔组只显示最小改动孔数下限及一种端点组合，不能据此移动过孔。涉及单侧移孔时同时报告保留孔和焊盘边缘余量的变化。

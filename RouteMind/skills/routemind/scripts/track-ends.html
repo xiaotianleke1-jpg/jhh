@@ -15,11 +15,32 @@ svg text{font-size:16px;fill:white;text-anchor:middle;paint-order:stroke;stroke:
 .stats div{background:#e9f6f3;border-radius:8px;padding:12px}.stats b{display:block;font:600 19px/1.5 monospace;color:#006861}
 #risk,#hold{color:#904105;background:#fff3de;border-radius:6px;padding:11px;margin:14px 0}
 #hold{background:#ffe8e2;color:#8c291a;white-space:pre-line;overflow-wrap:anywhere}
+#segments{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+#segments button{font:14px/1.45 "Microsoft YaHei",sans-serif;margin:0;background:#eff5f7;color:#16445a}
+#segments button[aria-pressed=true]{background:#006c62;color:white}
+#limits{padding:10px;border-left:4px solid #c48421;background:#fffbef}
+#localDrawing{max-height:240px}
 @media(max-width:640px){.stats{grid-template-columns:1fr}.stats b{display:inline;margin-left:8px;font-size:17px}}
 </style>
 <main>
 <header><small>jhh　/　PCB　 ·　HOLD</small><h1 id="title">差分线端与相邻焊盘</h1><p id="summary"></p></header>
 <section id="hold" hidden></section>
+<section id="local" hidden>
+<h2>顶层铺铜边界复核</h2>
+<p id="scope"></p>
+<div id="segments" role="group" aria-label="选择受影响的边界段"></div>
+<svg id="localDrawing" viewBox="0 0 830 210" role="img" aria-label="铺铜填充与描边路径，突出所选段"></svg>
+<p id="selected"></p>
+<p id="limits">橙色标出所选段。图示为重铺后的局部路径，圆弧按采样点显示。数字给出对应位置的几何位移上界，仅适用于本次光绘指令。不能据此判断实际加工误差、阻抗或电气功能。</p>
+<p id="repeat"></p>
+<div id="consent" hidden>
+<h2>按本次差异单独复核</h2>
+<p>初次试修仍被拦截。若要继续，在原输入上重新计算后再重铺一次。差异不一致或再次重铺后制版输出不稳定，程序将拒绝结果。</p>
+<label><input type="checkbox" id="acceptChange"> 我已核对锁定线端、差分极性及以上局部填充和描边变化，允许仅在副本中试修。</label>
+<label><input type="checkbox" id="acceptRepeat"> 同意再次重铺并独立重开，继续核对制版输出。</label>
+<button id="again" disabled>导出局部铺铜复核请求</button>
+<p>拖回 jhh.cmd，选择最初有间距报错的工程并允许重铺。请保留原设计。</p>
+</div></section>
 <section><h2 id="part"></h2><select id="site" aria-label="选择线端"></select><p id="loc"></p>
 <svg id="map" viewBox="0 0 840 320" role="img" aria-label="顶层焊盘、走线、孔环和新旧线端"></svg>
 <p id="legend">橙色为原线端，绿色为调整后的走线，金色为相邻异网焊盘，白环为过孔外径。局部图按 mil 等比例绘制，仅显示相关图元。</p>
@@ -91,17 +112,54 @@ if(v?.failed){
   notes.push(layer+'铺铜区有 '+(c.count-c.arcs)+' 条直线和 '+c.arcs+' 条圆弧指令变化。指令终点最大位移 '+c.maxEndpointMicrons+' μm。该值不代表整个铜面边界的最大偏差。')
   for(const t of c.changes)notes.push(t.before+' → '+t.after)
  }
+ if(plan.reason)notes.push('暂不能进行局部复核。'+plan.reason)
  put('hold',notes.join('\n'))
 }
 put('summary',v?'PCB 报错 '+v.drc.join(' → ')+'，飞线 '+v.ratlines.join(' → ')+'。已缩回 '+v.trim+' mil。':'可核实 '+sites.length+' 处线端。仅显示同时满足孔环覆盖、间距余量和长度差不增加的选项。')
 $('site').onchange=refresh;$('trim').onchange=reset
 $('lock').onchange=$('review').onchange=()=>{$('save').disabled=!!v||!$('lock').checked||!$('review').checked}
-$('save').onclick=()=>{
- if(v||$('save').disabled)return
+function download(local){
  const t=site(),c=t.trials[$('trim').selectedIndex]
  const request={action:'review-track-end',sha256:plan.sha256,sheets:plan.sheets,id:t.id,digest:t.digest,trim:c.trim,confirmLockedEnd:true,acceptPairReview:true}
+ if(local)request.reviewPour={fingerprint:plan.boundary.fingerprint,acceptLocalChange:true,repeatOnCopy:true}
  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}))
- link.href=url;link.download='jhh-track-end.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+ link.href=url;link.download=local?'jhh-track-end-local.json':'jhh-track-end.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
+$('save').onclick=()=>{if(!v&&!$('save').disabled)download(false)}
 refresh()
+if(plan.boundary&&v){
+ const {segments,extentMil,boundMicrons}=plan.boundary
+ $('local').hidden=false
+ put('scope','共有 '+segments.length+' 段受影响，含 '+segments.filter(t=>t.inherited).length+' 段继承了变化的起点。变化范围在原线端 '+extentMil+' mil 内，边界位移上界 '+boundMicrons+' μm。')
+ const points=segments.flatMap(s=>s.curves[1]),span=i=>[Math.min(...points.map(p=>p[i])),Math.max(...points.map(p=>p[i]))]
+ const [x,X]=span(0),[y,Y]=span(1),k=Math.min(750/(X-x||1),140/(Y-y||1))
+ const label=(t,i)=>(t.kind==='fill'?'填充':'描边')+' '+(i+1)
+ function draw(index){
+  const chosen=segments[index],svg=$('localDrawing')
+  svg.replaceChildren()
+  for(const [i,b] of [...$('segments').children].entries())b.setAttribute('aria-pressed',String(i===index))
+  for(const s of [...segments.filter(s=>s!==chosen),chosen]){
+   const line=document.createElementNS('http://www.w3.org/2000/svg','polyline')
+   line.setAttribute('points',s.curves[1].map(p=>[415+k*(p[0]-(X+x)/2),105-k*(p[1]-(Y+y)/2)].join(',')).join(' '))
+   line.setAttribute('fill','none')
+   line.setAttribute('stroke',s===chosen?'#ff9963':s.kind==='fill'?'#79c9dd':'#86eaca')
+   line.setAttribute('stroke-width',s===chosen?5:2.5)
+   svg.append(line)
+  }
+  put('selected',label(chosen,index)+' · 铺铜第 '+chosen.instruction+' 条指令 · '+(chosen.arc?'圆弧':'直线')+' · 位移上界 '+chosen.boundMicrons+' μm。'+(chosen.inherited?'本条指令不变，沿用了上一段移动后的终点。':''))
+ }
+ for(const [i,t] of segments.entries()){
+  const b=document.createElement('button')
+  b.textContent=label(t,i)+' · '+t.boundMicrons+' μm'
+  b.onclick=()=>draw(i)
+  $('segments').append(b)
+ }
+ draw(segments.findIndex(t=>t.boundMicrons===boundMicrons))
+ if(v.repeat)put('repeat','已核对五次独立会话。第二次重铺 '+v.repeat.pours+' 个轮廓并重开，'+v.repeat.files+' 份制版输出一致。请使用 reopened 中的副本人工检查。仍保留 '+v.repeat.errors+' 项报错。')
+ if(v.failed){
+  $('consent').hidden=false
+  $('acceptChange').onchange=$('acceptRepeat').onchange=()=>{$('again').disabled=!$('acceptChange').checked||!$('acceptRepeat').checked}
+  $('again').onclick=()=>{if(!$('again').disabled&&$('acceptChange').checked&&$('acceptRepeat').checked)download(true)}
+ }
+}
 </script></html>

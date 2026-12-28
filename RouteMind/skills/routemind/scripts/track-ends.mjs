@@ -9,6 +9,7 @@ import {topEvidence} from './board-evidence.mjs'
 import {verifiedCopperSnapshot,padBound} from './stitch-spacing.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {isolatePours} from './pair-pours.mjs'
+import {localBoundary} from './end-boundary.mjs'
 const check=(ok,m)=>{if(!ok)throw Error(m)}
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<.001
@@ -271,11 +272,83 @@ export function verifyEnd(src,data,sch,request,saved,raw,isolated,last){
  if(changes.length){
   const err=Error('其余铜层光绘变化 '+changes.map(c=>c.layer).join('、')+'，未通过复检')
   err.review={...result,failed:true}
+  if(changes.length===1&&changes[0].layer===1&&changes[0].kind==='pour'){
+   try{
+    const origin=site.end.map((x,i)=>x-a.origin[i])
+    err.boundary=localBoundary(a.layers.get(1),z.layers.get(1),origin,changes[0].changes)
+   }catch(e){err.reason=e.message}
+  }
   throw err
  }
  return result
 }
-export function trackEndPage(plan,verified){
- const text=JSON.stringify({...plan,verified}).replaceAll('<','\\u003c')
+export function splitEndRequest(request){
+ const {reviewPour,...base}=request
+ if(Object.hasOwn(request,'reviewPour')){
+  check(typeof reviewPour?.fingerprint==='string'&&/^[0-9a-f]{64}$/.test(reviewPour.fingerprint)&&
+   eq(reviewPour,{fingerprint:reviewPour.fingerprint,acceptLocalChange:true,repeatOnCopy:true}),
+   '需逐一确认局部铺铜变化及再次重铺，不能传入其他参数')
+ }
+ return {base,reviewPour}
+}
+// A second explicit request is checked only *after* running the original
+// strict verification. An exact diff must recur, then stabilize on repour.
+export function checkEndTrial(src,data,sch,request,first,again){
+ const {base,reviewPour}=splitEndRequest(request)
+ let review,boundary
+ try{
+  const clean=verifyEnd(src,data,sch,base,first.saved,first.raw,first.isolated,first.last)
+  check(!reviewPour,'未复现已审阅的铺铜变化')
+  return clean
+ }catch(e){
+  if(!reviewPour||!e.boundary||!e.review?.failed)throw e
+  check(reviewPour.fingerprint===e.boundary.fingerprint,'铺铜变化与已确认的光绘不符，请重新检查')
+  review=e.review
+  boundary=e.boundary
+ }
+ const previous=first.last,comparison=data.pair.value.comparison
+ check(eq(otherNet(data.net.value.netlist),otherNet(previous.net.value.netlist))&&
+  comparison&&!comparison.error&&comparison.pcbUuid===data.pair.value.pcbUuid&&eq(comparison.self,[])&&
+  Array.isArray(comparison.diff)&&eq(comparison,previous.pair.value.comparison)&&
+  eq(data.bus.value.lengths,previous.bus.value.lengths)&&eq(data.bus.value.vias,previous.bus.value.vias),
+  '局部铺铜复核前网表、内存长度或过孔变化')
+ const second=again(first.isolated)
+ const {saved,raw,isolated,last}=second
+ const cache=isolatePours(first.isolated,saved,raw,true,true,true)
+ check(cache.candidate===isolated,'再次重铺的缓存和复检工程不符')
+ const sessions=[data.net.value.target,first.raw.value.target,first.last.net.value.target,raw.value.target,last.net.value.target]
+  .map(t=>t.parentProjectUuid)
+ check(sessions.every(Boolean)&&new Set(sessions).size===5,'需五次独立的原生会话')
+ const a=verifiedCopperSnapshot(parseBoard(first.isolated),previous),z=verifiedCopperSnapshot(parseBoard(isolated),last)
+ const expected=stableFindings(a.rows)
+ const {target,before,after}=raw.value
+ for(const step of [before,after]){
+  const s=inspected({ok:true,value:{action:'inspect',target,before:step}},target)
+  check(!s.rats.length&&eq(stableFindings(s.rows),expected),'二次重铺时飞线或报错变化')
+ }
+ check(!z.rats.length&&eq(stableFindings(z.rows),expected),'二次重开后飞线或报错变化')
+ const scan=(src,raw)=>{
+  const {project,...fields}=schematicCheck(src,raw,sch)
+  return fields
+ }
+ const fmt=(text,b,d)=>formatData(text,b,d.fmt).problems.map(({offset,...q})=>q)
+ verifyTrace(z,last,review.items[0])
+ check(eq(scan(first.isolated,previous),scan(isolated,last))&&
+  eq(fmt(first.isolated,a.b,previous),fmt(isolated,z.b,last))&&
+  eq(otherNet(previous.net.value.netlist),otherNet(last.net.value.netlist))&&
+  eq(otherNet(previous.pair.value.schematic),otherNet(last.pair.value.schematic))&&
+  eq(otherNet(previous.pair.value.pcb),otherNet(last.pair.value.pcb))&&
+  eq(previous.pair.value.comparison,last.pair.value.comparison),'二次重开后网表、图纸或格式变化')
+ check(eq(previous.lines.value.shapes,last.lines.value.shapes)&&eq(sorted(a.pads),sorted(z.pads))&&
+  eq(a.vias.map(v=>v.value),z.vias.map(v=>v.value))&&eq(a.origin,z.origin)&&eq(pairLengths(a,previous),pairLengths(z,last))&&
+  eq(previous.bus.value.lengths,last.bus.value.lengths)&&eq(previous.bus.value.vias,last.bus.value.vias),
+  '二次重开后走线、过孔、焊盘或长度变化')
+ check(eq(fileDigests(a.files,true),fileDigests(z.files,true)),'重复重铺后仍有制版输出变化')
+ const {failed,...result}=review
+ return {...result,boundary,repeat:{hash:z.b.digest,files:z.files.size,ratlines:0,errors:z.rows.length,
+  pours:cache.report.outlines,sessions:sessions.length},warning:'本次按单独确认的顶层铺铜变化复检。'+review.warning}
+}
+export function trackEndPage(plan,verified,boundary=verified?.boundary,reason){
+ const text=JSON.stringify({...plan,verified,boundary,reason}).replaceAll('<','\\u003c')
  return readFileSync(new URL('./track-ends.html',import.meta.url),'utf8').replace('/*DATA*/',()=>text)
 }
