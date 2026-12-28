@@ -14,6 +14,7 @@ import {drawnTracks,matchTracks} from './terminal-plots.mjs'
 import {connectorEvidence} from './blank-connectors.mjs'
 import {machineHoles,nearestDrill} from './blank-obstacles.mjs'
 import {routedPaths} from './blank-paths.mjs'
+import {connectorGuide,guideSource,verifyGuide,branchComparison} from './blank-guide.mjs'
 const check=(v,m)=>{if(!v)throw Error(m)}
 const close=(x,y)=>Math.abs(x-y)<1e-5
 const identity=({projectId,...n})=>n
@@ -52,6 +53,12 @@ export function selectBlank(plan,request){
    p.every(n=>typeof n==='string'&&n&&!/[*?]/.test(n)&&!n.startsWith('/')&&selected.includes(n))&&
    new Set(p).size===p.length,'优先网络必须是所选清单中的唯一明确网名')
   payload.priority=p
+ }
+ if(request&&Object.hasOwn(request,'guide')){
+  const nets=plan.pairGuide?.nets
+  check(nets?.length===2&&equal(nets,request.guide)&&Array.isArray(selected)&&selected.length>2&&
+   nets.every(n=>selected.includes(n)&&!payload.priority?.includes(n)),'引导线须同时选中两个模板网络及其他待布网络，且不能与优先网络重复')
+  payload.guide=nets
  }
  check(Array.isArray(selected)&&selected.length&&new Set(selected).size===selected.length&&
   selected.every(n=>plan.jobs.some(t=>t.net===n))&&(!request||equal(request,payload)),'布线清单含未核实的网络或来自其他工程')
@@ -108,7 +115,9 @@ export function blankPlan(src,data,sch){
   else jobs.push(row)
  }
  check(jobs.length,'没有通过原生端点核对的网络')
+ const pairGuide=connectorGuide(b,jobs)
  return {source:b.digest,schematic:sch.digest,folder:sch.folder,jobs,skipped,drc:s.rows.length,opens:s.rats.length,
+  ...(pairGuide?{pairGuide}:{}),
   obstacles:machineHoles(b,data),
   format:format.counts.error,unresolved:audit.issues.length,connectors:connectors.ok.map(({extra,...c})=>c),
   pads:s.pads.map(({id,label,x,y,net,layer})=>({label,x,y,net,layer,...(proof.has(id)?{contact:proof.get(id)}:{})})),
@@ -180,8 +189,9 @@ function blankPlots(b,data){
 }
 
 export function verifyBlank(src,data,sch,request,saved,candidate,after){
- const plan=blankPlan(src,data,sch),{selected,priority}=selectBlank(plan,request)
+ const plan=blankPlan(src,data,sch),choice=selectBlank(plan,request),{selected,priority,guide}=choice
  check(candidate===adoptTracks(src,saved,selected),'候选板含新增铜线以外的改动')
+ if(guide)verifyGuide(guideSource(src,plan,choice),candidate,guide)
  const b=parseBoard(src),c=parseBoard(candidate),a=snapshot(b,data),z=snapshot(c,after)
  const before=schematicCheck(src,data,sch),end=schematicCheck(candidate,after,sch)
  const evidence=connectorEvidence(c,after,end)
@@ -221,6 +231,7 @@ export function verifyBlank(src,data,sch,request,saved,candidate,after){
   }
  }
  check(done.length,'没有完整布通的所选网络')
+ if(guide)check(guide.every(n=>done.includes(n)),'引导网络未完整连接')
  const metrics=priority?.map(net=>{
   const tracks=c.shapes.filter(t=>t.net===net)
   return {net,complete:done.includes(net),vias:tracks.filter(t=>t.via).length,
@@ -230,6 +241,7 @@ export function verifyBlank(src,data,sch,request,saved,candidate,after){
   drc:[a.rows.length,z.rows.length],opens:[a.rats.length,z.rats.length],ratlines:z.rats.length,
   lines:lines.length,vias:c.shapes.length-lines.length,pins:z.pads.length,unresolved:end.issues.length,plots,
   ...(priority?{priority:metrics}:{}),
+  ...(guide?{guide}:{}),
   ...(required.length?{nearestHoleMil:nearestDrill(c,plan.obstacles),connectors:required.map(t=>({ref:t.ref,verified:t.proof.length,recovered:t.proof.filter(p=>p.recovered).length,
    slots:t.proof.filter(p=>p.barrel?.slot).length,inherited:t.inherited})),warning:'请复核继承的格式和封装提示。物理连通不代表电源、回流或差分信号合格，不能直接投产。'}:
    {warning:'仍须复核未布网络、继承的格式提示、封装和电气性能。不可直接投产。'})}
@@ -239,6 +251,7 @@ export function blankPage(plan,candidate,verified){
  const board=candidate?parseBoard(candidate):null
  const tracks=board?board.shapes.map(t=>[t.net,t.layer,...t.a,...t.b,t.r*2]):[]
  const paths=board&&verified?routedPaths(board,plan,verified.done):[]
- const payload=JSON.stringify({...plan,tracks,paths,verified}).replaceAll('<','\\u003c')
+ const comparison=branchComparison(plan.pairGuide,paths)
+ const payload=JSON.stringify({...plan,tracks,paths,verified,comparison}).replaceAll('<','\\u003c')
  return readFileSync(new URL('./blank.html',import.meta.url),'utf8').replace('/*DATA*/',()=>payload)
 }

@@ -28,6 +28,12 @@ svg{background:#0d2d34;border-radius:9px;width:100%;height:clamp(320px,44vh,620p
 #proof[hidden]{display:none}
 #pathBox{background:#eef6f5;border-radius:8px;padding:11px 14px;margin-top:10px}#pathResult{color:#08675b;font-weight:600}
 #pathBox select{max-width:185px}#pathResult{overflow-wrap:anywhere}
+#guideBox{margin:10px 0;padding:12px 14px;border-radius:9px;background:#eef6f5;overflow-wrap:anywhere}
+#guideBox button{padding:5px 9px;margin:3px 6px 3px 0;font-size:13px}
+#guideBox small{margin-top:5px}
+#guideBox label{font-weight:600;cursor:pointer}
+#guideBox input{vertical-align:middle}
+#branches>div{border-top:1px solid #d4e6e1;margin-top:7px;padding-top:5px;font-size:14px}
 </style>
 <header><div><b>jhh　/　RouteMind</b><span>HOLD · 待人工复核</span></div></header>
 <main><h1 id="title"></h1><p id="subtitle"></p>
@@ -39,6 +45,11 @@ svg{background:#0d2d34;border-radius:9px;width:100%;height:clamp(320px,44vh,620p
 <div id="pathBox" hidden>
 <div class="bar"><label>起点 <select id="from"></select></label><label>终点 <select id="to"></select></label><button id="clearPath">清除高亮</button></div>
 <p id="pathResult"></p><small>黄色为所选端点间可追踪的最短中心线路径。长度统计所有层的平面段，不含过孔垂直长度、封装延时和其他分支。仅边缘接触或中心线不连续时不作推算。</small></div>
+<div id="guideBox" hidden>
+<label id="guideLabel"><input type="checkbox" id="guide"> 先布 USB 四触点及排针分支</label>
+<strong id="guideTitle"></strong><small id="guideHelp"></small>
+<div id="branches"></div>
+</div>
 </section>
 <aside><div id="list"></div><div class="bar" id="actions"><button id="all">全选</button><button id="clear">清空</button><button class="primary" id="export">导出请求</button></div>
 <small id="priorityHint">点“优先”提高该网布线次序和换层代价。优先网络必须同时勾选，最多 320 条。该设置不保证差分匹配。</small>
@@ -55,6 +66,40 @@ const selection=new Set(v?.selected??a.jobs.map(t=>t.net));
 const priority=new Set(v?.priority?.map(t=>t.net)??[]);
 const safeName=n=>!n.startsWith('/')&&!/[*?]/.test(n);
 const set=(id,s)=>$(id).textContent=s;
+const guide=a.pairGuide,boxGuide=$('guide');
+function guided(){return guide&&(v?!!v.guide:boxGuide.checked)}
+function selectGuide(){
+ if(!guide||v)return;
+ if(boxGuide.checked){
+  for(const net of guide.nets){selection.add(net);priority.delete(net)}
+  focus=rows.find(t=>t.net===guide.nets[0]);localPart=null;selectedPin=null;zoom=true;set('zoom','查看全板');
+ }
+ render();
+}
+if(guide){
+ $('guideBox').hidden=false;$('guideLabel').hidden=!!v;
+ boxGuide.onchange=selectGuide;
+ if(v){
+  set('guideTitle',(v.guide?'四触点引导':'常规布线')+' · 整板 '+v.vias+' 个过孔');
+  set('guideHelp','主控到两组接口触点和排针的平面长度。点击端点查看分支。仅核对几何长度，未验证阻抗、回流或时序。');
+  for(const [i,{pair,delta}] of a.comparison.entries()){
+   const line=document.createElement('div');
+   line.textContent=(i===2?'排针支路':'接口触点 '+(i+1))+' · '+(delta===null?'缺少连续路径':'长度差 '+(delta>0&&delta<.001?'小于 0.001':delta.toFixed(3))+' mm');
+   line.append(document.createElement('br'));
+   for(const p of pair){
+    const btn=document.createElement('button');
+    btn.disabled=p.mm==null;
+    btn.textContent=p.from+' → '+p.to+(btn.disabled?' · 未测量':' · '+p.mm.toFixed(3)+' mm · '+p.vias+' 孔');
+    btn.onclick=()=>{
+     focus=rows.find(t=>t.net===p.net);localPart=null;selectedPin=null;zoom=true;set('zoom','查看全板');$('layers').value='';render();
+     $('from').value=p.from;$('to').value=p.to;draw()
+    };
+    line.append(btn);
+   }
+   $('branches').append(line);
+  }
+ }
+}
 set('title',v?'查看布线复检结果':'选择要自动布线的网络');
 set('subtitle',a.folder+'　/　'+a.pads.length+' 个焊盘　/　'+(v?'已接通 '+v.done.length+' 条所选网络，整板剩余 '+v.ratlines+' 条飞线':'原板有 '+a.opens+' 条飞线。点网名定位，勾选需要试布的网络。'));
 set('warning','原板有 '+a.unresolved+' 项映射疑点和 '+a.format+' 项格式错误。'+(v?v.warning:'未通过核对的网络不能勾选。将请求拖到 jhh.cmd，选择同一张原板并允许试修。结果仅供检查。'));
@@ -63,7 +108,12 @@ if(v)set('priorityHint',priority.size?'优先网络 '+[...priority].join('、')+
 for(const n of [...new Set([1,2,...a.tracks.map(t=>t[1]).filter(Boolean)])])$('layers').add(new Option(n===1?'顶层':n===2?'底层':'内层 L'+n,n));
 function count(){
  set('list',selection.size+' 条已选 · '+priority.size+' 条优先 · '+a.skipped.length+' 条保留');
- $('export').disabled=!selection.size;
+ if(guide&&!v){
+  if(!guide.nets.every(n=>selection.has(n)&&!priority.has(n)))boxGuide.checked=false;
+  set('guideHelp',guide.nets.join(' / ')+' · 线宽 '+guide.width+' mil，主干中心距 '+guide.pitch+' mil。'+
+   (guided()?(selection.size>2?'图中为试算路径，剩余 '+(selection.size-2)+' 条网络将交给嘉立创布线。':'请再选择至少一条自动布线网络。'):'勾选可预览，取消任一网络或为其指定优先级会退出引导。')+' 仅适用于当前布局，未验证阻抗。');
+ }
+ $('export').disabled=!selection.size||!!guided()&&selection.size<=2;
 }
 function status(t){
  if(t.reason)return t.reason;
@@ -82,7 +132,7 @@ function render(){
    box.setAttribute('aria-label','试布 '+t.net);box.onchange=()=>{
     if(box.checked)selection.add(t.net);
     else {selection.delete(t.net);priority.delete(t.net);d.querySelector('.first')?.setAttribute('aria-pressed','false')}
-    count()
+    count();draw()
    };d.append(box);
   }
   button.textContent=t.net;small.textContent=status(t);button.append(small);
@@ -95,7 +145,7 @@ function render(){
     if(priority.has(t.net))priority.delete(t.net);
     else if(priority.size<320){priority.add(t.net);selection.add(t.net);d.querySelector('input').checked=true}
     else {set('priorityHint','最多 320 条，请先取消其他优先项。');return}
-    first.setAttribute('aria-pressed',String(priority.has(t.net)));count();
+    first.setAttribute('aria-pressed',String(priority.has(t.net)));count();draw();
    };
    d.append(first);
   }
@@ -125,9 +175,11 @@ function pathMeasure(n){
 function draw(){
  const n=focus.net,svg=$('board'),layer=Number($('layers').value),shown=x=>!layer||!x||x===12||x===layer;
  const route=pathMeasure(n);
+ const tracks=!v&&guided()?guide.preview:a.tracks;
+ const brightNet=net=>net===n||guided()&&guide.nets.includes(n)&&guide.nets.includes(net);
  set('focus',n);set('pins',focus.pins.join(' · '));set('detail',status(focus));
  const pts=a.pads.filter(t=>!zoom||t.net===n).map(p=>[p.x,-p.y]);
- for(const [net,l,x,y,X,Y] of a.tracks)if(!zoom||net===n)pts.push([x,-y],[X,-Y]);
+ for(const [net,l,x,y,X,Y] of tracks)if(!zoom||brightNet(net))pts.push([x,-y],[X,-Y]);
  const xs=pts.map(t=>t[0]),ys=pts.map(t=>t[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
  const margin=Math.max(35,Math.max(w,h)*.045),r=localPart?2:margin*.12;
  let area=[x-margin,y-margin,w+2*margin,h+2*margin];
@@ -136,7 +188,7 @@ function draw(){
   const right=Math.max(...p.map(t=>t.center[0]+t.width/2)),up=Math.max(...p.map(t=>t.center[1]+t.height/2));
   area=[l-60,-up-60,right-l+120,up-b+120];
  }
- const copper=a.tracks.filter(t=>t[0]===n),segments=copper.filter(t=>t[1]);
+ const copper=tracks.filter(t=>t[0]===n),segments=copper.filter(t=>t[1]);
  const mm=segments.reduce((sum,[,,x,y,u,v])=>sum+Math.hypot(u-x,v-y)*.0254,0);
  set('metrics',segments.length?'全层平面总长 '+mm.toFixed(3)+' mm · '+(copper.length-segments.length)+' 个过孔 · 线宽 '+[...new Set(segments.map(t=>t[6]))].sort((a,b)=>a-b).join(' / ')+' mil':'');
  svg.setAttribute('viewBox',area.join(' '));svg.replaceChildren();
@@ -146,8 +198,8 @@ function draw(){
   svg.append(el);return el;
  }
  for(const bright of [false,true]){
-  for(const [net,l,x,y,X,Y,size] of a.tracks){
-   if(!shown(l)||(net===n)!==bright)continue;
+  for(const [net,l,x,y,X,Y,size] of tracks){
+   if(!shown(l)||!!brightNet(net)!==bright)continue;
    const stroke=l===1?'#40dfbf':l===2?'#70b1ff':'#c2a0ff',opacity=bright?1:.35;
    if(l)shape('line',{x1:x,y1:-y,x2:X,y2:-Y,stroke,'stroke-width':size,'stroke-linecap':'round',opacity});
    else shape('circle',{cx:x,cy:-y,r:size/2,fill:'#ffdb8e',opacity});
@@ -189,6 +241,7 @@ $('export').onclick=()=>{
  if(v||!selection.size)return;
  const request={action:'route-blank',sha256:a.source,schematic:a.schematic,selected:a.jobs.filter(t=>selection.has(t.net)).map(t=>t.net)};
  if(priority.size)request.priority=request.selected.filter(n=>priority.has(n));
+ if(guided())request.guide=guide.nets;
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}));
  link.download='jhh-blank.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
 };

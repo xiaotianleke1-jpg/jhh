@@ -58,11 +58,15 @@ export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true,sch){
 export function repourCopy(root,meta,src,run=execFileSync,sch){
  return sessionCopy(root,meta,src,undefined,run,false,true,sch);
 }
-export function routeBlankCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSync,priority=[]){
+export function routeBlankCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSync,priority=[],guide=[]){
  const b=parseBoard(src);
+ const seed=b.shapes.map(t=>[t.id,t.net,!!t.via]);
+ check(Array.isArray(guide)&&(!guide.length?!seed.length:guide.length===2&&new Set(guide).size===2&&
+  seed.length<=60&&guide.every(n=>!nets?.includes(n)&&seed.filter(t=>t[1]===n&&t[2]).length===2)&&
+  seed.every(t=>guide.includes(t[1]))),'引导线与布线清单不一致，仅支持未布线的原始工程');
  check(sch&&nets?.length&&nets.every(n=>n.trim()&&b.nets.has(n))&&new Set(nets).size===nets.length&&
-  !b.shapes.length&&!b.inventory.LINE&&!b.inventory.ARC&&!b.inventory.VIA,'自动布线需要未布线的离线板图及明确的网络清单');
- return sessionCopy(root,meta,src,nets,run,false,false,sch,{log,priority});
+  (b.inventory.LINE??0)+(b.inventory.VIA??0)===seed.length&&!b.inventory.ARC,'自动布线需要未布线的离线板图及明确的网络清单');
+ return sessionCopy(root,meta,src,nets,run,false,false,sch,{log,priority,seed});
 }
 function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank){
  const b=parseBoard(src);
@@ -109,11 +113,11 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank){
    };
    check(read(file)===src,'布线前板图有变化');
    const skip=[...b.nets.keys()].filter(n=>n&&!nets.includes(n));
-   const {priority}=blank;
-   const job=call('start',{nets,skip,priority});
+   const {priority,seed}=blank;
+   const job=call('start',{nets,skip,priority,seed});
    check(typeof job?.jobId==='string'&&job.jobId,'未获得布线作业编号');
    const {jobId}=job;
-   write(join(dir,'job.json'),{jobId,target:tab,nets,priority});
+   write(join(dir,'job.json'),{jobId,target:tab,nets,priority,...(seed.length?{seed}:{})});
    blank.log('已提交自动布线作业 '+jobId);
    let previous,failures=0;
    for(;;){
@@ -127,7 +131,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank){
     previous=state.progress;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);
    }
-   const result=call('save',{jobId,nets,priority});
+   const result=call('save',{jobId,nets,priority,seed});
    check(result?.state?.jobId===jobId&&result.state.state==='completed'&&!result.state.partial&&
     !result.state.error&&Number.isInteger(result.size)&&result.size>0,'没有可验证的布线结果');
    capture={target:tab,...result};

@@ -7,6 +7,7 @@ import {project,write,json} from '../skills/routemind/scripts/agent-host.mjs'
 import {blankPlan,selectBlank,adoptTracks,verifyBlank} from '../skills/routemind/scripts/blank.mjs'
 import {guardedInput,nearestDrill} from '../skills/routemind/scripts/blank-obstacles.mjs'
 import {routedPaths} from '../skills/routemind/scripts/blank-paths.mjs'
+import {connectorGuide,guideSource,branchComparison,verifyGuide} from '../skills/routemind/scripts/blank-guide.mjs'
 import {sha} from '../skills/routemind/scripts/copper.mjs'
 import {inspected} from '../skills/routemind/scripts/legacy.mjs'
 
@@ -31,7 +32,8 @@ function replayRun(tag,mode){
  const choice=selectBlank(plan,load('selected')),job=load('engine/job'),log=load('engine/saved')
  assert.equal(plan.jobs.length,46)
  assert.equal(choice.selected.length,46)
- assert.deepEqual(job.nets,choice.selected)
+ assert.deepEqual(choice.guide,mode==='guide'?usb:undefined)
+ assert.deepEqual(job.nets,choice.selected.filter(n=>!choice.guide?.includes(n)))
  assert.deepEqual(job.priority??[],choice.priority??[])
  assert.deepEqual(choice.priority,mode==='priority'?usb:undefined)
  assert.equal(log.state.jobId,job.jobId)
@@ -57,7 +59,8 @@ function replayRun(tag,mode){
   assert.throws(check,/11 项非断路/)
   return {drc:rows.length,opens:rats.length,accepted:false,reason:'Slot Region clearance errors'}
  }
- assert.deepEqual(load('engine/keepouts'),{input:sha(guardedInput(p.src,plan.obstacles)),holes:plan.obstacles})
+ const base=guideSource(p.src,plan,choice)
+ assert.deepEqual(load('engine/keepouts'),{input:sha(guardedInput(base,plan.obstacles)),holes:plan.obstacles})
  assert.equal(engine.b.inventory.REGION,4)
  assert.equal(rows.length,0)
  const v=check()
@@ -76,6 +79,24 @@ function replayRun(tag,mode){
  assert.equal(v.nearestHoleMil,nearestDrill(z.b,plan.obstacles))
  assert.ok(v.nearestHoleMil>12)
  const routed=routedPaths(z.b,plan,v.done)
+ const comparison=branchComparison(plan.pairGuide,routed)
+ assert.equal(comparison.length,3)
+ const deltas=comparison.map(t=>t.delta===null?null:+t.delta.toFixed(9))
+ if(mode==='guide'){
+  assert.deepEqual(v.guide,usb)
+  assert.equal(job.nets.length,44)
+  assert.deepEqual(job.seed.toSorted(),z.b.shapes.filter(t=>usb.includes(t.net)).map(t=>[t.id,t.net,!!t.via]).sort())
+  verifyGuide(base,z.src,usb)
+  const altered=z.src.replace(/("netName":"P81[45]_USB_D[PM]"[^\n]*?"width":)8,/,'$1'+'7,')
+  assert.notEqual(sha(altered),sha(z.src))
+  assert.throws(()=>verifyGuide(base,altered,usb),/改写/)
+  assert.equal(connectorGuide(p.b,[...plan.jobs,{net:'MORE_USB_DP',pins:[1,2,3,4]}]),undefined)
+  assert.equal(connectorGuide({...p.b,guardFailures:['unresolved']},plan.jobs),undefined)
+  assert.equal(connectorGuide({...p.b,lockedLayers:new Set([2])},plan.jobs),undefined)
+  assert.equal(connectorGuide(z.b,plan.jobs),undefined)
+  assert.ok(comparison.slice(0,2).every(t=>t.delta!==null&&t.delta<.001&&t.pair.every(p=>p.vias===2)))
+  assert.ok(comparison[2].delta>.8)
+ }
  const measurement=usb.map(net=>{
   const g=routed.find(t=>t.net===net)
   const traces=z.b.shapes.filter(t=>t.net===net)
@@ -107,6 +128,7 @@ function replayRun(tag,mode){
   assert.throws(()=>verifyBlank(p.src,p.data,p.schematic,choice,engine.src,z.src,altered),/连接器/)
  }
  return {drc:v.drc,opens:v.opens,done:v.done.length,plots:v.plots,nearestHoleMil:v.nearestHoleMil,
+  planarDifferenceMm:{contacts:deltas.slice(0,2),header:deltas[2]},
   format:plan.format,unresolved:plan.unresolved,contacts:v.connectors,measurement,
   networksWithMeasurablePaths:routed.filter(q=>q.paths?.length).length,status:v.status}
 }
@@ -114,6 +136,7 @@ const report={upstream:'https://github.com/easyeda/easyeda-viewer/tree/6afb7258e
  board:'RA6E2 PCB2, same placed two-layer design in all runs',source:original.b.digest,
  control:replayRun('ra6-connectors','control'),ordinary:replayRun('ra6-guarded','normal'),
  prioritized:replayRun('ra6-usb-priority','priority'),
+ guided:replayRun('ra6-usb-guide','guide'),
  limits:'Planar centerline lengths only. No differential rules declared on this input. No power, signal, timing, or hardware validation.'}
 original.unchanged()
 if(out)write(out,JSON.stringify(report,null,2)+'\n')

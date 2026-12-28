@@ -25,6 +25,13 @@
       "drills": 95
     },
     "nearestHoleMil": 25.0285,
+    "planarDifferenceMm": {
+      "contacts": [
+        6.357011746,
+        5.991327057
+      ],
+      "header": 2.245665841
+    },
     "format": 60,
     "unresolved": 6,
     "contacts": [
@@ -101,6 +108,13 @@
       "drills": 112
     },
     "nearestHoleMil": 25.0285,
+    "planarDifferenceMm": {
+      "contacts": [
+        5.651236856,
+        9.140013521
+      ],
+      "header": 1.179120349
+    },
     "format": 60,
     "unresolved": 6,
     "contacts": [
@@ -158,6 +172,89 @@
       }
     ],
     "networksWithMeasurablePaths": 40,
+    "status": "HOLD"
+  },
+  "guided": {
+    "drc": [
+      172,
+      0
+    ],
+    "opens": [
+      126,
+      0
+    ],
+    "done": 46,
+    "plots": {
+      "layers": 2,
+      "tracks": 1215,
+      "viaFlashes": 236,
+      "drills": 118
+    },
+    "nearestHoleMil": 20.1631,
+    "planarDifferenceMm": {
+      "contacts": [
+        4.57e-7,
+        4.57e-7
+      ],
+      "header": 0.845048704
+    },
+    "format": 60,
+    "unresolved": 6,
+    "contacts": [
+      {
+        "ref": "H4",
+        "verified": 3,
+        "recovered": 3,
+        "slots": 0,
+        "inherited": true
+      },
+      {
+        "ref": "USB1",
+        "verified": 16,
+        "recovered": 4,
+        "slots": 4,
+        "inherited": false
+      }
+    ],
+    "measurement": [
+      {
+        "net": "P815_USB_DM",
+        "viaCount": 2,
+        "paths": [
+          {
+            "from": "U1.14",
+            "to": "USB1.5",
+            "mm": 22.306,
+            "vias": 2
+          },
+          {
+            "from": "U1.14",
+            "to": "USB1.7",
+            "mm": 22.306,
+            "vias": 2
+          }
+        ]
+      },
+      {
+        "net": "P814_USB_DP",
+        "viaCount": 2,
+        "paths": [
+          {
+            "from": "U1.15",
+            "to": "USB1.6",
+            "mm": 22.306,
+            "vias": 2
+          },
+          {
+            "from": "U1.15",
+            "to": "USB1.8",
+            "mm": 22.306,
+            "vias": 2
+          }
+        ]
+      }
+    ],
+    "networksWithMeasurablePaths": 41,
     "status": "HOLD"
   },
   "limits": "Planar centerline lengths only. No differential rules declared on this input. No power, signal, timing, or hardware validation."
