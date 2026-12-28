@@ -9,6 +9,9 @@ import {guideSource,verifyGuide} from './blank-guide.mjs';
 import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
 import {lockedOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
 import {trackEndPlan,chooseEnd,verifyEnd,trackEndPage} from './track-ends.mjs';
+import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
+import {repourOpenByte} from './agent-host.mjs';
+import {isolateOpenByte} from './pair-pours.mjs';
 import {boardReport,boardEvidencePage} from './board-evidence.mjs';
 import {guardedInput} from './blank-obstacles.mjs';
 import {runDraft,chooseStep,holeState} from './draft.mjs';
@@ -77,6 +80,9 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.request?.action==='route-inner-bank')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
+  !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.confirmFixedEndpoints===true&&
+  options.request.acknowledgeTiming===true,'内层整组布线须确认固定端点和长度依据，并单独使用 --repour');
  if(options.request?.action==='review-track-end')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.confirmLockedEnd===true&&
   options.request.acceptPairReview===true,'须确认锁定走线、成对网络和 --repour 重铺');
@@ -98,7 +104,7 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy}={},draftStep=false){
  check(!routeBlank||!draftStep&&!trial&&!request&&!constraints&&!repour,'--route-blank 需单独使用');
  check(!repour||trial||request||draftStep||spaceStitches,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
@@ -590,7 +596,21 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    page('memory-preview.html','逐线检查内存断点与指定补长量',memory.memoryPage(restore));
   }
  }
- const pending=!brokenMemory&&map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
+ const innerRequest=request?.action==='route-inner-bank';
+ let inner;
+ if(!draftStep&&map&&schematic&&!trial&&!constraints&&(innerRequest||!request&&report.ratlines===8&&
+    report.opens.every(r=>[r.from,r.to].some(id=>b.items.get(id)?.via)))){
+  inner=attempt('保留过孔的内存整组布线',()=>{
+   log('核对八条飞线的过孔、插槽、专用规则和选通长度，搜索内层路径');
+   const next=innerPlan(src,data,schematic,request?.avoid);
+   if(request)checkInnerTicket(request,next.report);
+   const v=next.report;
+   page('inner-bank.html','查看内存整组路径、补长和避让区',innerPage(v,next.context));
+   report.inner={group:v.group,layer:v.layer,count:v.jobs.length,lines:v.lines,spread:v.spreadMil};
+   return next;
+  });
+ }
+ const pending=!inner&&!innerRequest&&!brokenMemory&&map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
  const bundle=pending&&data.bus&&(!request||askedBus)&&attempt('内存总线规划',()=>{
   log('从选通与已布网络推导几何目标，试算过孔和内层走线');
   return planBundle(src,data,request);
@@ -606,7 +626,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   report.actions.push({type:'bus',items:q.nets});
   page('bus.html','查看总线和调整避让区',busPage(candidate,q,{...p,basis}));
  }
- if(map&&data.bus&&!pending&&!brokenMemory)attempt('内存分组复核',()=>{
+ if(map&&data.bus&&!pending&&!brokenMemory&&!inner&&!innerRequest)attempt('内存分组复核',()=>{
   const audit=laneAudit(src,data,map);
   report.memory={nets:audit.nets,groups:audit.groups.length,outliers:audit.groups.filter(g=>g.finding==='OUTLIER').map(g=>g.id)};
   save('lane-map.json',map);
@@ -630,7 +650,32 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(doEnd){
+ if(innerRequest){
+  report.mode='request';
+  try{
+   check(inner&&repour&&map&&original&&!draftStep&&!trial,'内存整组布线前置检查未通过');
+   checkInnerTicket(request,inner.report);
+   save('selected.json',request);unchanged();
+   const rats=data.drc.value.before.ratlines;
+   const processStage=(name,tag,base,rebuilt,control)=>{
+    const {saved,raw}=rebuilt;
+    save(name+'/repour.json',raw);unchanged();
+    const isolated=control?isolateOpenByte(base,saved,raw,rats).candidate:isolatePours(base,saved,raw,true,true,true).candidate;
+    const last=inspect(join(dir,tag),meta,isolated,laneNets(map),undefined,true,schematic).data;
+    for(const [k,d] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(d));
+    unchanged();return {saved,raw,isolated,last};
+   };
+   log('先在未布线的独立副本中只重铺，确认八条飞线和其他报错未变化');
+   const control=processStage('control','reference',src,controlRebuild(join(dir,'control'),meta,src,rats,schematic),true);
+   log('保留原有扇出和过孔，重铺自动布线副本，独立重开并比较两份制版输出');
+   const trialData=processStage('rebuild','poured',inner.candidate,rebuild(join(dir,'rebuild'),meta,inner.candidate,undefined,schematic),false);
+   const v=verifyInner(src,data,schematic,inner,control,trialData);
+   page('inner-checked.html','查看八条内存线的内层布线复检',innerPage(v,inner.context));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   failure=e;report.failed=true;report.notes.push({title:'内存整组布线未通过，请保留原输入',reason:message(e)});
+  }
+ }else if(doEnd){
   report.mode='request';
   try{
    check(endPlan?.sites.length&&repour&&!draftStep&&!trial,'须选择可复核的差分线端并允许重铺');

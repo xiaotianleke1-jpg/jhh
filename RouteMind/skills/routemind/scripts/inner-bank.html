@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jhh · 内存整组布线</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#183247;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main{max-width:1290px;padding:20px;margin:auto}h1{font-size:clamp(22px,3vw,32px);margin:4px 0}h2{font-size:17px;margin:2px 0 8px}p{margin:7px 0}
+header,section{padding:17px;background:white;border:1px solid #d8e1e6;border-radius:12px;margin-bottom:14px}
+small{color:#537286;font-weight:bold;letter-spacing:1px}#warning{padding:10px;background:#fff1da;color:#794000;border-radius:5px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}#stats div{background:#e8f5f3;border-radius:8px;padding:9px;color:#11504e}
+b{display:block;font:600 21px/1.4 Consolas,monospace}#view{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+canvas{display:block;width:100%;aspect-ratio:1.5;background:#091e2d;border-radius:8px;touch-action:pan-y}
+button{font:inherit;color:#173f4b;border:1px solid #b5ccd3;border-radius:6px;background:white;padding:6px 10px;cursor:pointer}
+button[aria-pressed=true],#save{background:#006864;color:white}button:disabled{opacity:.47;cursor:default}
+#nets{display:grid;gap:5px}#nets button{text-align:left;display:flex;align-items:center;justify-content:space-between;font:14px/1.5 Consolas,monospace}
+#nets span:before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid #537286}
+label{display:block;padding:6px 0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+#pin,#zones{overflow-wrap:anywhere;font-family:Consolas,monospace}#hint{color:#995010}#pin{padding:10px;background:#f5f7fa;border-radius:8px}
+@media(max-width:850px){main{padding:9px}#view{grid-template-columns:1fr}#stats{grid-template-columns:1fr 1fr}#nets{grid-template-columns:repeat(2,1fr)}#nets button{display:block;font-size:13px}#nets span{display:block}}
+</style>
+<main><header><small>jhh　/　内存数据线　 ·　HOLD</small><h1 id="title"></h1><p id="result"></p><div id="stats"></div><p id="warning"></p></header>
+<section><div id="view"><div>
+<canvas id="board" aria-label="八条内层走线、选通信号、原有线和过孔"></canvas>
+<div class="row"><button id="all">查看整组</button><button id="zoom">放大所选</button><button id="prev">上一段</button><button id="next">下一段</button></div>
+<p id="location"></p><p>彩色为新走线，灰色为原有走线和孔盘，白色为选通信号。只显示所选内层的主要图元，未绘制铺铜。</p>
+</div><div><h2>网络与平面长度 · mil</h2><div id="nets"></div><p id="pin"></p></div></div></section>
+<section><h2>长度依据与复检范围</h2><p id="basis"></p><p id="evidence"></p><p id="planes"></p></section>
+<section id="manual"><h2>修改布线避让区</h2>
+<p>开启框选后在图上拖动，最多四处。新走线会避开红框，原有铜线保持原位。导出请求后在同一输入上重新计算，图中路径为上次试算结果。</p>
+<div class="row"><button id="draw" aria-pressed="false">框选避让区</button><button id="undo">撤回一个</button><button id="clear">清除全部</button></div>
+<div id="zones"></div><p id="hint"></p>
+<label><input id="fixed" type="checkbox"> 已对照图纸确认这组引脚、通道标识和锁定原因，允许在副本中接到现有过孔。</label>
+<label><input id="timing" type="checkbox"> 已核对选通极性和长度依据，理解平面长度不能代替时序验证。</label>
+<button id="save" disabled>导出独立试布请求</button></section>
+</main>
+<script>
+const d=/*DATA*/,job=d.jobs,verified=!!d.isolatedSha256
+const $=id=>document.getElementById(id),put=(id,t)=>$(id).textContent=t
+const fmt=n=>n.toFixed(3),colors=['#fba98f','#95dfff','#91ebbf','#fbd67c','#ed98e9','#63e1ed','#b8b1fb','#b9df7d']
+const canvas=$('board'),ctx=canvas.getContext('2d'),zones=d.avoid.slice()
+let selected=-1,focus=false,part=0,box=d.box,drawing=false,start=null,preview=null,project,back
+put('title',d.group+'　'+d.from+' → '+d.to+(verified?' · 复检记录':' · 试算预览'))
+put('result',verified?'独立重开后飞线 '+d.ratlines[0]+' → '+d.ratlines.at(-1)+'，PCB 报错 '+d.drc[0]+' → '+d.drc.at(-1)+'。保留 '+d.formatErrors+' 项格式错误，单独统计。':'尚未重铺或原生复检。可点击网名核对整条路径。')
+for(const [key,val] of [['内层 ID / 线宽',d.layer+' / '+d.widthMil+' mil'],['目标长度 · mil',fmt(d.timing.targetMil)],['组内极差 · mil',fmt(d.spreadMil)],['线段 / 新过孔',d.lines+' / 0']]){
+ const e=document.createElement('div'),b=document.createElement('b');e.textContent=key;b.textContent=val;e.append(b);$('stats').append(e)
+}
+put('warning',(d.risk.channel?'器件存在通道标识差异。':'')+(d.risk.reversedStrobe?'选通对正负标志与网名后缀相反，保留原设置。':'')+(d.risk.locked?'原有锁定图元均保留。':'')+'须核实引脚对应、信号回流、耦合、阻抗和时序。此副本不能直接投产。')
+put('basis','以 '+d.strobe.name+' 的平均平面长度 '+fmt(d.timing.strobeMil)+' mil 为参考。同通道 '+d.timing.peers.length+' 组数据线相对选通的长度差中位数为 '+fmt(d.timing.offsetMil)+' mil。试算容差 ±'+d.toleranceMil+' mil。未计入过孔、封装或介质传播延时。')
+put('evidence','新线之间最小净距 '+fmt(d.gaps.betweenMil)+' mil。至已建模的原有走线、孔和异网焊盘最小净距 '+fmt(d.gaps.toExistingMil)+' mil。'+(verified?'核对 '+d.netsChecked+' 条内存网络，另外 '+d.unchanged+' 条原生长度未变。':'仍须通过原生间距检查。'))
+put('planes',verified?'只重铺对照与输入相比，有 '+d.controlChanged.length+' 层的铺铜输出改变。试布与对照相比，铺铜变化层号为 '+(d.routeChanged.join('、')||'无')+'。已比对 '+d.files+' 份制版文件。重铺前有 '+d.stale+' 项新线与旧铜区冲突，复检时已消失。':'程序将生成只重铺和布线后重铺两份副本，分别核对飞线、原有问题及制版输出。')
+$('manual').hidden=verified
+function paint(){
+ const t=job[selected],zoom=focus&&t
+ const tag=zoom?t.path[part]:null
+ box=zoom?[tag[0]-175,tag[1]-116,tag[0]+175,tag[1]+116]:d.box
+ const w=canvas.width=Math.max(720,Math.round(canvas.clientWidth*2)),h=canvas.height=Math.round(w/1.5)
+ const [x,y,X,Y]=box,k=.95*Math.min(w/(X-x),h/(Y-y)),mx=(x+X)/2,my=(y+Y)/2
+ project=([a,b])=>[w/2+k*(a-mx),h/2-k*(b-my)]
+ back=e=>{const rect=canvas.getBoundingClientRect();return [mx+((e.clientX-rect.left)/rect.width-.5)*w/k,my-((e.clientY-rect.top)/rect.height-.5)*h/k].map((v,i)=>+Math.min(d.box[i+2],Math.max(d.box[i],v)).toFixed(2))}
+ ctx.lineCap='round';ctx.lineJoin='round'
+ const path=(pts,color,size)=>{ctx.strokeStyle=color;ctx.lineWidth=Math.max(size*k,1);ctx.beginPath();ctx.moveTo(...project(pts[0]));for(const p of pts.slice(1))ctx.lineTo(...project(p));ctx.stroke()}
+ const disc=(p,size,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(...project(p),k*size/2,0,Math.PI*2);ctx.fill()}
+ for(const [a,b,c,f,r,g] of d.context)if(a===c&&b===f){disc([a,b],r,'#405869');disc([a,b],r*.46,'#0a2131')}else path([[a,b],[c,f]],g?'#ccdfe4':'#354e60',r)
+ for(const [i,q] of job.entries()){
+  ctx.globalAlpha=t&&i!==selected?.22:1
+  path(q.path,colors[i],d.widthMil)
+  disc(q.path[0],q.viaDiameter,colors[i]);disc(q.path[0],q.viaDiameter*.43,'#132837')
+  disc(q.path.at(-1),q.padDiameter,colors[i]);disc(q.path.at(-1),q.padDiameter*.6,'#132837')
+ }
+ ctx.globalAlpha=1
+ if(zoom){path(t.path.slice(part,part+2),'#fff',1.8);disc(tag,3,'#fff')}
+ for(const z of preview?[...zones,preview]:zones){
+  const [u,v]=project([z[0],z[3]]),w=(z[2]-z[0])*k,h=(z[3]-z[1])*k
+  ctx.fillStyle='rgba(251,95,85,.33)';ctx.fillRect(u,v,w,h);ctx.strokeStyle='#ff675f';ctx.lineWidth=3;ctx.strokeRect(u,v,w,h)
+ }
+ put('location',zoom?'第 '+(part+1)+' / '+(t.path.length-1)+' 段　'+tag.join(', ')+' → '+t.path[part+1].join(', ')+' mil':'内层 ID '+d.layer+'　·　点击网名高亮，放大后可逐段定位。')
+ put('pin',t?t.source+' → '+t.via+' → '+t.dest+'。'+(t.path.length-1)+' 段，补长弯 '+t.jogs+' 处。与目标相差 '+fmt(t.lengthMil-d.timing.targetMil)+' mil。':'选择一条网络，查看起止引脚、过孔和长度。')
+ for(const [i,b] of [...$('nets').children].entries())b.setAttribute('aria-pressed',String(i===selected))
+ $('zoom').disabled=!t;$('prev').disabled=!zoom||part===0;$('next').disabled=!zoom||part===t.path.length-2
+}
+for(const [i,j] of job.entries()){
+ const e=document.createElement('button'),name=document.createElement('span')
+ name.textContent=j.net;e.style.setProperty('--color',colors[i]);e.append(name,document.createTextNode(fmt(j.lengthMil)))
+ e.onclick=()=>{selected=i;part=0;focus=false;paint()};$('nets').append(e)
+}
+$('all').onclick=()=>{selected=-1;focus=false;paint()};$('zoom').onclick=()=>{focus=true;part=0;paint()}
+$('prev').onclick=()=>{part--;paint()};$('next').onclick=()=>{part++;paint()}
+function reset(){
+ $('fixed').checked=$('timing').checked=false;$('save').disabled=true;$('undo').disabled=$('clear').disabled=!zones.length
+ put('zones',zones.map(z=>z.join(', ')).join('　/　')||'未设置避让区')
+ put('hint',JSON.stringify(zones)!==JSON.stringify(d.avoid)?'避让区已修改，需重新计算。':'')
+ paint()
+}
+$('draw').onclick=()=>{drawing=!drawing;$('draw').setAttribute('aria-pressed',String(drawing));canvas.style.touchAction=drawing?'none':'pan-y';canvas.style.cursor=drawing?'crosshair':'default'}
+$('undo').onclick=()=>{zones.pop();reset()};$('clear').onclick=()=>{zones.length=0;reset()}
+canvas.onpointerdown=e=>{if(!verified&&drawing&&zones.length<4){start=back(e);canvas.setPointerCapture(e.pointerId)}}
+canvas.onpointermove=e=>{if(start){const [x,y]=start,[u,v]=back(e);preview=[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)];paint()}}
+canvas.onpointerup=e=>{if(!start)return;canvas.onpointermove(e);if(preview[2]>preview[0]&&preview[3]>preview[1])zones.push(preview);start=preview=null;reset()}
+canvas.onpointercancel=()=>{start=preview=null;reset()}
+$('fixed').onchange=$('timing').onchange=()=>{$('save').disabled=verified||!$('fixed').checked||!$('timing').checked}
+$('save').onclick=()=>{
+ if(verified||$('save').disabled)return
+ const req={action:'route-inner-bank',sha256:d.source,sheets:d.sheets,group:d.group,avoid:zones,confirmFixedEndpoints:true,acknowledgeTiming:true}
+ const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(req,null,2)],{type:'application/json'}))
+ link.href=url;link.download='jhh-inner-bank.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+window.onresize=paint;reset()
+</script></html>

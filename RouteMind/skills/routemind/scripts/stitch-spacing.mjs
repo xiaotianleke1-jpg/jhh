@@ -58,11 +58,12 @@ export function matchViaCopies(actual,expected,label){
  check(a.size===e.size&&actual.length===expected.length,'曝光或钻孔重数不符')
  for(const [n,group] of e)matchHoles(a.get(n)??[],group,label+' ×'+n)
 }
-function snapshot(b,data){
+function snapshot(b,data,expectedRats){
  const target=data.net.value.target
  check(target.uuid===b.uuid&&sameTab(data.pads?.value?.target,target)&&data.pads?.ok,'焊盘与过孔并非同一图页')
  const {rows,rats}=inspected(data.drc,target)
- check(!rats.length,'现有飞线需先复核')
+ if(expectedRats===undefined)check(!rats.length,'现有飞线需先复核')
+ else check(expectedRats.length&&eq(rats.map(t=>t.net).sort(),expectedRats.toSorted()),'飞线清单与选定网络不符')
  const vias=b.shapes.filter(v=>v.via)
  hostVias(b,data,{embedded:[]},new Set(data.bus.value.lengths.map(t=>t.net)))
  const canvas=body(b.rows.filter(l=>l.startsWith('{"type":"CANVAS"')).at(-1))
@@ -80,7 +81,8 @@ function snapshot(b,data){
  check(components.length===b.inventory.COMPONENT&&pads.length===b.inventory.PAD_NET,'原生焊盘清单不完整')
  return {b,rows,rats,vias,files,layers,origin,holes,np,pads,drills}
 }
-export {snapshot as verifiedCopperSnapshot}
+export const verifiedCopperSnapshot=(b,data)=>snapshot(b,data)
+export const openCopperSnapshot=(b,data,nets)=>snapshot(b,data,nets)
 function polygons(s){
  return new Map([...s.layers].map(([layer,t])=>[layer,copperRegions(t,s.origin)]))
 }

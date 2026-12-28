@@ -84,8 +84,13 @@ export function plotEvidence(src,data,targets,report=camAudit(src,data)){
 }
 export function drawnTracks(s){
  const list=[];
- let tool,at;
- for(const line of section(commands(s),'Track')){
+ const stream=commands(s),lines=section(stream,'Track');
+ // Gerber keeps the active aperture across section comments. Some inner
+ // layers start with an explicit move using the last circular via tool.
+ const prior=stream.split('G04 Track Start*')[0].split('\n').findLast(s=>s.startsWith('SELECT '));
+ const inherited=/^SELECT C,(\d+(?:\.\d+)?)$/.exec(prior);
+ let tool=inherited&&+inherited[1],at;
+ for(const line of lines){
   if(line.startsWith('SELECT ')){
    const t=/^SELECT C,(\d+(?:\.\d+)?)$/.exec(line);
    check(t&&+t[1]>0,'不支持的走线光圈');

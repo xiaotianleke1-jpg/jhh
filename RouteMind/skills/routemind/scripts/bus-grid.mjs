@@ -56,6 +56,7 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
   if(rasterOnly)return {mask,W,H,index,xy};
   const closed=new Uint8Array(N),way=new Int8Array(N),cost=new Float32Array(N);
   const wall=new Uint8Array(N);
+  let crowd;
   const heap=new Int32Array(N),position=new Int32Array(N),rank=new Float64Array(N);
   let size=0;
   function enqueue(u,k){
@@ -95,6 +96,15 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
   function solve(link,others,options={}){
     const {bias=1.15,bend=2.5,side=0}=options;
     prepare(link,others);
+    // A soft cost reserves tuning room between newly routed lines while
+    // preserving the hard clearance mask through a narrow escape.
+    const room=options.roomMil;
+    if(room&&others.length){
+      if(!crowd)crowd=new Uint8Array(N);
+      crowd.fill(0);
+      for(let i=4;i>=1;i--)for(const route of others)
+        paint(crowd,route.path,radius(rad,r.clearanceMil+room*i/4),5-i);
+    }
     const start=index(options.reverse?link.pad.center:link.at),goal=index(options.reverse?link.at:link.pad.center),gx=goal%W,gy=Math.floor(goal/W);
     const dx=link.pad.center[0]-link.at[0],dy=link.pad.center[1]-link.at[1],scale=side/Math.hypot(dx,dy);
     const score=u=>{
@@ -122,7 +132,8 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
       for(let k=0;k<n;k++){
         const d=dir===-1?k:(dir+(k===2?-1:k)+8)&7,v=u+moves[d];
         if(wall[v]||closed[v])continue;
-        const c=cost[u]+price*(d%2?1.41421356:1)+(dir===d||dir<0?0:bend);
+        const penalty=room&&others.length?crowd[v]*(options.repulsion??.22):0;
+        const c=cost[u]+(price+penalty)*(d%2?1.41421356:1)+(dir===d||dir<0?0:bend);
         if(position[v]&&cost[v]<=c+.0002)continue;
         cost[v]=c;way[v]=d;enqueue(v,c+score(v));
       }

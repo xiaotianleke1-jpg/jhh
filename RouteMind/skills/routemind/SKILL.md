@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+如果未连通的八条网络恰好构成一个内存字节，原有顶层扇出和过孔完整，另一端是插槽通孔，使用[内存整组内层布线](../../INNER-BANK.md)。在 inner-bank.html 查看每条线的起止引脚、选通对、等长依据和避让区。实际工程由设计者确认固定端点、通道和选通标识，在同一输入上用导出的 jhh-inner-bank.json 配合 --request 和 --repour。按对照副本、试布副本和独立重开的记录报告结果。原有报错单列。程序不能证明高速时序或实际阻抗满足要求。
+
 无飞线但有网表或孔距错误时，打开 [整板钻孔和网表核对](../../TRACK-ENDS.md) 对应的 board-evidence.html。区分过孔之间的重叠、全部实钻重叠和孔距违规，保留原生网表错误。锁定差分线端需由设计者在 track-ends.html 复核锁定原因、过孔和极性后导出 jhh-track-end.json。仅在副本中配合 --request 和 --repour 单独试算。若出现 track-end-held.html，展示差异并保留原输入，不能把试验中的报错下降记为已修复。公开工程的对照假设不能替代设计者确认。
 
 出现带 3 号空网焊盘的 ISEN_SHORT /NI 时按[编号采样连接](../../NUMBERED-LINKS.md)处理。先展示 contacts.html，说明同一封装覆盖的所有实例、锁定位置和飞针点变化。用户需要在页面核实每个短接位置和测试点用途。只用该工程确认后导出的 jhh-numbered-links.json 配合 --request 和 --repour。不得替用户确认。操作只在独立副本中进行。复核 contacts-checked.html、recheck.json 和 poured 目录，并报告剩余错误。公开样板的回归假设不代替真实工程的设计确认。

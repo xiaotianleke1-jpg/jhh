@@ -51,11 +51,27 @@ export function mirroredSymbol(type,old,now){
   }
   return same(expected,now);
 }
+// An unmodified open-board control may be repoured for comparison only.
+// Keep the normal candidate path strict even if callers supply extra arguments.
+export function sameOpenByte(rats,expected){
+  const indexed=rs=>rs.toSorted((a,b)=>a.net.localeCompare(b.net,'en'));
+  return Array.isArray(expected)&&expected.length===8&&new Set(expected.map(t=>t.net)).size===8&&
+    expected.every(t=>t.net&&t.startId&&t.endId&&t.start&&t.end&&!t.locked)&&
+    Array.isArray(rats)&&rats.length===8&&same(indexed(rats),indexed(expected));
+}
+export function isolateOpenByte(original,saved,raw,expected){
+  check(sameOpenByte(raw?.value?.before?.ratlines,expected)&&sameOpenByte(raw?.value?.after?.ratlines,expected),
+    '未布对照组的飞线发生变化');
+  return isolate(original,saved,raw,true,true,true,true);
+}
 export function isolatePours(original,saved,raw,preserveUnused=false,restoreCopyTitle=false,allowSymbolUpgrade=false){
+  return isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolUpgrade,false);
+}
+function isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolUpgrade,control){
   const a=index(original),b=index(saved),v=raw?.value;
   check(a.pcb===b.pcb&&raw?.ok===true&&v?.action==='repour-copy'&&v.target?.documentType===3&&
     'PCB/'+v.target.uuid===a.pcb&&v.pours?.outlines===a.outlines.size&&v.pours.rebuilt===a.outlines.size&&
-    v.before?.active==='active'&&v.after?.active==='active'&&v.after?.ratlines?.length===0,'重铺证据不完整或仍有飞线');
+    v.before?.active==='active'&&v.after?.active==='active'&&v.after?.ratlines?.length===(control?8:0),'重铺证据不完整或仍有飞线');
   const preservedSelectors=[],seen=new Set();
   let restoredTitle=false;
   const restored=new Set();

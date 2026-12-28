@@ -1,0 +1,232 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "original": "176aa4d6f7b84aac623b2735dcd61404f0028f4986656bde767536b030eb47c8",
+  "removed": 1072,
+  "condition": "Controlled H610 copy only. Removed all inner traces of byte A/2. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.",
+  "variant": "manual",
+  "metrics": {
+    "type": "route-inner-bank",
+    "status": "HOLD",
+    "source": "218bb176a412fec097a15be05abe48aff1ca4ea5f9b4c4369c6581a3f53d82c4",
+    "sheets": "203685381395e14619bb64dd5ca4a1a333e93108ba4e71ac9b0a56a636d4fd13",
+    "hash": "643ddda4336985d16960ccebf52b4a157f8260f84225dc69fed1c58cf5f48997",
+    "avoid": [
+      [
+        8388,
+        -10718,
+        8396,
+        -10710
+      ]
+    ],
+    "group": "A/2",
+    "from": "CPU1",
+    "to": "DIMMA1",
+    "layer": 15,
+    "widthMil": 4.2,
+    "strobe": {
+      "name": "DP156",
+      "positiveNet": "M_DQS_A_DN2",
+      "negativeNet": "M_DQS_A_DP2"
+    },
+    "timing": {
+      "strobeMil": 2713.976865,
+      "offsetMil": -26.70075,
+      "targetMil": 2687.276115,
+      "peers": [
+        {
+          "group": "A/0",
+          "offsetMil": -19.21558
+        },
+        {
+          "group": "A/1",
+          "offsetMil": -20.053081
+        },
+        {
+          "group": "A/3",
+          "offsetMil": -8.877651
+        },
+        {
+          "group": "A/4",
+          "offsetMil": -26.70075
+        },
+        {
+          "group": "A/5",
+          "offsetMil": -36.075433
+        },
+        {
+          "group": "A/6",
+          "offsetMil": -38.090903
+        },
+        {
+          "group": "A/7",
+          "offsetMil": -32.303345
+        }
+      ]
+    },
+    "risk": {
+      "channel": true,
+      "reversedStrobe": true,
+      "locked": true
+    },
+    "toleranceMil": 5,
+    "rules": {
+      "family": "DDR_DATA_A_50ohm",
+      "netType": "DDR3Data_50ohm",
+      "width": 4.2,
+      "rule": {
+        "SAFE": "50ohm_A",
+        "TRACK": "50ohm_A",
+        "NET_LENGTH": "50OHM_A"
+      },
+      "min": 0,
+      "max": 50000
+    },
+    "gaps": {
+      "toExistingMil": 4.1,
+      "betweenMil": 4.285281
+    },
+    "spreadMil": 1.712229,
+    "lines": 563,
+    "vias": 0,
+    "isolatedSha256": "ab1ff23ea99a1cee099c73b0b155bf49607e1b15058947619cceba8770c188ce",
+    "controlSha256": "6c6f9d4fe1ba1e78fe213ef6b4a8e966501d35607412ac6479e941cd5c328c32",
+    "ratlines": [
+      8,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1080,
+      1065,
+      1064,
+      1064
+    ],
+    "formatErrors": 1380,
+    "rebuilt": 109,
+    "controlChanged": [
+      1,
+      2,
+      15,
+      16,
+      17,
+      18
+    ],
+    "routeChanged": [
+      15
+    ],
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 11219,
+        "added": 0
+      },
+      {
+        "layer": 2,
+        "existing": 4627,
+        "added": 0
+      },
+      {
+        "layer": 15,
+        "existing": 4115,
+        "added": 563
+      },
+      {
+        "layer": 16,
+        "existing": 266,
+        "added": 0
+      },
+      {
+        "layer": 17,
+        "existing": 11106,
+        "added": 0
+      },
+      {
+        "layer": 18,
+        "existing": 22,
+        "added": 0
+      }
+    ],
+    "stale": 1,
+    "tracksBefore": 31355,
+    "viasBefore": 6646,
+    "pads": 6529,
+    "files": 21,
+    "netsChecked": 160,
+    "unchanged": 152
+  },
+  "paths": [
+    {
+      "net": "M_DATA_A16",
+      "source": "CPU1.AY50",
+      "dest": "DIMMA1.172",
+      "beforeMil": 20.656097,
+      "lengthMil": 2687.392574,
+      "jogs": 4,
+      "segments": 52
+    },
+    {
+      "net": "M_DATA_A17",
+      "source": "CPU1.AY51",
+      "dest": "DIMMA1.25",
+      "beforeMil": 20.656097,
+      "lengthMil": 2687.768591,
+      "jogs": 5,
+      "segments": 51
+    },
+    {
+      "net": "M_DATA_A18",
+      "source": "CPU1.BA51",
+      "dest": "DIMMA1.27",
+      "beforeMil": 20.656097,
+      "lengthMil": 2688.625409,
+      "jogs": 6,
+      "segments": 58
+    },
+    {
+      "net": "M_DATA_A19",
+      "source": "CPU1.BA52",
+      "dest": "DIMMA1.170",
+      "beforeMil": 20.774264,
+      "lengthMil": 2686.91318,
+      "jogs": 5,
+      "segments": 53
+    },
+    {
+      "net": "M_DATA_A20",
+      "source": "CPU1.BB49",
+      "dest": "DIMMA1.32",
+      "beforeMil": 20.506097,
+      "lengthMil": 2688.293317,
+      "jogs": 6,
+      "segments": 59
+    },
+    {
+      "net": "M_DATA_A21",
+      "source": "CPU1.BC50",
+      "dest": "DIMMA1.177",
+      "beforeMil": 20.506097,
+      "lengthMil": 2687.041452,
+      "jogs": 6,
+      "segments": 58
+    },
+    {
+      "net": "M_DATA_A22",
+      "source": "CPU1.BD49",
+      "dest": "DIMMA1.179",
+      "beforeMil": 20.656097,
+      "lengthMil": 2688.377707,
+      "jogs": 14,
+      "segments": 125
+    },
+    {
+      "net": "M_DATA_A23",
+      "source": "CPU1.BC49",
+      "dest": "DIMMA1.34",
+      "beforeMil": 20.656097,
+      "lengthMil": 2687.929929,
+      "jogs": 12,
+      "segments": 107
+    }
+  ]
+}

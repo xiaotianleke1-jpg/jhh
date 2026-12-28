@@ -433,6 +433,11 @@ if(r.trackEnds&&!r.failed&&(!t||t.type==='review-track-end')){
  $('result').textContent=t?t.ref+' 的线端间距 '+t.before+' → '+t.after+' mil。PCB 报错 '+t.drc.join(' → ')+'，飞线 '+t.ratlines.join(' → ')+'。':'可在交互图中复核 '+r.trackEnds.count+' 处线端。'
  $('why').textContent=t?'查看 poured 副本。'+t.warning:'请核实锁定原因、过孔和差分极性标志。普通试修不调整这些线端。'
 }
+if(r.inner&&!r.failed){
+ $('title').textContent=r.inner.group+' 内存数据线'+(t?'复检完成':'布线预览')
+ $('result').textContent=r.inner.count+' 条数据线 · 内层 ID '+r.inner.layer+' · 新增 '+r.inner.lines+' 段走线 · 新增 0 个过孔'
+ $('why').textContent=(t?'PCB 报错 '+t.drc[0]+' → '+t.drc.at(-1)+'，飞线 '+t.ratlines[0]+' → '+t.ratlines.at(-1)+'。':'先检查端点、长度依据和避让区。')+'保留原有网表、通道和格式提示，需复核选通极性和实际时序。'
+}
 $('search').oninput=render;render();
 </script>
 </html>
