@@ -1,0 +1,217 @@
+{
+  "source": "https://github.com/easyeda/using-easyeda-cli-to-design-pcb-with-ai/tree/84560a02a06ae3804fc7fb548f816f890463e947/board/rev3-4layer",
+  "sample": "Public four-layer Prompt Badge, artificial opens on both axes. Retained layout and one drive connection per group. No physical, timing or electrical verification.",
+  "original": "0536f385f9fd4093fc865629a34dd69347afbb7f13863bf1e8d77bb8db64d7e0",
+  "schematic": "a845039d285dd7b5785dc3efa81b92e4665e0215ad9ffab705e5705ce4cab4ca",
+  "originalErrors": 1,
+  "deletedTop": 1190,
+  "deletedBottom": 309,
+  "deletedVias": 225,
+  "profile": {
+    "layer": 1,
+    "other": 2,
+    "widthMil": 8,
+    "gap": 6,
+    "diameter": 20.5,
+    "hole": 12,
+    "holeGap": 11.811,
+    "sites": 256
+  },
+  "alternateGroups": 14,
+  "feedsAtVias": 2,
+  "automatic": {
+    "status": "HOLD",
+    "type": "route-pad-array",
+    "source": "9d64a92b9f55455a04a063e0ccc4a9d33eaee02376db64824edba6041aa4fbb6",
+    "hash": "36862f4d475605abae58292bde4d0fa4ad042847ec7addd57971bd591a9547b3",
+    "control": "e698373a7869e323dcbea49e23933c0d1c2408dc25aa4dc11daf0f5bf743a7be",
+    "matrix": true,
+    "addedVias": 224,
+    "viaFlashes": 896,
+    "platedHoles": [
+      163,
+      387
+    ],
+    "fixedMarks": 165,
+    "legend": {
+      "boxMil": [
+        [
+          5277.1157,
+          5407.0157
+        ],
+        [
+          -1277.4429,
+          -1230.1429
+        ]
+      ],
+      "strokes": [
+        38,
+        42
+      ]
+    },
+    "pins": 512,
+    "widthMil": 8,
+    "layer": 1,
+    "manual": [],
+    "lines": 741,
+    "originalLines": 976,
+    "addedMil": 53730.503752,
+    "measured": 74,
+    "vias": 379,
+    "pads": 719,
+    "files": 17,
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 775,
+        "added": 514
+      },
+      {
+        "layer": 2,
+        "existing": 201,
+        "added": 227
+      },
+      {
+        "layer": 15,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 16,
+        "existing": 0,
+        "added": 0
+      }
+    ],
+    "controlChanged": [
+      1,
+      2,
+      15,
+      16
+    ],
+    "routeChanged": [
+      1,
+      2,
+      15,
+      16
+    ],
+    "pours": 4,
+    "drc": [
+      515,
+      1723,
+      1,
+      1
+    ],
+    "stale": 1722,
+    "ratlines": [
+      464,
+      0,
+      0,
+      0
+    ],
+    "formatErrors": 5,
+    "warning": "新增贯通过孔，须人工复核钻孔图文字及各层铺铜变化。只在副本补线，保留原有网表和格式问题。须复核器件、载流、回流与实物。",
+    "nets": 48
+  },
+  "manual": {
+    "status": "HOLD",
+    "type": "route-pad-array",
+    "source": "9d64a92b9f55455a04a063e0ccc4a9d33eaee02376db64824edba6041aa4fbb6",
+    "hash": "23dcb0f7734a50e714cc609ab25b5e0d5420e9fd7fe42bdb5cedf6bccd87e945",
+    "control": "e698373a7869e323dcbea49e23933c0d1c2408dc25aa4dc11daf0f5bf743a7be",
+    "matrix": true,
+    "addedVias": 224,
+    "viaFlashes": 896,
+    "platedHoles": [
+      163,
+      387
+    ],
+    "fixedMarks": 165,
+    "legend": {
+      "boxMil": [
+        [
+          5277.1157,
+          5407.0157
+        ],
+        [
+          -1277.4429,
+          -1230.1429
+        ]
+      ],
+      "strokes": [
+        38,
+        42
+      ]
+    },
+    "pins": 512,
+    "widthMil": 8,
+    "layer": 1,
+    "manual": [
+      {
+        "net": "LROW4",
+        "mode": "negative"
+      },
+      {
+        "net": "RROW7",
+        "mode": "negative"
+      }
+    ],
+    "lines": 749,
+    "originalLines": 976,
+    "addedMil": 53808.814502,
+    "measured": 74,
+    "vias": 379,
+    "pads": 719,
+    "files": 17,
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 775,
+        "added": 517
+      },
+      {
+        "layer": 2,
+        "existing": 201,
+        "added": 232
+      },
+      {
+        "layer": 15,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 16,
+        "existing": 0,
+        "added": 0
+      }
+    ],
+    "controlChanged": [
+      1,
+      2,
+      15,
+      16
+    ],
+    "routeChanged": [
+      1,
+      2,
+      15,
+      16
+    ],
+    "pours": 4,
+    "drc": [
+      515,
+      1709,
+      1,
+      1
+    ],
+    "stale": 1708,
+    "ratlines": [
+      464,
+      0,
+      0,
+      0
+    ],
+    "formatErrors": 5,
+    "warning": "新增贯通过孔，须人工复核钻孔图文字及各层铺铜变化。只在副本补线，保留原有网表和格式问题。须复核器件、载流、回流与实物。",
+    "nets": 48
+  }
+}

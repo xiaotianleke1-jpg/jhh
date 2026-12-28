@@ -2,7 +2,7 @@
 // three independent views (file geometry, native pads and ratlines).
 import {isDeepStrictEqual as eq} from 'node:util'
 import {readFileSync} from 'node:fs'
-import {parseBoard,sha,lineDistance} from './copper.mjs'
+import {parseBoard,sha,lineDistance,topology} from './copper.mjs'
 import {pinlessCheck} from './schematic.mjs'
 import {inspected,stableFindings,formatData} from './legacy.mjs'
 import {openCopperSnapshot,verifiedCopperSnapshot,padBound} from './stitch-spacing.mjs'
@@ -10,6 +10,8 @@ import {insertRoutes,compareRoutePlots} from './inner-bank.mjs'
 import {isolatePours,isolateOpenArray,sameOpenArray} from './pair-pours.mjs'
 import {boardRules} from './terminals.mjs'
 import {plotDrills,netEvidence} from './board-evidence.mjs'
+import {matrixPlan,matrixPage} from './pad-matrix.mjs'
+import {verifyDrawing} from './locked-options.mjs'
 import {oldFillConflict} from './bus.mjs'
 const check=(v,m)=>{if(!v)throw Error(m)}
 const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])
@@ -21,7 +23,7 @@ const length=path=>round(edges(path).reduce((n,t)=>n+dist(t.a,t.b),0))
 const byNet=(x,y)=>x.net.localeCompare(y.net,'en',{numeric:true})
 const idPair=(a,b)=>JSON.stringify([a,b].sort())
 const sameTab=(a,b)=>['uuid','tabId','documentType','parentProjectUuid'].every(k=>a?.[k]&&a[k]===b?.[k])
-function ruleSet(b,nl,layer){
+export function ruleSet(b,nl,layer){
  const {rules,selectors,regions}=boardRules(b)
  const get=type=>{
   const hits=[...rules].filter(([k,v])=>JSON.parse(k)[1]===type&&v.ruleState==='DEFAULT')
@@ -107,12 +109,45 @@ export function retainedContacts(s,data,scan,names){
   return {label:t.label,drills}
  })
 }
-function identify(s,data,scan){
+// A ratline can terminate at a via on an already routed feed. Collapse
+// that endpoint only after proving a unique path to one of the row pads.
+export function resolveFeed(b,net,pads,rats,findings){
+ const model=topology(b,net),lookup=new Map(model.pads.map(t=>[t.label,t]))
+ const rest=model.pads.filter(p=>!pads.some(q=>q.label===p.label))
+ check(model.parts===pads.length&&rest.length===1&&!model.ends.length&&
+  model.tracks.every(t=>model.connected(t,rest[0])),'保留引线不完整或存在孤立铜段 '+net)
+ const hits=pads.filter(t=>model.connected(lookup.get(t.label),rest[0]))
+ check(hits.length===1,'驱动器未唯一连接到阵列 '+net)
+ const anchor=hits[0],used=new Set(),viaIds=new Set()
+ for(const e of findings){
+  const [id]=e.objs,t=b.items.get(id),d=e.explanation.errData
+  check(e.objs.length===1&&t?.via&&t.net===net&&d.obj1===id&&d.net===net&&d.obj1Type==='Via'&&
+   !viaIds.has(id)&&dist(t.a,point(e.pos).map(n=>n*10))<.001&&model.connected(t,rest[0]),'无法核实飞线的过孔端点 '+id)
+  viaIds.add(id)
+ }
+ const projected=rats.map(t=>{
+  const q={...t}
+  for(const k of ['start','end']){
+   const id=t[k+'Id']
+   if(!viaIds.has(id))continue
+   check(dist(b.items.get(id).a,point(t[k]))<1e-5&&near(dist(point(t.start),point(t.end)),t.length,.001),'保留过孔的飞线位置不符')
+   used.add(id)
+   q[k+'Id']=anchor.id;q[k]={x:anchor.xy[0],y:anchor.xy[1]}
+   q.length=dist(point(q.start),point(q.end))
+  }
+  return q
+ })
+ check(eq(used,viaIds),'过孔报错与飞线未一一核实')
+ return {projected,feed:{pin:rest[0].label,label:anchor.label,vias:[...viaIds].sort()}}
+}
+export function identify(s,data,scan){
  const {b,rows,rats}=s,nl=data.net.value.netlist
  const names=[...new Set(rats.map(t=>t.net))]
  const findings=rows.filter(t=>t.errorType==='Connection Error')
- check(sameOpenArray(rats,rats)&&names.length<=128&&findings.every(t=>names.includes(t.net)&&t.errorObjType==='SMD Pad')&&
+ check(sameOpenArray(rats,rats)&&names.length<=128&&findings.every(t=>names.includes(t.net)&&['SMD Pad','Via'].includes(t.errorObjType))&&
   rows.every(t=>t.errorType==='Connection Error'||t.errorType==='Netlist Error'),'仅支持贴片焊盘的阵列断路')
+ const matrix=[0,1].every(k=>rats.some(t=>near(t.start[k?'y':'x'],t.end[k?'y':'x'])&&!near(t.start[k?'x':'y'],t.end[k?'x':'y'])))
+ check(matrix||!findings.some(t=>t.errorObjType==='Via'),'过孔断点需要核实阵列方向')
  const physical=new Map(b.features.filter(f=>f.kind==='PAD'&&f.componentId).map(f=>[f.componentId+f.id.slice(f.id.indexOf('/')+1),f]))
  const native=data.pads.value.components.flatMap(c=>c.pads.map(p=>({...p,label:c.ref+'.'+p.num})))
  const pins=new Map(native.map(p=>[p.id,p]))
@@ -125,7 +160,7 @@ function identify(s,data,scan){
    eq(nl.designRule.netRule[net]?.ruleMap,{TrackPhysics:''}),'网络有专用规则 '+net)
   const logical=scan.rows.filter(t=>t.schematic===net||t.pcb===net),all=native.filter(t=>t.net===net)
   check(logical.length===all.length&&logical.every(t=>t.ok&&t.points.length===1&&all.filter(p=>p.label===t.label).length===1),'阵列网表或焊盘有歧义 '+net)
-  const pads=findings.filter(t=>t.net===net).map(e=>{
+  const pads=findings.filter(t=>t.net===net&&t.errorObjType==='SMD Pad').map(e=>{
    const [id]=e.objs,p=pins.get(id),f=physical.get(id),d=e.explanation.errData
    check(e.objs.length===1&&p?.net===net&&p.parent===f?.componentId&&p.label===f.label&&p.num===f.pinNumber&&
     f.mapped&&f.net===net&&f.layer===p.layer&&[1,2].includes(f.layer)&&!p.hole&&d.obj1===id&&d.net===net&&
@@ -135,12 +170,14 @@ function identify(s,data,scan){
    check(size,'阵列端点需为无偏移的正交矩形焊盘 '+id)
    return {id,net,label:p.label,xy:f.center,layer:p.layer,size}
   })
-  const row=orderedPads(pads,rats.filter(t=>t.net===net)),layer=pads[0].layer
+  const actual=rats.filter(t=>t.net===net)
+  const {projected,feed}=matrix?resolveFeed(b,net,pads,actual,findings.filter(t=>t.net===net&&t.errorObjType==='Via')):{projected:actual}
+  const row=orderedPads(pads,projected),layer=pads[0].layer
   const widths=new Set(lines.filter(t=>t.layer===layer&&pads.some(p=>[t.a,t.b].some(q=>dist(p.xy,q)<Math.min(...p.size)/2))).map(t=>2*t.r))
   check(widths.size===1&&pads.every(t=>t.layer===layer&&t.size),'阵列缺少一致的原有引线宽度 '+net)
-  return {net,...row,layer,widthMil:[...widths][0]}
+  return {net,...row,layer,widthMil:[...widths][0],...(matrix?{feed}:{})}
  }).sort(byNet)
- check(jobs.every(t=>t.layer===jobs[0].layer&&t.widthMil===jobs[0].widthMil&&t.axis===jobs[0].axis),'各阵列的走线层、方向或线宽不一致')
+ check(jobs.every(t=>t.layer===jobs[0].layer&&t.widthMil===jobs[0].widthMil&&(matrix||t.axis===jobs[0].axis)),'各阵列的走线层、方向或线宽不一致')
  return jobs
 }
 
@@ -221,6 +258,7 @@ export function arrayPlan(src,data,sch,request){
  const s=openCopperSnapshot(b,data,rats.map(t=>t.net)),scan=pinlessCheck(src,data,sch)
  const groups=identify(s,data,scan),{layer,widthMil,axis}=groups[0]
  const rules=ruleSet(b,data.net.value.netlist,layer)
+ if(groups.some(g=>g.axis!==axis))return matrixPlan(s,scan,sch,groups,[rules,ruleSet(b,data.net.value.netlist,3-layer)],request)
  layout(s,groups,rules)
  const report={source:b.digest,sheets:sch.digest,layer,widthMil,axis,gap:rules.gap,groups,
   existing:s.rows.filter(t=>t.errorType!=='Connection Error').length,issues:scan.issues,
@@ -244,11 +282,12 @@ export function arrayPlan(src,data,sch,request){
  return {report,candidate,hash,jobs,ticket}
 }
 export function arrayPage(report,ticket,verified){
+ if(report.matrix)return matrixPage(report,ticket,verified)
  const text=JSON.stringify({report,ticket,verified}).replaceAll('<','\\u003c')
  return readFileSync(new URL('./pad-array.html',import.meta.url),'utf8').replace('/*DATA*/',()=>text)
 }
 const stripped=({projectId,...v})=>v
-function snapshot(s,data,sch){
+function snapshot(s,data,sch,addedVias=new Set()){
  const {b}=s
  const {project,...scan}=pinlessCheck(b.rows.join('\n'),data,sch)
  const lines=data.lines?.value,c=data.pair.value.comparison
@@ -262,7 +301,28 @@ function snapshot(s,data,sch){
  check(c&&!c.error&&c.pcbUuid===b.uuid&&Array.isArray(c.self)&&Array.isArray(c.diff)&&
   data.lengths?.ok&&sameTab(data.net.value.target,data.lengths.value.target)&&Array.isArray(data.lengths.value.pairs),'原生网表或差分长度缺失')
  return {scan,comparison:c,pcb:stripped(data.pair.value.pcb),sch:stripped(data.pair.value.schematic),
-  pads:data.pads.value.components,vias:data.bus.value.vias,pairs:data.lengths.value.pairs}
+  pads:data.pads.value.components,vias:data.bus.value.vias.filter(t=>!addedVias.has(t[0])),pairs:data.lengths.value.pairs}
+}
+function matrixDrills(ref,z,last,viaIds,p){
+ const vias=z.vias.filter(t=>viaIds.has(t.id))
+ check(vias.length===viaIds.size&&z.vias.length===ref.vias.length+vias.length&&eq(ref.np,z.np),'过孔数量或非金属化孔变化')
+ const holes=plotDrills(z,last),retained=z.holes.slice()
+ check(!holes.pairs.length,'新板存在钻孔重叠')
+ for(const v of vias){
+  const d=holes.match(v.id)
+  check(d?.plated&&!d.slot&&near(d.diameter,p.hole,.001)&&d.owners.length===1&&d.owners[0].net===v.net,'新过孔钻孔不符 '+v.id)
+  const i=retained.findIndex(h=>!h.slot&&dist(h.xy.map((n,k)=>n+z.origin[k]),v.a)<.001&&near(h.diameter,p.hole,.001))
+  check(i>=0,'缺少贯通钻孔 '+v.id)
+  retained.splice(i,1)
+ }
+ const sort=hs=>hs.map(h=>JSON.stringify(h)).sort()
+ check(eq(sort(retained),sort(ref.holes)),'原有钻孔记录发生变化')
+ const witness=ref.vias.find(t=>near(t.value.holeDiameter,p.hole))?.a
+ check(witness,'找不到同径孔图标')
+ const drawing={witness}
+ const fixedMarks=verifyDrawing(z,ref,[{changes:[],drop:vias.map(v=>({from:v.a}))}],drawing)
+ return {matrix:true,addedVias:vias.length,viaFlashes:vias.length*z.layers.size,
+  platedHoles:[ref.holes.length,z.holes.length],fixedMarks,legend:drawing.text??null}
 }
 function stages(raw){
  const {target,before,after}=raw.value
@@ -273,6 +333,7 @@ export function verifyArray(src,data,sch,request,control,rebuild){
  const {report:v,candidate,jobs}=plan,{raw,saved,last,isolated}=rebuild
  const b=parseBoard(src),rats=data.drc.value.before.ratlines
  const ids=jobs.flatMap(t=>t.added),added=new Set(ids)
+ const viaIds=new Set(jobs.flatMap(t=>t.vias??[]))
  const nets=rats.map(t=>t.net)
  const first=openCopperSnapshot(b,data,nets),ref=openCopperSnapshot(parseBoard(control.isolated),control.last,nets)
  const z=verifiedCopperSnapshot(parseBoard(isolated),last)
@@ -283,7 +344,13 @@ export function verifyArray(src,data,sch,request,control,rebuild){
  for(const q of [...stages(control.raw),ref]){
   check(sameOpenArray(q.rats,rats)&&eq(stableFindings(q.rows),stableFindings(first.rows)),'只重铺对照出现新的飞线或报错')
  }
- const [pre,post]=stages(raw),stale=oldFillConflict(b,new Map(ids.map(id=>[id,'Track'])))
+ const [pre,post]=stages(raw)
+ const copper=oldFillConflict(b,new Map([...ids.map(id=>[id,'Track']),...[...viaIds].map(id=>[id,'Via'])]))
+ const bore=oldFillConflict(b,new Map([...viaIds].map(id=>[id,'Hole'])))
+ const stale=t=>{
+  const layers=t.explanation?.errData?.layerIds
+  return copper(t)||bore(t)&&layers?.length===2&&z.layers.has(layers[0])&&layers[1]===12
+ }
  const remaining=first.rows.filter(t=>t.errorType!=='Connection Error')
  for(const q of [pre,post,z]){
   const rows=q===pre?q.rows.filter(t=>!stale(t)):q.rows
@@ -297,27 +364,29 @@ export function verifyArray(src,data,sch,request,control,rebuild){
  const fmt=(s,d)=>formatData(s.b.rows.join('\n'),s.b,d.fmt).problems.map(({offset,...e})=>e)
  const initial=fmt(first,data)
  const measured=d=>new Map(d.bus.value.lengths.map(t=>[t.net,t.length])),lens=measured(data)
- const jobLengths=new Map(jobs.map(j=>[j.net,length(j.path)]))
+ const jobLengths=new Map(jobs.map(j=>[j.net,v.matrix?j.mil:length(j.path)]))
  check(jobs.every(j=>lens.has(j.net)),'缺少目标网络的原生长度')
  for(const [s,d] of [[ref,control.last],[z,last]]){
-  check(eq(fixed,snapshot(s,d,sch))&&eq(retained,retainedContacts(s,d,fixed.scan,nets)),
+  check(eq(fixed,snapshot(s,d,sch,s===z?viaIds:undefined))&&eq(retained,retainedContacts(s,d,fixed.scan,nets)),
    '原生网表、焊盘、图纸、差分、过孔或接插件钻孔变化')
-  const shift=s===z?ids.length:0
+  const shift=s===z?ids.length+viaIds.size:0
   const expected=initial.map(t=>t.fileLine>b.routeIndex?{...t,fileLine:t.fileLine+shift,recordIndex:t.recordIndex+shift}:t)
   check(eq(expected,fmt(s,d)),'格式检查结果有变化')
   const lines=d.lines.value.shapes
-  check(eq(s===z?lines.filter(t=>!added.has(t[0])):lines,data.lines.value.shapes)&&lines.length===b.inventory.LINE+shift,'原走线变化')
+  check(eq(s===z?lines.filter(t=>!added.has(t[0])):lines,data.lines.value.shapes)&&lines.length===b.inventory.LINE+(s===z?ids.length:0),'原走线变化')
   const actual=measured(d)
   check(actual.size===lens.size&&[...lens].every(([n,l])=>near(actual.get(n),l+(s===z?(jobLengths.get(n)??0):0),.000002)),'原生长度变化与选路不符')
  }
  const base=compareRoutePlots(first,ref,ref.b,[],v.layer,false)
- const plots=compareRoutePlots(ref,z,z.b,ids,v.layer,true)
+ const extra=v.matrix?matrixDrills(ref,z,last,viaIds,v.profile):{}
+ const plots=compareRoutePlots(ref,z,z.b,ids,v.layer,!v.matrix,v.matrix)
  return {status:'HOLD',type:'route-pad-array',source:b.digest,hash:z.b.digest,control:ref.b.digest,
+  ...extra,
   nets:jobs.map(j=>j.net),pins:v.groups.reduce((sum,g)=>sum+g.pads.length,0),widthMil:v.widthMil,layer:v.layer,
   manual:request.overrides,lines:ids.length,originalLines:b.inventory.LINE,addedMil:round([...jobLengths.values()].reduce((a,b)=>a+b,0)),
   measured:lens.size,vias:z.vias.length,pads:z.pads.length,files:z.files.size,plots:plots.counts,
   controlChanged:base.changed,routeChanged:plots.changed,pours:after.report.outlines,
   drc:[first.rows.length,pre.rows.length,post.rows.length,z.rows.length],stale:pre.rows.filter(stale).length,
   ratlines:[first.rats.length,pre.rats.length,post.rats.length,z.rats.length],formatErrors:initial.filter(t=>t.severity==='error').length,
-  warning:'只在副本补线，保留原有网表和格式问题。须复核器件、载流、回流与实物。'}
+  warning:(v.matrix?'新增贯通过孔，须人工复核钻孔图文字及各层铺铜变化。':'')+'只在副本补线，保留原有网表和格式问题。须复核器件、载流、回流与实物。'}
 }

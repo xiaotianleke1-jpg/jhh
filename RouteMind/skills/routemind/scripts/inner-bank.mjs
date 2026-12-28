@@ -561,8 +561,10 @@ export function innerFindings(rows,source,changes){
  })
  return stableFindings(normalized)
 }
-function sections(text){
- const raw=plotStream(text).commands,other=[],pour=[]
+function sections(text,viaChecked=false){
+ const stream=plotStream(text).commands,other=[],pour=[]
+ // The matrix verifier independently matches every flash on each layer.
+ const raw=viaChecked?stream.replace(/G04 Via Start\*[\s\S]*?G04 Via End\*/,''):stream
  check(!raw.includes('%LP'),'不支持极性切换')
  let tracks=false,filling=false,region=false,aperture,first=false,seen=false
  for(const l of raw.split('\n')){
@@ -585,22 +587,27 @@ function sections(text){
  check(!filling&&!region&&!tracks,'光绘段不完整')
  return {other:sha(other.join('\n')),fill:sha(orderedPourStrokes(pour).join('\n'))}
 }
-export function compareRoutePlots(start,end,done,added,layer,comparePours){
+export function compareRoutePlots(start,end,done,added,layer,comparePours,matrix=false){
  check(eq(start.origin,end.origin)&&eq([...start.layers.keys()],[...end.layers.keys()]),'制版原点或图层变化')
- const fixed=s=>fileDigests(new Map([...s.files].filter(([n])=>!/^Gerber_.*\.(GTL|GBL|G\d+)$/.test(n)&&n!=='FlyingProbeTesting.json')),true)
+ const checked=new Set(['FlyingProbeTesting.json'])
+ if(matrix){
+  for(const n of ['Drill_PTH_Through.DRL','Drill_PTH_Through_Via.DRL','Gerber_DrillDrawingLayer.GDD'])checked.add(n)
+  check(added.every(k=>[1,2].includes(done.items.get(k)?.layer)),'矩阵只能新增外层走线')
+ }
+ const fixed=s=>fileDigests(new Map([...s.files].filter(([n])=>!/^Gerber_.*\.(GTL|GBL|G\d+)$/.test(n)&&!checked.has(n))),true)
  check(eq(fixed(start),fixed(end)),'钻孔、阻焊、钢网或其他制版文件变化')
  compareProbe(start.files.get('FlyingProbeTesting.json'),end.files.get('FlyingProbeTesting.json'),[start.rats.length,end.rats.length])
  const offset=p=>p.map((v,i)=>v-end.origin[i])
  const changed=[],counts=[]
  for(const [id,plot] of start.layers){
-  const right=end.layers.get(id),a=sections(plot),z=sections(right)
+  const right=end.layers.get(id),a=sections(plot,matrix),z=sections(right,matrix)
   check(a.other===z.other,'非走线和铺铜光绘变化 '+id)
   if(a.fill!==z.fill)changed.push(id)
-  const expected=id===layer?added.map(key=>{
+  const expected=(matrix?added.filter(k=>done.items.get(k).layer===id):id===layer?added:[]).map(key=>{
    const t=done.items.get(key)
    check(t.type==='LINE'&&t.layer===id,'新增走线层不匹配')
    return {a:offset(t.a),b:offset(t.b),width:2*t.r}
-  }):[]
+  })
   const count=start.b.shapes.filter(q=>q.layer===id&&q.type==='LINE').length
   // The exporter omits the entire track section for a pour-only plane.
   // Keep checking every non-track instruction and reject a one-sided loss.
@@ -609,6 +616,7 @@ export function compareRoutePlots(start,end,done,added,layer,comparePours){
   check(original.length===count,'原有走线光绘计数不一致')
   counts.push({layer:id,existing:original.length,added:matchTracks(original,current,expected)})
  }
+ if(matrix)check(counts.reduce((n,t)=>n+t.added,0)===added.length,'制版文件缺少矩阵走线')
  if(comparePours)check(changed.every(id=>id===layer),'与只重铺对照相比，非布线层铺铜也发生变化 '+changed.join('、'))
  return {changed,counts}
 }

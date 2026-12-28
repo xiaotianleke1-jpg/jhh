@@ -355,7 +355,31 @@ export function chooseLocked(src,plan,request){
  return {jobs,request,candidate:rows.filter(row=>row!==null).join('\n')}
 }
 
-export function verifyDrawing(left,right,jobs){
+// A new batch of matching holes changes the vector text for the drill
+// quantity. Localize it for review. Never ignore a mark or a drawing line.
+export function drillTextChange(a,b){
+ const x=a.trim().split('\n'),y=b.trim().split('\n')
+ check(x[0]==='G04 Text Start*'&&y[0]===x[0],'缺少钻孔图文字区')
+ let i=0,j=0
+ while(i<x.length&&x[i]===y[i])i++
+ while(j<Math.min(x.length,y.length)-i&&x.at(-1-j)===y.at(-1-j))j++
+ const points=lines=>{
+  const changed=lines.slice(i,lines.length-j)
+  const end=lines.findIndex(t=>t==='G04 Text End*'||t==='G04 Image Start*')
+  check(i>2&&i+changed.length<=end&&changed.length>0&&changed.length<=200,
+   '钻孔图变化超出文字区')
+  return changed.map(t=>{
+   const m=/^G01X(-?\d+)Y(-?\d+)D0[12]\*$/.exec(t)
+   check(m,'钻孔图文字变化含未核实指令')
+   return [+m[1]/2540,+m[2]/2540]
+  })
+ }
+ const l=points(x),r=points(y),all=l.concat(r)
+ const box=[0,1].map(k=>[Math.min(...all.map(p=>p[k])),Math.max(...all.map(p=>p[k]))])
+ check(box[0][1]-box[0][0]<300&&box[1][1]-box[1][0]<100,'钻孔图文字变化范围过大')
+ return {boxMil:box.map(t=>t.map(round)),strokes:[l.length,r.length]}
+}
+export function verifyDrawing(left,right,jobs,addition){
  const drawing=s=>{
   const raw=s.files.get('Gerber_DrillDrawingLayer.GDD')
   check(raw,'缺少钻孔图')
@@ -372,14 +396,20 @@ export function verifyDrawing(left,right,jobs){
   return {marks,common:[parts[0],tail[1],symbols]}
  }
  const l=drawing(left),r=drawing(right)
+ if(addition&&!eq(l.common[1],r.common[1])){
+  addition.text=drillTextChange(r.common[1],l.common[1])
+  l.common[1]=r.common[1]
+ }
  check(eq(l.common,r.common),'钻孔图的图例或图标发生变化')
  const take=(marks,p)=>{
   const near=marks.filter(t=>dist(t.xy,p)<.0005).sort((a,b)=>dist(a.xy,p)-dist(b.xy,p))
   check(near.length&&near.every(t=>t.symbol===near[0].symbol),'缺失或重叠的不同钻孔图标')
   return marks.splice(marks.indexOf(near[0]),1)[0].symbol
  }
+ const reference=addition&&take([...r.marks],addition.witness)
  for(const j of jobs)for(const t of [...j.changes,...j.drop]){
   const tag=take(l.marks,t.from)
+  if(addition)check(tag===reference,'新增过孔的钻孔图标与同径孔不符')
   if(t.to)check(take(r.marks,t.to)===tag,'移孔图标发生变化')
  }
  const keep=items=>items.map(t=>JSON.stringify([t.symbol,t.line])).sort()

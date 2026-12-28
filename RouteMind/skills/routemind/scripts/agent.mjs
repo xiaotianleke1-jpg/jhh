@@ -86,7 +86,8 @@ function summarize(drc,b){
 export function runAgent(input,options={}){
  if(options.request?.action==='route-pad-array')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.acceptExisting===true&&
-  options.request.copyOnly===true,'焊盘阵列布线需核对原有报错，仅支持在副本内单独配合 --repour');
+  options.request.copyOnly===true&&(!options.request.matrix||options.request.acceptVias===true),
+  '焊盘阵列布线需核对原有报错，跨层时须确认新增过孔，仅支持在副本内单独配合 --repour');
  if(options.request?.action==='route-inner-bank')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.confirmFixedEndpoints===true&&
   options.request.acknowledgeTiming===true,'内层整组布线须确认固定端点和长度依据，并单独使用 --repour');
@@ -333,12 +334,13 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  let array;
  if(!draftStep&&schematic&&data.cam&&b.inventory.LINE&&(!request||doArray)&&!trial&&
    report.ratlines>=2&&report.errors.some(t=>t.type==='Connection Error'&&t.kind==='SMD Pad')&&
-   report.errors.every(t=>t.type==='Netlist Error'||t.type==='Connection Error'&&t.kind==='SMD Pad')){
+   report.errors.every(t=>t.type==='Netlist Error'||t.type==='Connection Error'&&['SMD Pad','Via'].includes(t.kind))){
   array=attempt('焊盘阵列识别与逐段试布',()=>arrayPlan(src,data,schematic,request));
   if(array){
    const {groups,layer,widthMil}=array.report;
-   report.array={nets:groups.length,layer,widthMil,pins:groups.flatMap(t=>t.pads).length,spans:groups.flatMap(t=>t.spans).length};
-   page('pad-array.html','检查阵列断点和选择逐段绕行',arrayPage(array.report,array.ticket));
+   report.array={nets:groups.length,layer,widthMil,pins:groups.flatMap(t=>t.pads).length,spans:report.ratlines};
+   if(array.report.matrix)Object.assign(report.array,{matrix:true,vias:array.jobs.flatMap(t=>t.vias).length});
+   page('pad-array.html',array.report.matrix?'检查阵列行列、切换层与调整孔位方向':'检查阵列断点和选择逐段绕行',arrayPage(array.report,array.ticket));
   }
  }
  const doBlank=routeBlank||request?.action==='route-blank';
