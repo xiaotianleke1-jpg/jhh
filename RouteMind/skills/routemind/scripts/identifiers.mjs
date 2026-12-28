@@ -9,6 +9,8 @@ import {captureGeometry,schematicCheck} from './schematic.mjs'
 import {stableFindings} from './legacy.mjs'
 import {nativeBus} from './bus.mjs'
 import {laneMap,laneNets} from './lanes.mjs'
+import {channelHoles} from './channel-holes.mjs'
+import {compareElectrical} from './footprint-pages.mjs'
 
 const check=(ok,m)=>{if(!ok)throw Error(m)}
 const valid=s=>typeof s==='string'&&!!s.trim()
@@ -136,7 +138,7 @@ function examine(src,data,sch){
   const from=y.props['Channel ID'],to=x.props['Channel ID']
   if(from===to)continue
   const pads=physical[ref]??[],pins=Object.entries(y.pinInfoMap)
-  const reason=!unique||codes[1].includes(to)?'标识缺失、重复或目标已被使用':
+  let reason=!unique||codes[1].includes(to)?'标识缺失、重复或目标已被使用':
    !mobile(v)?'器件被锁定、分组或交换引脚':
    !pins.length||pins.some(([num])=>!num)?'有无编号引脚':
    pins.length!==Object.keys(x.pinInfoMap).length||pins.length!==pads.length||
@@ -145,6 +147,19 @@ function examine(src,data,sch){
     pads.filter(r=>r.num===n&&r.net===t.net).length===1)?'引脚或实体焊盘未能一一对应':
    pins.some(([,t])=>conflict.has(t.net))?'所在网络的完整端点清单有差异':''
   const entry={...info,from,to,pins:pins.length}
+  // This separate case is available only after board-level conflicts have
+  // been isolated. No anonymous contact can stand in for a numbered one.
+  if(reason==='有无编号引脚'&&p.errors.length===1&&!sheets.mismatch.length&&!b.guardFailures.length&&
+    sheets.differences.every(t=>t.ref!==ref&&(t.pcb===''&&t.sch===null||t.pcb===null&&t.sch===''))){
+   try{
+    const host=p.state.host.find(t=>t.id===id&&t.uid===uid&&t.ref===ref)
+    const proof=channelHoles({part:v,host,footprint:p.state.idx.footprints.get(host?.fp),pads,
+     board:y.pinInfoMap,sheet:x.pinInfoMap,aliases})
+    entry.pins=proof.numbered
+    entry.npth=proof
+    reason=''
+   }catch(e){reason=e.message}
+  }
   if(reason)blocked.push({...entry,reason})
   else{channels.push(entry);index.set(id,part.i)}
  }
@@ -160,7 +175,8 @@ export function identityRequest(template,request){
   request.channels.length<=template.channels.length,'缺少器件标识请求')
  const chosen=new Set(request.channels.map(t=>t?.uid))
  const allowed=template.channels.filter(t=>chosen.has(t.uid))
- check((allowed.length||template.devices.length)&&eq({...template,channels:allowed},request),
+ const extra=allowed.some(t=>t.npth)?{confirmUnnumbered:true}:{}
+ check((allowed.length||template.devices.length)&&eq({...template,channels:allowed,...extra},request),
   '工程、属性、通道、顺序或审批范围与当前复核记录不符')
  return allowed
 }
@@ -217,7 +233,9 @@ export function verifyIdentity(src,data,sch,request,candidate,last){
  check(strict.summary.channels===after.channels&&strict.summary.pinErrors===after.pins&&
   strict.issues.length===after.pins+after.sheets&&strict.issues.every(t=>['PIN_NET','SHEET_REF'].includes(t.kind)),
   '严格原理图对照与独立分类不符')
- const verified={status:'HOLD',source:sha(src),hash:sha(candidate),schematic:sch.digest,
+ const npth=request.channels.filter(t=>t.npth).map(({ref,npth})=>({ref,...npth}))
+ const withHoles=npth.length?{npth,electrical:compareElectrical(data.pair.value.schDrc,last.pair.value.schDrc,0)}:{}
+ const verified={status:'HOLD',...withHoles,source:sha(src),hash:sha(candidate),schematic:sch.digest,
   before,after,removed:before.devices,aligned:request.channels.length,
   drc:[before.drc,after.drc],ratlines:[0,0],files:Object.keys(a.geometry.files).length,
   lines:a.geometry.lines.length,diskOnly:a.geometry.diskOnly.length,pairLegs:a.p.lengths.matched,

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 自动网络名复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef4f3;color:#153937;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1120px;padding:24px;margin:auto}h1,h2,p{margin:0 0 8px}h1{font-size:clamp(23px,4vw,33px)}h2{font-size:18px}
+header{color:#f9ffff;background:#123f43;border-radius:14px;padding:20px 24px}header b{color:#b5eae0}
+section,aside{background:white;border:1px solid #d4e0dc;border-radius:12px;margin:14px 0;padding:19px 22px}
+aside{border-color:#e4c18d;background:#fff6dc;color:#674408}
+.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px}input,button{font:inherit}
+input[type=search]{padding:6px 9px;border:1px solid #aac2bd;border-radius:6px;max-width:100%;flex:auto;min-width:100px}
+button{padding:6px 11px;background:white;color:#1e4a48;border:1px solid #b4cbc6;border-radius:6px;cursor:pointer}
+button[aria-pressed=true],#save{color:white;background:#086b60;border-color:#086b60}
+button:disabled{cursor:default;opacity:.45}input[type=checkbox]{accent-color:#086b60;width:18px;height:18px;vertical-align:middle}
+label{display:block;margin:10px 0}#save{margin:8px 0;font-weight:bold}
+.scroll{overflow:auto;max-height:455px;border:1px solid #dce8e5;border-radius:7px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:left;min-width:580px}th{position:sticky;top:0;background:#e4efec;color:#1c4543}
+th,td{padding:7px 12px;border-bottom:1px solid #dce6e4}td{font:14px/1.65 Consolas,monospace;overflow-wrap:anywhere}
+tr:hover{background:#f4faf9}small{display:block;color:#496561;font-size:14px}
+#links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px}
+article{overflow-wrap:anywhere;background:#ecf5f4;padding:10px 14px;border-radius:7px}
+article span{display:block;font:14px/1.5 Consolas,monospace}article b{color:#09685f}
+[hidden]{display:none!important}footer{font-size:12px;overflow-wrap:anywhere;color:#476762}
+@media(max-width:630px){main{padding:12px}section,aside,header{padding:14px}button{font-size:14px}}
+</style>
+<main>
+<header><b>jhh　/　网表核对　 ·　HOLD</b><h1 id="title"></h1><p id="overview"></p></header>
+<section id="verified" hidden><h2>独立复检</h2><p id="results"></p><p id="fabrication"></p><p id="more"></p><p id="strict"></p></section>
+<aside><h2>本次保留的内容</h2><p id="locked"></p><p id="remain"></p><p id="anon"></p></aside>
+<section id="tie"><h2>桥接铜允许连接的网络</h2>
+<p>普通导入可能留下旧引用。逐处对照原有网络对和更新后的网络对，铜面形状保持不变。</p>
+<div id="links"></div></section>
+<section><h2 id="tableTitle">全部引脚与网络名称</h2>
+<p id="chains"></p><div class="bar" id="filters"><input type="search" id="query" placeholder="搜索网络名、位号或引脚" aria-label="搜索网络或端点"></div>
+<div class="scroll"><table><thead><tr><th>原 PCB 网络</th><th>原理图网络</th><th>完整端点</th><th>需核对</th></tr></thead><tbody id="rows"></tbody></table></div>
+<small id="number" aria-live="polite"></small></section>
+<section id="request"><h2>在独立副本中整批同步</h2>
+<p>筛选只改变显示范围。导出包含全部核对过的自动网名，程序会拒绝遗漏项和冲突的目标名称。</p>
+<label><input type="checkbox" autocomplete="off" id="checkedPins"> 已核对网络端点和命名关系，同意只在副本同步全部自动网名。</label>
+<label><input type="checkbox" autocomplete="off" id="checkedRefs"> 已核对桥接铜和锁定器件的网络引用，同意保留器件锁定、焊盘和铜形，重铺后复检。</label>
+<button id="save" disabled>导出整批同步请求</button>
+<small>拖动 JSON 到 jhh.cmd，选择刚才检查的工程，允许试修及重铺。完成后查看 poured 副本及新的飞针清单。</small></section>
+<footer id="digest"></footer></main>
+<script>
+const {view:v,template:r,verified:z}=/*DATA*/,c=v.counts
+const el=k=>document.getElementById(k),txt=(k,t)=>el(k).textContent=t
+const add=(p,k,t)=>{const a=document.createElement(k);a.textContent=t;p.append(a);return a}
+txt('title',z?'自动网名已同步并重开复检':'核对自动网名与相同端点')
+txt('overview',c.names+' 个自动网络　/　'+c.contacts+' 个焊盘　/　'+c.bridges+' 处桥接铜。名称引用涉及 '+c.lines+' 段线、'+c.vias+' 个过孔和 '+c.pours+' 个铺铜轮廓。')
+txt('locked',c.locked.length?'锁定器件 '+c.locked.join('、')+' 的已连接焊盘引用网名随全网更新。保留锁定、编号、位置和连接对象。':'无锁定器件引用本次网名。')
+txt('remain',v.differences.length?'仍有 '+v.differences.length+' 处引脚不配对。'+v.differences.map(t=>t.ref+'.'+t.num+(t.sch===null?' 原理图缺脚':' PCB 缺脚')).join('，')+'。不能直接投产。':'编号引脚端点相符。仍需检查原理图及器件实物。')
+txt('anon',v.anonymous.length?'保留无编号空网孔或焊盘的器件有 '+v.anonymous.join('、')+'。':'')
+txt('chains',c.chain+' 个目标名同时是其他网络的旧名。所有替换都从原始记录计算，避免连锁替换。')
+el('tie').hidden=!v.bridges.length
+for(const b of v.bridges){
+ const card=add(el('links'),'article','')
+ add(card,'small',b.id);add(card,'span',b.from.join(' ↔ '));add(card,'b','改为 '+b.to.join(' ↔ '))
+}
+const groups=[['全部',()=>true],['桥接铜',t=>t.bridges.length],['锁定器件',t=>t.points.some(p=>p.locked)],['名称重叠',t=>t.chain]]
+const parts=v.items.map(t=>({...t,ends:t.points.map(p=>p.ref+'.'+p.num).join('  ')}))
+let mode=0
+function render(){
+ const q=el('query').value.trim().toLowerCase()
+ el('rows').replaceChildren()
+ let n=0
+ for(const t of parts){
+  if(!groups[mode][1](t)||![t.ends,t.from,t.to,...t.bridges].join(' ').toLowerCase().includes(q))continue
+  const tr=add(el('rows'),'tr','')
+  const tags=groups.slice(1).filter(g=>g[1](t)).map(g=>g[0]).join('、')
+  for(const text of [t.from,t.to,t.ends,tags||'—'])add(tr,'td',text)
+  n++
+ }
+ txt('number','当前显示 '+n+' / '+c.names+' 个网络。'+(z?'所有端点已重开核对。':'导出范围始终为全部网络。'))
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===mode)))
+}
+const buttons=groups.map(([name,filter],i)=>{
+ const b=add(el('filters'),'button',name+' '+parts.filter(filter).length)
+ b.onclick=()=>{mode=i;render()};return b
+})
+el('query').oninput=render;render()
+txt('digest','原板指纹　'+(z?z.source:r.sha256))
+el('request').hidden=!!z
+if(z){
+ el('verified').hidden=false
+ txt('results','PCB DRC 错误（原始、改名、重铺重开） '+z.drc.join(' → ')+'，飞线 '+z.ratlines+' 条，原理图警告 '+z.electrical.warnings+' 条。严格核对仍有 '+z.strict.issues+' 条提示。')
+ txt('fabrication','已重建 '+z.poured.outlines+' 个铺铜轮廓。核对 '+z.drills+' 处钻孔和 '+z.lines+' 段走线。'+z.files+' 份制版输出一致，飞针文件中 '+z.probeRows+' 行网名发生变化。')
+ txt('more',z.warning)
+ const other=z.strict.pinErrors-z.differences-v.anonymous.length
+ if(other>=0)txt('strict','严格对照中有 '+z.differences+' 处编号引脚不配对、'+v.anonymous.length+' 处无编号提示、'+other+' 处其他引脚或基础几何提示，以及 '+(z.strict.issues-z.strict.pinErrors)+' 条图页或器件提示。')
+}else{
+ const ready=()=>el('checkedPins').checked&&el('checkedRefs').checked
+ for(const k of ['checkedPins','checkedRefs']){
+  el(k).checked=false;el(k).onchange=()=>{el('save').disabled=!ready()}
+ }
+ el('save').onclick=()=>{
+  if(!ready())return
+  const a=document.createElement('a');a.download='jhh-auto-nets.json'
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}))
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)
+ }
+}
+</script></html>

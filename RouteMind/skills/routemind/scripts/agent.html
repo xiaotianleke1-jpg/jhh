@@ -46,8 +46,8 @@ function el(p,tag,text){const e=document.createElement(tag);e.textContent=text??
 $('name').textContent=r.name+' · 板图复核';
 $('meta').textContent=r.nets+' 条网络　/　'+r.pairs+' 组差分对　/　'+(t?'原板 → 复检副本':'原板检查');
 $('hash').textContent='原板 SHA-256　'+r.source;
-for(const [title,value] of [['原生 DRC 问题',r.drc+(t?' → '+t.drc:'')],['飞线',r.ratlines+(t?' → '+t.ratlines:'')],
- r.schematic?['原理图引脚',r.schematic.pins]:['已定位差分断路 · 原板',r.counts?.OPEN??'未核实'],r.schematic?['通道差异',r.schematic.channels+(t?.schematic?' → '+t.schematic.channels:'')]:['已核对内存组',r.memory?.groups??'未核实']]){
+for(const [title,value] of [['原生 DRC 问题',Array.isArray(t?.drc)?t.drc.join(' → '):r.drc+(t?' → '+t.drc:'')],['飞线',r.ratlines+(t?' → '+t.ratlines:'')],
+ r.schematic?['原理图引脚',r.schematic.pins]:['已定位差分断路 · 原板',r.counts?.OPEN??'未核实'],r.schematic?['通道差异',r.schematic.channels+(t?.schematic&&typeof t.schematic.channels==='number'?' → '+t.schematic.channels:t?.identifiers?' → '+t.identifiers.after.channels:'')]:['已核对内存组',r.memory?.groups??'未核实']]){
  const card=el($('metrics'),'article');el(card,'small',title);el(card,'b',value);
 }
 const bus=r.bus;
@@ -365,6 +365,15 @@ if(r.emptyPads&&!r.failed){
  }
 }
 if(t?.localLibrary)el($('plan'),'p','图页内排针封装已同步，原理图错误 '+t.localLibrary.electrical.errors.join(' → ')+'，保留 '+t.localLibrary.electrical.warnings+' 条警告。');
+if(r.autoNets&&!r.failed){
+ const c=r.autoNets;
+ const ok=t?.type==='align-auto-nets';
+ $('title').textContent=ok?'已重铺复检，仍需核实实物与图纸':'可核对自动网名和桥接铜';
+ $('result').textContent=ok?'PCB DRC 错误 '+t.drc.join(' → ')+'，飞线 0 条，仍有 '+t.differences+' 处编号引脚差异。':
+  c.names+' 个网名的完整端点一致，涉及 '+c.contacts+' 个焊盘和 '+c.bridges+' 处桥接铜。';
+ $('why').textContent=ok?'查看 poured 副本。'+t.warning:'打开「按完整端点核对自动网名和桥接铜」，逐项检查后再决定是否整批同步。';
+ if(ok)el($('plan'),'p','重开后原理图警告 '+t.electrical.warnings+' 条，严格对照 '+t.strict.issues+' 条提示。'+t.files+' 份制版输出一致，飞针清单有 '+t.probeRows+' 行网名变化。');
+}
 $('search').oninput=render;render();
 </script>
 </html>

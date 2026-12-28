@@ -19,6 +19,7 @@ import {headerPlan} from './header-plan.mjs';
 import {headerMirror,compareFormats} from './footprint-pages.mjs';
 import {inspectLibraryPages} from './agent-host.mjs';
 import {emptyPlan,emptyPage} from './empty-pads.mjs';
+import {aliasPlan,aliasPage,verifyAliases} from './auto-nets.mjs';
 import {verifyHeaders} from './header-verify.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
@@ -92,12 +93,14 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  log('读取独立副本，等待嘉立创原生检查');
  const witness=viaProbeNets(b)??(schematic&&b.shapes.some(t=>t.via&&t.net)?
   [b.shapes.find(t=>t.via&&t.net).net]:undefined);
+ const aliasRequest=request?.action==='align-auto-nets';
  const emptyRequest=request?.action==='repair-empty-pads';
+ const checkUnnumbered=request?.action==='repair-identifiers'&&request.confirmUnnumbered===true;
  const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
  const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,
-  sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest)?{...schematic,checkPins:true}:schematic);
+  sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
   save('source/library-formats.json',before);save(tag+'/library-formats.json',after);
@@ -323,6 +326,21 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }
   });
  }
+ let autoNets;
+ if(!draftStep&&schematic&&data.pair&&cam&&!report.ratlines&&
+    (aliasRequest||!request&&!trial&&report.localPins?.aliases&&!report.localPins.channels&&
+     report.errors.length===1&&report.errors[0].type==='Netlist Error')){
+  autoNets=attempt('自动网络名与桥接铜核对',()=>{
+   const {template,view,candidate}=aliasPlan(src,data,schematic,request);
+   return {template,view,candidate};
+  });
+  if(autoNets){
+   const {view,template}=autoNets;
+   report.autoNets=view.counts;
+   report.actions.push({type:'align-auto-nets',items:view.items.map(t=>t.from)});
+   page('auto-nets.html','按完整端点核对自动网名和桥接铜',aliasPage(view,template));
+  }
+ }
  let emptyPads;
  if(!draftStep&&schematic&&data.pair&&cam&&!report.ratlines&&
     (emptyRequest||!request&&!trial&&report.localPins?.differences)){
@@ -490,6 +508,34 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }else if(placement.retry){
     report.notes.push(placement.retry.met?{title:'达到指定范围',reason:'没有超出容差的数据线，无需修改。'}:{title:'长度目标需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
    }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换走线。请在预览中逐线确认后再执行。'});
+  }else if(aliasRequest){
+   try{
+    check(autoNets&&repour,'请从当前工程的自动网名页导出完整请求，并允许重铺复检');
+    const {candidate}=autoNets,next={...schematic,checkPins:true};
+    save('selected.json',request);unchanged();
+    const capture=(tag,board)=>{
+     const dest=join(dir,tag);
+     const d=inspect(dest,meta,board,map?laneNets(map):witness,undefined,true,next).data;
+     for(const [k,v] of Object.entries(d))save(tag+'/host-'+k+'.json',JSON.stringify(v));
+     check(d.drc?.value?.before?.passed&&d.drc.value.before.ratlines.length===0,'同步副本仍有原生违规或飞线');
+     unchanged();return d;
+    };
+    log('整体同步已确认的自动网名和桥接铜引用，重开检查规则与飞线');
+    const middle=capture('trial',candidate);
+    log('重建铺铜后另开副本，复核网络、钻孔、飞针和制版文件');
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,next);
+    save('rebuild/repour.json',raw);unchanged();
+    const board=isolatePours(candidate,saved,raw,true,true).candidate;
+    const last=capture('poured',board);
+    const {verified:v,strict,view}=verifyAliases(project(input),data,request,project(join(dir,'trial')),
+     middle,project(join(dir,'rebuild')),raw,project(join(dir,'poured')),last);
+    page('auto-checked.html','查看重铺后网名、桥接铜与飞针结果',aliasPage(view,undefined,v));
+    page('schematic-checked.html','网名同步后的严格对照',schematicPage(strict));
+    page('alias-pins.html','复查仍缺失的引脚和未编号孔',linkPage(senseAudit(board,last,schematic)));
+    save('poured/verified.json',v);save('recheck.json',v);report.trial=v;
+   }catch(e){
+    failure=e;report.failed=true;report.notes.push({title:'自动网名复核失败，请勿使用中间副本',reason:message(e)});
+   }
   }else if(emptyRequest){
    try{
     check(emptyPads?.candidate,'请使用当前原始工程导出的空网焊盘请求');
@@ -570,7 +616,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     const {candidate}=identities;
     save('selected.json',request);unchanged();
     log('重开标识修正副本，对照全部网络、器件、DRC 和制版文件');
-    const last=inspect(join(dir,'trial'),meta,candidate,map?laneNets(map):witness,undefined,true,schematic);
+    const last=inspect(join(dir,'trial'),meta,candidate,map?laneNets(map):witness,undefined,true,
+     checkUnnumbered?{...schematic,checkPins:true}:schematic);
     for(const [k,v] of Object.entries(last.data))save('trial/host-'+k+'.json',JSON.stringify(v));
     unchanged();
     const checked=verifyIdentity(src,data,schematic,request,candidate,last.data),v=checked.verified;

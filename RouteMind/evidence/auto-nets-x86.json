@@ -1,0 +1,72 @@
+{
+  "case": "X86-PC, four layers, JLCEDA Pro 4.1.140.8cc86230",
+  "status": "HOLD",
+  "hardwareVerified": false,
+  "channelTrial": {
+    "changed": 14,
+    "remaining": 0,
+    "numberedCpuPins": 1700,
+    "unassignedUnplatedHoles": 8,
+    "pcbErrors": [
+      1,
+      1
+    ]
+  },
+  "nameTrial": {
+    "netNames": 255,
+    "pads": 606,
+    "overlaps": 6,
+    "bridges": 7,
+    "affectedLockedParts": 2,
+    "records": {
+      "LINE": 1422,
+      "VIA": 77,
+      "PAD_NET": 606,
+      "FILL": 13,
+      "POUR": 2,
+      "NET": 10,
+      "RULE_SELECTOR": 10,
+      "restored": 245
+    },
+    "pcbErrors": [
+      1,
+      0,
+      0
+    ],
+    "ratlines": 0,
+    "repoured": 94,
+    "schematicDRC": {
+      "errors": [
+        0,
+        0
+      ],
+      "warnings": 151,
+      "floating": 736
+    }
+  },
+  "checks": {
+    "lines": 37148,
+    "pads": 6507,
+    "drills": 5659,
+    "unchangedFabricationFiles": 17,
+    "probeRowsRenamed": 669,
+    "memoryLengths": 160,
+    "differentialLegs": 234
+  },
+  "remaining": {
+    "strict": 160,
+    "breakdown": {
+      "model": 114,
+      "anonymous": 7,
+      "mismatch": 1,
+      "excluded": 31,
+      "sheet": 7
+    },
+    "unmatchedNumberedPin": "one empty-net pad on a locked connector"
+  },
+  "importControl": {
+    "sameFinalPcbNetlist": true,
+    "staleBridgeLists": 7,
+    "clearanceErrors": 14
+  }
+}

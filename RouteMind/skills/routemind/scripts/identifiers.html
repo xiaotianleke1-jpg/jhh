@@ -37,6 +37,12 @@ aside{background:#fff9ec;border-color:#e6d6b8}footer{justify-content:space-betwe
 <aside id="request" hidden>
 <h2>生成副本试修请求</h2>
 <p id="scope"></p>
+<div id="extra" hidden>
+<h2>单独复核未编号的非金属化孔</h2>
+<p>下列圆孔无网络，孔径与焊盘同径。已将钻孔文件、封装和飞针记录逐孔对照。通道修正保留全部孔和锁定状态，不推断孔的用途。</p>
+<div id="holes"></div>
+<label id="ack"><input type="checkbox" id="preserve" autocomplete="off"> 我已核对下列器件的编号引脚和孔位，同意保留这些无编号孔，仅修正通道。</label>
+</div>
 <label id="approve"><input type="checkbox" id="confirm"> 我已检查保留的器件标识和所选通道，仅在独立副本试修。</label>
 <footer><small>更换选择后需重新确认。将导出的 JSON 拖到 jhh.cmd，选择同一份原始工程。</small><button id="save" disabled>导出标识请求</button></footer>
 </aside>
@@ -69,11 +75,25 @@ let active,filtered=[]
 function selectedRequest(){
  if(!template||!$('confirm').checked)return null
  const channels=template.channels.filter(t=>chosen.has(t.uid))
- return channels.length||template.devices.length?{...template,channels}:null
+ const hasHoles=channels.some(t=>t.npth)
+ if(hasHoles&&!$('preserve').checked)return null
+ return channels.length||template.devices.length?{...template,channels,...(hasHoles?{confirmUnnumbered:true}:{})}:null
 }
 function update(change){
- if(change)$('confirm').checked=false
- txt('scope','本次包含 '+s.devices+' 组重复属性和 '+chosen.size+' 处已选通道。重复属性需整批核对，清除后才能运行严格全板检查。')
+ if(change){
+  $('confirm').checked=false
+  $('preserve').checked=false
+  const chosenParts=view.channels.filter(t=>chosen.has(t.uid)&&t.npth)
+  $('extra').hidden=!chosenParts.length
+  $('holes').replaceChildren()
+  for(const t of chosenParts){
+   $('holes').append(make('b',t.ref+'　'+t.pins+' 个编号引脚　'+t.npth.holes.length+' 个无编号孔　'+t.npth.aliases+' 个异名同端点引脚'))
+   const list=make('ul')
+   for(const h of t.npth.holes)list.append(make('li',h.local+'　('+h.xy.map(n=>n.toFixed(2)).join(', ')+')　孔径 '+h.diameterMil+' mil'))
+   $('holes').append(list)
+  }
+ }
+ txt('scope','本次包含 '+s.devices+' 组重复属性和 '+chosen.size+' 处已选通道。'+(s.devices?'重复属性需整批核对，清除后才能运行严格全板检查。':'仅修正已勾选的通道标识。'))
  $('save').disabled=!selectedRequest()
 }
 function choose(items,on){
@@ -83,7 +103,7 @@ function choose(items,on){
 function columnsFor(t){
  const pages=t.pages.join('、')
  if(active==='devices')return [t.ref,t.remove,t.retain,t.value+' · '+pages]
- if(active==='channels'||active==='blocked')return [t.ref,t.from,t.to,(t.reason||t.pins+' 个引脚')+' · '+pages]
+ if(active==='channels'||active==='blocked')return [t.ref,t.from,t.to,(t.reason||t.pins+' 个引脚'+(t.npth?'，另有 '+t.npth.holes.length+' 个圆孔需独立核实':''))+' · '+pages]
  if(active==='excluded'||active==='sheet')return [t.ref,t.uid,active==='excluded'?'不进 PCB 和 BOM':'人工确认',pages]
  const net=n=>n===null?'［缺失］':n||'［空网］'
  const xy=t.points.map(p=>p.kind+' ('+p.xy.map(n=>n.toFixed(2)).join(', ')+')').join(' / ')
@@ -127,6 +147,7 @@ for(const [kind,title] of information){
 $('query').oninput=render
 $('all').onclick=()=>{choose(filtered,true);render()}
 $('none').onclick=()=>{choose(filtered,false);render()}
+$('preserve').onchange=()=>{$('confirm').checked=false;update(false)}
 $('confirm').onchange=()=>update(false)
 $('save').onclick=()=>{
  const req=selectedRequest();if(!req)return
@@ -137,6 +158,13 @@ $('save').onclick=()=>{
 $('request').hidden=!template||!(s.eligible||s.devices)
 if(verified){
  txt('heading','已重开副本，仍需复核网表')
+ if(verified.npth){
+  const section=make('section')
+  section.append(make('h2','保留无编号圆孔'))
+  for(const t of verified.npth)section.append(make('p',t.ref+'　'+t.numbered+' 个编号引脚，'+t.holes.length+' 个非金属化圆孔均未改变。'))
+  section.append(make('p','原理图 DRC 错误 '+verified.electrical.errors.join(' → ')+'，警告 '+verified.electrical.warnings+' 条。'))
+  $('metrics').after(section)
+ }
  txt('notes',verified.files+' 份制版输出核对一致，'+verified.lines+' 段走线未变。严格检查保留 '+verified.strict+' 条提示。'+verified.warning)
 }else txt('notes','本页只对器件标识提供试修。请在修改前核实图页版本、器件身份和设计意图。')
 update(true)
