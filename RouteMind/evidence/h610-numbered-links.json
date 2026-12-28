@@ -1,0 +1,100 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "sample": "H610, original imported six-layer project, no injected faults",
+  "assumption": "Public sample only. All 16 sense contacts intentionally shorted. Third probe points may be removed. Not evidence of user or designer approval.",
+  "links": {
+    "type": "review-numbered-links",
+    "status": "HOLD",
+    "source": "176aa4d6f7b84aac623b2735dcd61404f0028f4986656bde767536b030eb47c8",
+    "hash": "76b289b0752488df3850cdc08aee2e1a6bd637a11ba916e9e797cca16e8c4d6b",
+    "drc": [
+      1064,
+      1000
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "components": 1060,
+    "pairs": 8,
+    "sites": 16,
+    "locked": 7,
+    "removedProbePads": 16,
+    "sameFootprint": 48,
+    "trackToPad": 16,
+    "unchangedTracks": 32427,
+    "unchangedVias": 6646,
+    "unchangedHoles": 998,
+    "layers": 6,
+    "pours": 109,
+    "plots": {
+      "regions": 48,
+      "otherFiles": 17,
+      "probeRows": 7678
+    },
+    "formatErrors": 1380,
+    "warning": "试验假设这些位置本来就需要采样短接。板级补片不随器件移动，原第三焊盘飞针点会移除。需核对设计意图、装配、回流和电气性能，不能直接投产。"
+  },
+  "spacing": {
+    "result": {
+      "type": "space-stitches",
+      "status": "HOLD",
+      "source": "76b289b0752488df3850cdc08aee2e1a6bd637a11ba916e9e797cca16e8c4d6b",
+      "hash": "87b9cffb97740242d2ddfe9d5e406075d117f6c89f485aaf5a16a956c9045064",
+      "items": [
+        "e6732/e7365",
+        "e1959/e43271",
+        "e44631/e44632",
+        "e44879/e44880/e44881",
+        "e44883/e44884/e44885"
+      ],
+      "changed": 11,
+      "holes": [
+        998,
+        991
+      ],
+      "drc": [
+        1000,
+        993
+      ],
+      "ratlines": [
+        0,
+        0
+      ],
+      "minimumMil": 11.9999,
+      "ruleMil": 11.8,
+      "maxTravelMil": 2.7604,
+      "overlaps": 9,
+      "fixed": 975,
+      "other": 7,
+      "layers": 6,
+      "drills": 6646,
+      "viaFlashes": 39876,
+      "links": 45,
+      "transient": 23,
+      "pours": 109,
+      "formatErrors": 1380,
+      "warning": "只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。"
+    },
+    "locked": {
+      "verified": 975,
+      "unverified": 0,
+      "objects": 934,
+      "nets": 35,
+      "total": 463,
+      "clusters": 221
+    },
+    "oneSide": {
+      "fixed": 1,
+      "displacementMil": 2.1508,
+      "polygonEdgeMil": [
+        2.4228,
+        4.5
+      ],
+      "holeEdgeMil": [
+        9.8492,
+        12
+      ]
+    }
+  }
+}

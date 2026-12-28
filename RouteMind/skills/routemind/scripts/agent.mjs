@@ -19,6 +19,7 @@ import {linkPage} from './sense-link.mjs';
 import {groundPage} from './ground-source.mjs';
 import {groundPlan,groundReview} from './ground-symbols.mjs';
 import {tiePlan,tiePage,checkTieRebuild} from './ties.mjs';
+import {numberedPlan,verifyNumbered,contactPage} from './numbered-links.mjs';
 import {headerPlan} from './header-plan.mjs';
 import {headerMirror,compareFormats} from './footprint-pages.mjs';
 import {inspectLibraryPages} from './agent-host.mjs';
@@ -296,6 +297,18 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  }
  const doBlank=routeBlank||request?.action==='route-blank';
  const doSpace=spaceStitches||request?.action==='space-stitches';
+ const doContacts=request?.action==='review-numbered-links';
+ let contacts;
+ if(!draftStep&&original&&!report.ratlines&&(!request||doContacts)&&report.errors.some(e=>e.kind==='SMD Pad to SMD Pad')&&
+  data.pads?.value?.components?.some(c=>c.pads?.some(p=>p.num==='3')&&data.pair?.value?.pcb?.components?.[c.uid]?.props?.Name==='ISEN_SHORT /NI')){
+  contacts=attempt('编号采样焊盘',()=>numberedPlan(src,data,schematic,request));
+  if(contacts){
+   const p=contacts.preview;
+   report.contacts={count:p.items.length,pairs:p.pairs.length,violations:p.count};
+   report.actions.push({type:'review-numbered-links',items:p.items.map(t=>t.ref)});
+   page('contacts.html','核实电感采样短接、第三焊盘和飞针点',contactPage(p));
+  }
+ }
  let spacing;
  if(!draftStep&&original&&!report.ratlines&&(!request||doSpace)&&report.errors.some(e=>e.kind==='Hole to Hole')){
   spacing=attempt('同网过孔间距',()=>spacingPlan(src,data,schematic));
@@ -582,7 +595,31 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(doSpace){
+ if(doContacts){
+  report.mode='request';
+  try{
+   check(contacts?.candidate&&repour&&!draftStep&&!trial,'须逐处确认编号采样焊盘并允许 --repour 重铺');
+   save('selected.json',request);unchanged();
+   const run=(text,stage,output)=>{
+    const {saved,raw}=rebuild(join(dir,stage),meta,text,undefined,schematic);
+    save(stage+'/repour.json',raw);unchanged();
+    const {candidate:copy}=isolatePours(text,saved,raw,true,true,true);
+    const recorded=inspect(join(dir,output),meta,copy,data.bus.value.lengths.map(t=>t.net),undefined,true,schematic).data;
+    for(const [k,v] of Object.entries(recorded))save(output+'/host-'+k+'.json',JSON.stringify(v));
+    unchanged();
+    return {src:copy,data:recorded,saved,raw};
+   };
+   log('仅重铺原板并独立重开，用作制版对照');
+   const control=run(src,'baseline','reference');
+   log('在另一份离线副本中重铺已确认的采样连接，复核网表、制版和飞针点');
+   const z=run(contacts.candidate,'rebuild','poured');
+   const v=verifyNumbered(src,data,schematic,request,z.saved,z.raw,z.src,z.data,control);
+   page('contacts-checked.html','查看编号采样铜桥复检和飞针变化',contactPage(contacts.preview,v));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   failure=e;report.failed=true;report.notes.push({title:'采样封装复检未通过，请勿使用中间副本',reason:message(e)});
+  }
+ }else if(doSpace){
   report.mode=spaceStitches?'space-stitches':'request';
   try{
    check(spacing&&repour&&!draftStep,'请选择可复核的过孔组并允许 --repour 重铺');

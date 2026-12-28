@@ -4,12 +4,15 @@ import {isDeepStrictEqual as eq} from 'node:util'
 import {readFileSync} from 'node:fs'
 import {parseBoard,lineDistance,sha} from './copper.mjs'
 import {inspected,formatData,stableFindings} from './legacy.mjs'
-import {camFiles,drillFile,plotStream} from './cam-files.mjs'
+import {camFiles,drillFile,plotStream,fileDigests} from './cam-files.mjs'
 import {hostVias,viaFlashes} from './via-verify.mjs'
 import {matchHoles} from './cam.mjs'
 import {inside,copperRegions} from './pour-region.mjs'
 import {isolatePours} from './pair-pours.mjs'
 import {schematicCheck} from './schematic.mjs'
+import {polygonFlashes} from './pad-profile.mjs'
+import {separation} from './features.mjs'
+import {lockedGroups} from './locked-groups.mjs'
 const check=(v,m)=>{if(!v)throw Error(m)}
 const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])
 const offset=(p,q)=>p.map((x,i)=>x-q[i])
@@ -77,6 +80,7 @@ function snapshot(b,data){
  check(components.length===b.inventory.COMPONENT&&pads.length===b.inventory.PAD_NET,'原生焊盘清单不完整')
  return {b,rows,rats,vias,files,layers,origin,holes,np,pads,drills}
 }
+export {snapshot as verifiedCopperSnapshot}
 function polygons(s){
  return new Map([...s.layers].map(([layer,t])=>[layer,copperRegions(t,s.origin)]))
 }
@@ -216,19 +220,77 @@ export function outsidePad(p,t,margin){
  if(!t.box)return false
  return Math.hypot(...p.map((x,i)=>Math.max(0,Math.abs(x-t.pos[i])-t.box[i]/2)))>=margin
 }
+// Some hosts report a non-plated round hole for a solid rectangular or
+// polygonal SMD pad. Never infer the copper contour from that diameter.
+// Here all three independent polygons must agree, including concavities.
+export function samePolygon(a,b,eps=.001){
+ const ring=p=>p.length&&dist(p[0],p.at(-1))<1e-6?p.slice(0,-1):p
+ const x=ring(a),y=ring(b)
+ if(x.length<3||x.length!==y.length||x.length>256)return false
+ return y.some((q,i)=>dist(x[0],q)<=eps&&[1,-1].some(sign=>
+  x.every((p,k)=>dist(p,y[(i+sign*k+y.length)%y.length])<=eps)))
+}
+function verifiedProfiles(s){
+ const profiles=new Map(),flashes=polygonFlashes(s.layers.get(1),s.origin)
+ for(const g of s.b.guards){
+  if(!g.profile||g.profile.padding!==0||g.layer!==1||g.reason!=='多边形焊盘包络')continue
+  const matches=s.pads.filter(t=>t.id===g.id.replace('/','')&&t.parent===g.id.split('/')[0]&&
+   t.layer===1&&t.pad[0]==='POLYGON'&&!t.plated&&!t.dx&&!t.dy&&t.net&&dist([t.x,t.y],g.a)<.001)
+  if(matches.length!==1)continue
+  const pad=matches[0],path=pad.pad[1],points=[]
+  if(!Array.isArray(path)||path.some(v=>v!=='L'&&!Number.isFinite(v)))continue
+  const numbers=path.filter(v=>v!=='L')
+  if(numbers.length%2)continue
+  for(let i=0;i<numbers.length;i+=2)points.push(numbers.slice(i,i+2))
+  if(!samePolygon(g.profile.vertices,points))continue
+  const hits=flashes.filter(f=>dist(f.at,g.a)<=g.r&&samePolygon(g.profile.vertices,f.vertices))
+  if(hits.length!==1)continue
+  // No physical drill can occupy the reported center. Require the full
+  // untreated disk to be free of any matching non-plated drill as well.
+  const center=offset(g.a,s.origin)
+  if(s.np.some(h=>dist(h.xy,center)<=g.r+h.length/2)||s.holes.some(h=>dist(h.xy,center)<.01))continue
+  profiles.set(g,{pad,polygon:{...g,...g.profile,padding:.001,kind:'PAD'}})
+ }
+ return profiles
+}
+export function outwardClearance(v,q,polygon){
+ const before=separation(v,polygon,lineDistance)
+ const after=separation({...v,a:q,b:q},polygon,lineDistance)
+ const along=separation({...v,b:q,via:false},polygon,lineDistance)
+ if(before<.1||after<4||after<before||along<before-.0001)return
+ return {before:r4(before),after:r4(after)}
+}
 function scope(s){
  const {b}=s,within=ranges(b),pads=s.pads.map(padBound)
  const regions=polygons(s)
- return (v,q)=>{
+ let profiles
+ return (v,q,edgeCheck)=>{
   const n=b.nets.get(v.net)
   check(v.value.locked===false&&!v.value.groupId&&!v.value.partitionId&&!v.value.ruleName&&
    !v.value.unusedInnerLayers?.length&&v.value.viaType==='NORMAL'&&n&&!n.differentialName&&!n.equalLengthGroupName&&
    !b.specialNets.has(v.net),'非普通自由过孔或有专用约束')
   const margin=v.r+4
+  const accepted=new Set(),ignored=new Set()
+  if(edgeCheck){
+   profiles??=verifiedProfiles(s)
+   for(const [g,t] of profiles){
+    if(t.pad.net!==v.net||dist(v.a,g.a)>g.r+margin+5)continue
+    const gap=outwardClearance(v,q,t.polygon)
+    if(!gap)continue
+    const center=offset(q,s.origin)
+    // The snapshot includes the via list in PTH_Through. Other holes,
+    // including footprints, must clear the moved drill.
+    if(s.holes.some(h=>dist(h.xy,offset(v.a,s.origin))>.001&&
+     dist(h.xy,center)<h.length/2+radius(v)+edgeCheck.rule+.1))continue
+    edgeCheck.proof.push({pad:t.pad.id,...gap})
+    accepted.add(g);ignored.add(s.pads.indexOf(t.pad))
+   }
+   check(accepted.size,'未核实同网多边形焊盘的真实外缘')
+  }
   for(const p of [v.a,q]){
    check(within(p,margin+12),'板边或附加铜区')
-   check(!b.guards.some(g=>g.left<=p[0]+margin&&g.right>=p[0]-margin&&g.low<=p[1]+margin&&g.high>=p[1]-margin),'靠近避让区或固定铜皮')
-   check(pads.every(t=>outsidePad(p,t,margin)),'邻近焊盘')
+   check(!b.guards.some(g=>!accepted.has(g)&&g.left<=p[0]+margin&&g.right>=p[0]-margin&&g.low<=p[1]+margin&&g.high>=p[1]-margin),'靠近避让区或固定铜皮')
+   check(pads.every((t,i)=>ignored.has(i)||outsidePad(p,t,margin)),'邻近焊盘')
    check(!b.shapes.some(t=>!t.via&&lineDistance(t.a,t.b,p,p)<t.r+margin),'过孔有引线或靠近走线')
    check(!s.np.some(h=>dist(offset(p,s.origin),h.xy)<h.length/2+margin+8),'靠近非金属化孔')
   }
@@ -266,21 +328,40 @@ export function spacingPlan(src,data,sch){
   try{
    check(members.length<=32&&members.every(v=>!protectedIds.has(v.id)),'涉及其他违规或群组过大')
    const fixed=s.vias.filter(v=>!members.includes(v)&&members.some(w=>dist(v.a,w.a)<=radius(v)+radius(w)+rule.gap+12))
-   const points=spread(members,fixed,rule.gap)
-   const changes=[]
-   for(const [i,v] of members.entries()){
-    const p=points[i]
-    if(eq(p,v.a))continue
-    const layers=checkMove(v,p)
-    for(const old of jobs)for(const t of old.changes){
-     check(dist(t.to,p)-radius(v)-t.hole/2>=rule.gap+.1,'与其他移孔冲突')
+   const attempt=(points,oneSide=false)=>{
+    const changes=[]
+    for(const [i,v] of members.entries()){
+     const p=points[i]
+     if(eq(p,v.a))continue
+     const edgeCheck=oneSide?{rule:rule.gap,proof:[]}:null
+     const layers=checkMove(v,p,edgeCheck)
+     for(const old of jobs)for(const t of old.changes){
+      check(dist(t.to,p)-radius(v)-t.hole/2>=rule.gap+.1,'与其他移孔冲突')
+     }
+     changes.push({id:v.id,from:v.a,to:p,hole:radius(v)*2,width:v.r*2,layers,...(oneSide?{profiles:edgeCheck.proof}:{})})
     }
-    changes.push({id:v.id,from:v.a,to:p,hole:radius(v)*2,width:v.r*2,layers})
+    const details=group.map(({a,b})=>({ids:[a.id,b.id],before:r4(viaEdge(a,b)),
+     after:r4(dist(points[members.indexOf(a)],points[members.indexOf(b)])-radius(a)-radius(b))}))
+    check(changes.length&&details.every(e=>e.after>rule.gap),'孔距未改善')
+    const anchors=members.filter(t=>!changes.some(o=>o.id===t.id)).map(t=>({id:t.id,from:t.a,to:t.a,width:t.r*2,hole:radius(t)*2}))
+    return {key,pairs,net,changes,details,...(anchors.length?{anchors}:{})}
    }
-   const details=group.map(({a,b})=>({ids:[a.id,b.id],before:r4(viaEdge(a,b)),
-    after:r4(dist(points[members.indexOf(a)],points[members.indexOf(b)])-radius(a)-radius(b))}))
-   check(changes.length&&details.every(e=>e.after>rule.gap),'孔距未改善')
-   jobs.push({key,pairs,net,changes,details})
+   try{jobs.push(attempt(spread(members,fixed,rule.gap)))}
+   catch(original){
+    if(members.length!==2||group.length!==1)throw original
+    let alt
+    for(const v of members){
+     if(v.value.locked)continue
+     const anchor=members.find(t=>t!==v)
+     try{
+      const [q]=spread([v],[anchor,...fixed],rule.gap)
+      alt=attempt(members.map(t=>t===v?q:t.a),true)
+      break
+     }catch{ /* keep the initial diagnosis when no one-sided move is verified */ }
+    }
+    if(!alt)throw original
+    jobs.push(alt)
+   }
   }catch(e){skipped.push({key,net,count:pairs.length,reason:e.message})}
  }
  const total=hits.length+locked+other
@@ -291,7 +372,9 @@ export function spacingPlan(src,data,sch){
    xy:items.find(v=>v?.via)?.a,job:job?.key,reason:job?'可试移':skip?.reason??(items.every(v=>v?.via&&v.value.locked)?'均已锁定':'封装孔或异网')}
  })
  const locations=s.vias.map(v=>[v.id,...v.a,v.r,radius(v),v.net,v.value.locked])
- return {sha256:b.digest,sheets:sch.digest,rule,total,locked,other,jobs,skipped,overlaps,findings,locations,
+ const review=lockedGroups(b,s.rows,rule)
+ check(review.verified+review.unverified===locked,'锁定孔对复核数量不符')
+ return {sha256:b.digest,sheets:sch.digest,rule,total,locked,other,jobs,skipped,overlaps,findings,locations,review,
   count:s.rows.length,ratlines:0,eligible:hits.length}
 }
 export function chooseSpacing(src,plan,selection){
@@ -376,6 +459,34 @@ export function beforeRepour(b,pre,remaining,changes){
  check(!pre.rats.length&&eq(stableFindings(keep),stableFindings(remaining)),'重铺前原有问题与选定修复不符')
  return seen.size
 }
+// A later spacing run must not disturb previously confirmed bridge fills.
+// Copper pours can legitimately change around moved vias. The independent
+// solid fill block, stencil, mask and retained probe records must not.
+export function verifyPriorLinks(left,right){
+ const bridges=left.b.rows.filter(l=>l.startsWith('{"type":"FILL"')&&body(l)?.isBridgingCopper)
+ if(!bridges.length)return
+ const names=['Gerber_TopSolderMaskLayer.GTS','Gerber_TopPasteMaskLayer.GTP','FlyingProbeTesting.json']
+ const fixed=s=>{
+  const files=new Map()
+  for(const name of names){
+   const text=s.files.get(name)
+   check(text,'缺少桥接制版对照文件 '+name)
+   files.set(name,text)
+  }
+  return fileDigests(files,true)
+ }
+ check(eq(fixed(left),fixed(right)),'移孔改变了桥接板的阻焊、钢网或飞针文件')
+ for(const layer of new Set(bridges.map(l=>body(l).layerId))){
+  const section=s=>{
+   const plot=s.layers.get(layer)
+   check(plot,'缺少桥接铜层')
+   const blocks=plotStream(plot).commands.split('G04 PolygonModel Start*')
+   check(blocks.length===2&&blocks[1].includes('G04 '),'固体铜区曝光不完整')
+   return blocks[1].split('G04 ')[0]
+  }
+  check(section(left)===section(right),'移孔改变了桥接铜曝光')
+ }
+}
 export function verifySpacing(src,data,sch,request,saved,raw,isolated,last){
  const plan=spacingPlan(src,data,sch)
  const {jobs,candidate}=chooseSpacing(src,plan,request)
@@ -384,6 +495,16 @@ export function verifySpacing(src,data,sch,request,saved,raw,isolated,last){
  const changes=jobs.flatMap(j=>j.changes)
  const removed=new Set(jobs.flatMap(j=>j.pairs))
  const left=snapshot(parseBoard(src),data),right=snapshot(parseBoard(isolated),last)
+ verifyPriorLinks(left,right)
+ if(changes.some(t=>t.profiles)){
+  const verified=verifiedProfiles(right)
+  for(const t of changes)for(const expected of t.profiles??[]){
+   const matches=[...verified.values()].filter(q=>q.pad.id===expected.pad)
+   const v=left.b.items.get(t.id)
+   check(matches.length===1&&matches[0].pad.net===v.net&&
+    eq({pad:expected.pad,...outwardClearance(v,t.to,matches[0].polygon)},expected),'重开后多边形外缘或间距变化')
+  }
+ }
  const {target,before,after}=raw.value
  const uuids=[data.net.value.target,target,last.net.value.target].map(u=>u.parentProjectUuid)
  check(uuids.every(Boolean)&&new Set(uuids).size===3,'原板、重铺和重开必须是独立副本')

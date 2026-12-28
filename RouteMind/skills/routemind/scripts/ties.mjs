@@ -17,7 +17,7 @@ const warning='仅供复核。桥接铜、阻焊和钢网补片是板级图元�
 const action='convert-sense-ties';
 const layers=[1,5,7];
 
-function records(b){
+export function records(b){
  const links=new Map(),used=new Set();
  let ticket=0,board=false;
  for(const [i,line] of b.rows.entries()){

@@ -22,7 +22,7 @@ function near(a,poly){
   return Math.hypot(x-u-t*dx,y-v-t*dy)<=.30
  }))
 }
-function flashes(top,origin){
+export function polygonFlashes(top,origin){
  const macros=new Map(),all=[]
  let name,dark=true
  for(const row of plotStream(top).commands.split('\n')){
@@ -45,7 +45,7 @@ function flashes(top,origin){
  return all
 }
 export function profiledPads(guards,rows,top,origin){
- const shapes=flashes(top,origin)
+ const shapes=polygonFlashes(top,origin)
  const pads=new Map(rows.filter(p=>p.layer===1&&p.kind==='POLYGON'&&!p.hole&&!p.plated).map(p=>[p.id,p]))
  return guards.map(f=>{
   const pad=pads.get(f.id)

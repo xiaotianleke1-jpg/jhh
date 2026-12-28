@@ -54,7 +54,8 @@ function checkRun(tag,n){
  assert.equal(plan.overlaps.filter(t=>t.exact).length,3)
  assert.ok(plan.overlaps.every(t=>t.locked))
  const req=get('selected')
- const expected=plan.jobs.filter(j=>n===4||j.net==='V12MOS')
+ // These earlier runs predate the single-sided escape at PQ13.
+ const expected=plan.jobs.filter(j=>!j.anchors&&(n===4||j.net==='V12MOS'))
  assert.equal(expected.length,n)
  assert.deepEqual(req.selected,expected.map(j=>j.key))
  const {candidate}=chooseSpacing(p.src,plan,req)

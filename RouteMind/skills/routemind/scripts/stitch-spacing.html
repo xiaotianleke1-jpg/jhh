@@ -21,13 +21,21 @@ tr[data-id]{cursor:pointer}tr[data-id]:hover,tr[aria-selected=true]{background:#
 <main>
 <header><small>JHH / PCB · HOLD</small><h1 id="title">过孔间距复核</h1><p id="summary"></p></header>
 <section id="planner"><h2>同网过孔微调</h2><p id="intro"></p>
-<p class="muted">橙色虚线为原孔，青色实线为建议位置。内圈表示钻孔，外圈表示焊环。示意图仅显示参与调整的孔组，坐标与距离均用 mil 表示。</p>
+<p class="muted">橙色虚线为原孔，青色实线为建议位置，白色为保留孔。内圈表示钻孔，外圈表示焊环。示意图仅显示参与调整的孔组，坐标与距离均用 mil 表示。</p>
 <div id="groups"></div>
 <div class="row" id="actions"><button id="all">全选可用组</button><button id="none">清空</button><span id="state" aria-live="polite"></span><button disabled id="save">导出选中孔组</button></div>
 <p id="guide" class="muted">将请求文件拖到 jhh.cmd，选择同一原始工程并允许重铺。试移只在独立副本中进行，原板保持不变。</p>
 </section>
+<section hidden id="fixedGroups"><h2>按共用孔归并锁定报错</h2>
+<p id="fixedSummary"></p>
+<p class="muted">在孔距规则不变时，每对冲突至少有一端需要改变。下限按共用端点计算，不保证能移动成功，也不会解锁或写入这些过孔。负间距表示钻孔重叠。</p>
+<div class="row"><input type="search" id="groupSearch" placeholder="搜索网名或过孔编号" aria-label="筛选锁定孔组">
+<label><input type="checkbox" id="onlyOverlap"> 只看钻孔重叠</label><span id="gcount"></span></div>
+<div id="lockedRows" class="scroll"></div>
+</section>
 <section id="locator"><h2>定位过孔</h2>
 <p id="focus" aria-live="polite"></p>
+<p class="muted" id="reviewInfo"></p>
 <div class="plots">
 <div><canvas id="overview" width="960" height="600" aria-label="原板过孔分布"></canvas>
 <p class="muted">点击总览中的问题位置。灰色为原板过孔，橙色为间距报错，红色为钻孔重叠，青色为可试移组。十字线定位当前孔对。</p></div>
@@ -58,7 +66,14 @@ function table(id,heads,rows,items){
   const tr=el(body,'tr');for(const cell of row)el(tr,'td',cell)
   if(items){
    const item=items[i];tr.dataset.id=key(item);tr.tabIndex=0;tr.setAttribute('aria-selected',String(current===item))
-   tr.onclick=()=>{locate(item);$('locator').scrollIntoView({block:'nearest'})}
+   tr.onclick=()=>{
+    if(item.group){
+     const points=item.ids.map(id=>where.get(id))
+     const ext=k=>Math.max(...points.map(t=>t[k]))-Math.min(...points.map(t=>t[k]))
+     windowMil=Math.max(80,Math.ceil(Math.max(ext(1)+36,(ext(2)+36)*1.6)))
+    }else windowMil=142
+    locate(item);$('locator').scrollIntoView({block:'nearest'})
+   }
    tr.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();tr.click()}}
   }
  }
@@ -76,14 +91,16 @@ const buttons=[]
 function diagram(box,job){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg')
  svg.setAttribute('viewBox','0 0 324 164');svg.setAttribute('aria-label','孔组 '+job.key+' 移孔对照图');svg.setAttribute('role','img');box.append(svg)
- const items=job.changes,points=items.flatMap(c=>[c.from,c.to])
+ const items=[...job.changes,...(job.anchors??[])],points=items.flatMap(c=>[c.from,c.to])
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),r=Math.max(...items.map(c=>c.width/2))
  const mid=a=>(Math.max(...a)+Math.min(...a))/2,span=a=>Math.max(...a)-Math.min(...a)+2*r
  const scale=Math.min(292/span(xs),112/span(ys))
  for(const after of [false,true])for(const c of items){
+  const fixed=job.anchors?.includes(c)
+  if(fixed&&!after)continue
   const q=after?c.to:c.from,x=162+(q[0]-mid(xs))*scale,y=69-(q[1]-mid(ys))*scale
   const shape=(type,attrs)=>{const t=document.createElementNS(ns,type);for(const k in attrs)t.setAttribute(k,attrs[k]);svg.append(t);return t}
-  for(const d of [c.width,c.hole])shape('circle',{cx:x,cy:y,r:d*scale/2,fill:'none',stroke:after?'#61e8ca':'#ffc16b','stroke-width':1.8,'stroke-dasharray':after?'none':'4 3'})
+  for(const d of [c.width,c.hole])shape('circle',{cx:x,cy:y,r:d*scale/2,fill:'none',stroke:fixed?'#fff':after?'#61e8ca':'#ffc16b','stroke-width':1.8,'stroke-dasharray':after?'none':'4 3'})
   if(after&&span(ys)<span(xs))shape('text',{x,y:151}).textContent=c.id
  }
 }
@@ -99,6 +116,8 @@ for(const j of available){
  if(!v){const b=el(label,'input');b.type='checkbox';b.value=j.key;b.onchange=refresh;buttons.push(b)}
  label.append(document.createTextNode(' '+j.net+' · '+j.changes.length+' 孔'))
  diagram(box,j)
+ if(j.anchors?.length)el(box,'p','保留原位　'+j.anchors.map(t=>t.id).join('、'))
+ for(const t of j.changes)for(const g of t.profiles??[])el(box,'p',t.id+' 至同网多边形焊盘 '+g.pad+' 的边缘间距　'+g.before+' → '+g.after+' mil')
  for(const t of j.details)el(box,'p',t.ids.join(' / ')+'　'+t.before+' → '+t.after+' mil')
  const info=el(box,'details');el(info,'summary','查看新旧坐标及铜区层号')
  for(const c of j.changes)el(info,'p',c.id+'　'+fmt(c.from)+' → '+fmt(c.to)+'　层 '+c.layers.join('、'))
@@ -136,8 +155,16 @@ function locate(q){
  const [x,y]=coord(q.xy);overview.strokeStyle='white';overview.lineWidth=2;overview.beginPath()
  overview.moveTo(x-25,y);overview.lineTo(x+25,y);overview.moveTo(x,y-25);overview.lineTo(x,y+25);overview.stroke()
  const local=q.ids.map(id=>where.get(id)).filter(Boolean)
- const center=local.length?[1,2].map(i=>local.reduce((sum,c)=>sum+c[i],0)/local.length):q.xy
+ const center=local.length?[1,2].map(i=>q.group?(Math.max(...local.map(c=>c[i]))+Math.min(...local.map(c=>c[i])))/2:
+  local.reduce((sum,c)=>sum+c[i],0)/local.length):q.xy
  const mag=960/windowMil,px=([a,b])=>[480+(a-center[0])*mag,300-(b-center[1])*mag]
+ if(q.group){
+  detail.strokeStyle='#ffb44d';detail.lineWidth=3
+  for(const item of p.findings)if(item.ids.every(id=>q.ids.includes(id))){
+   const [a,b]=item.ids.map(id=>px(where.get(id).slice(1,3)))
+   detail.beginPath();detail.moveTo(...a);detail.lineTo(...b);detail.stroke()
+  }
+ }
  const nearby=p.locations.filter(([,a,b,r])=>Math.abs(a-center[0])<=windowMil/2+r&&Math.abs(b-center[1])<=windowMil*5/16+r)
  for(const [id,a,b,r,h] of nearby){
   const selected=q.ids.includes(id),xy=px([a,b])
@@ -147,7 +174,9 @@ function locate(q){
  for(const [id,,,r,h] of nearby)if(moves.has(id)){
   for(const size of [r,h])dot(detail,px(moves.get(id)),size*mag,'#00c3a1',false)
  }
- $('focus').textContent=key(q)+'　'+[...new Set(q.nets)].join(' / ')+'　'+('gap' in q?'原孔边间距 '+q.gap:'孔心距离 '+q.centersMil)+' mil'
+ $('focus').textContent=q.group?q.group.net+' · '+q.ids.length+' 个锁定过孔，'+q.group.count+' 对报错，最小孔边间距 '+q.group.margin+' mil':
+  key(q)+'　'+[...new Set(q.nets)].join(' / ')+'　'+('gap' in q?'原孔边间距 '+q.gap:'孔心距离 '+q.centersMil)+' mil'
+ $('reviewInfo').textContent=q.group?'最小间距孔对 '+q.group.worst.join(' / ')+(q.group.review?'。覆盖本组全部孔对的一种最少端点组合为 '+q.group.review.join('、')+'。不自动解锁。':'。本组未计算下限。'):''
  $('scale').textContent='视野宽度 '+windowMil+' mil'
  table('position',['编号','网络','原孔中心','钻径','状态','试移中心'],local.map(([id,a,b,r,h,net,locked])=>[id,net,fmt([a,b]),2*h,locked?'锁定':'未锁定',fmt(moves.get(id))]))
  document.querySelectorAll('tr[data-id]').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.id===key(q))))
@@ -162,6 +191,21 @@ $('overview').onclick=e=>{
   if(delta<d){best=t;d=delta}
  }
  if(best)locate(best)
+}
+if(p.review?.groups.length){
+ const r=p.review;$('fixedGroups').hidden=false
+ $('fixedSummary').textContent='已核对 '+r.verified+' 对，涉及 '+r.nets+' 个网络、'+r.objects+' 个过孔，合并为 '+r.groups.length+' 组。'+
+  (r.total!==null?'至少涉及 '+r.total+' 个待调整过孔。':'部分大组只显示范围。')+
+  (r.unverified?r.unverified+' 对未核实，未纳入统计。':'')+'点击一行在下方查看。'
+ function groups(){
+  const q=$('groupSearch').value.trim().toLowerCase()
+  const chosen=r.groups.filter(t=>(!$('onlyOverlap').checked||t.overlaps)&&[t.net,...t.ids].some(x=>x.toLowerCase().includes(q)))
+  const items=chosen.map(group=>({group,ids:group.ids,xy:where.get(group.worst[0]).slice(1,3)}))
+  $('gcount').textContent=chosen.length+' 组'
+  table('lockedRows',['网络','孔对数','涉及过孔数','改动下限','最小孔边间距','重叠对数','最小间距孔对'],
+   chosen.map(g=>[g.net,g.count,g.ids.length,g.review?.length??'—',g.margin+' mil',g.overlaps,g.worst.join(' / ')]),items)
+ }
+ $('groupSearch').oninput=groups;$('onlyOverlap').onchange=groups;groups()
 }
 table('collision',['过孔编号','网络','第一孔坐标','中心距','状态'],p.overlaps.map(c=>[c.ids.join(' / '),[...new Set(c.nets)].join(' / '),fmt(c.xy),c.centersMil,c.locked?'均已锁定':'待确认']),p.overlaps)
 const records=p.findings.map(t=>[t.ids.join(' / '),[...new Set(t.nets)].join(' / '),fmt(t.xy),t.gap,v?.items.includes(t.job)?'已复检消除':t.reason])

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 电感采样连接复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f6;color:#173746;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(1120px,95%);margin:24px auto}header,section,article{border-radius:13px;border:1px solid #cfdfdf;padding:clamp(13px,2vw,22px);background:#fff;margin:14px 0}
+header{background:#10394a;color:#f8ffff;border:0}header small{color:#8de6cb;letter-spacing:.1em}h1{font-size:clamp(22px,3vw,30px);margin:6px 0}
+h2{font-size:18px;margin:0 0 10px}p{margin:6px 0}small{font-size:13px;color:#4d6570}
+.warn{background:#fff5df;border:1px solid #f1deb5;color:#744305;padding:12px;border-radius:10px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}input,button,select{border:1px solid #b9cece;padding:8px 11px;border-radius:7px;font:inherit;color:inherit;background:white;max-width:100%}
+button,select,label{cursor:pointer}button{background:#076554;color:white;border:0}button:disabled{opacity:.42;cursor:default}
+input[type=checkbox]{width:18px;height:18px;accent-color:#126858;vertical-align:middle}input[type=search]{flex:1;min-width:min(230px,100%)}
+#pairs,.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}article{margin:0;min-width:0;overflow-wrap:anywhere}
+.leg{border-top:1px solid #d5e2e5;padding:12px 0 6px}.leg label{display:block;font-weight:650;margin-top:6px}
+.net{color:#076554;font-weight:600}.fixed{color:#97620b;font-size:13px}
+#approval{position:sticky;bottom:8px;box-shadow:0 4px 22px #15344224}#approval label{display:block;margin:7px 0}
+#status{font-weight:650;color:#096855}svg{background:#123444;border-radius:9px;width:100%;display:block}svg text{fill:#e9fbff;text-anchor:middle;font-size:13px}
+@media(max-width:710px){#pairs,.split{grid-template-columns:1fr}#approval{position:static}main{margin:10px auto}}[hidden]{display:none!important}
+</style>
+<main>
+<header><small>JHH / PCB · HOLD</small><h1 id="title">核对电感两端的采样连接</h1><p id="summary"></p></header>
+<section><h2>核对共用封装</h2>
+<div class="split">
+<svg viewBox="0 0 412 95" role="img" aria-label="旧版三焊盘相互搭接，第三焊盘没有网络"><text x="206" y="22">原封装 · 中间为 3 号空网焊盘</text>
+<rect fill="#edb85e" x="21" y="34" width="170" height="50"/><rect fill="#edb85e" x="221" y="34" width="170" height="50"/><rect x="181" y="34" width="50" height="50" fill="#63a3ea" fill-opacity=".85"/></svg>
+<svg viewBox="0 0 412 95" role="img" aria-label="两端焊盘间增加仅允许两条指定网络的板级桥接铜"><text x="206" y="22">试修 · 绿色为两网桥接铜</text>
+<rect fill="#edb85e" x="21" y="34" width="150" height="50"/><rect fill="#edb85e" x="241" y="34" width="150" height="50"/><rect x="131" y="34" width="150" height="50" fill="#27c7a2" fill-opacity=".85"/></svg>
+</div>
+<p>示意图统一转为横向。两端焊盘各向外移 1 mil，长边由 17 缩至 15 mil。三个图层各用一块 15 × 5 mil 补片，保持外缘。第三焊盘仅在 PCB 上出现，原理图只定义了两个引脚。</p>
+<p id="locks"></p><p class="warn" id="warning"></p><p id="result"></p>
+</section>
+<section class="bar"><input type="search" id="search" aria-label="搜索位号、图纸或网络" placeholder="搜索电感、器件位号、图纸或网名">
+<select id="filter" aria-label="筛选电感组"><option value="">全部电感组</option><option value="fixed">含锁定实例</option><option value="open">待确认</option></select><small id="count"></small></section>
+<div id="pairs"></div>
+<section id="approval">
+<label><input id="fixed" type="checkbox" autocomplete="off">我已复核所有锁定实例，允许在副本里修改共用封装，保留器件位置和原锁定状态。</label>
+<label><input id="probe" type="checkbox" autocomplete="off">我接受移除 3 号焊盘的飞针点，理解更新封装或移动器件后须重查板级补片。</label>
+<div class="bar"><button id="save" disabled>导出逐项确认的试修请求</button><span id="status" role="status"></span></div>
+<small>筛选不改变选中项。将文件拖到 jhh.cmd，选择原始工程并允许重铺。任何一处用途存疑时，请保留原板。</small>
+</section></main>
+<script>
+const {preview:p,verified:v,request}=/*DATA*/,get=id=>document.getElementById(id)
+const selected=new Set(),items=new Map(p.items.map(t=>[t.ref,t]))
+const put=(parent,tag,s,cls)=>{const e=document.createElement(tag);if(s!=null)e.textContent=s;if(cls)e.className=cls;parent.append(e);return e}
+get('summary').textContent=p.pairs.length+' 组电感 · '+items.size+' 个采样位置 · 涉及 '+p.count+' 项间距报错'
+get('locks').textContent='位置已锁定的共用实例　'+(request.lockedInstances.join('、')||'无')
+get('warning').textContent=p.warning
+if(v){
+ get('approval').hidden=true;get('filter').lastElementChild.remove()
+ get('title').textContent='采样连接复检 · 待人工确认'
+ get('result').textContent='原板规则报错 '+v.drc.join(' → ')+'，飞线 '+v.ratlines.join(' → ')+'。保留 '+v.unchangedTracks+' 段走线和 '+v.unchangedVias+' 个过孔。另有 '+v.unchangedHoles+' 项孔距报错和 '+v.formatErrors+' 项既有格式错误。对照复核了 '+v.plots.regions+' 块补片和 '+v.plots.probeRows+' 条剩余飞针记录。'
+}
+function state(){
+ get('save').disabled=!!v||selected.size!==items.size||!get('fixed').checked||!get('probe').checked
+ get('status').textContent='已确认 '+selected.size+' / '+items.size+' 处'
+}
+function draw(){
+ const root=get('pairs'),query=get('search').value.toLowerCase().trim(),filter=get('filter').value
+ root.replaceChildren()
+ for(const pair of p.pairs){
+  const legs=[pair.p,pair.n],sites=legs.map(l=>items.get(l.ref))
+  if(filter==='fixed'&&!sites.some(t=>t.locked)||filter==='open'&&legs.every(l=>selected.has(l.ref)))continue
+  if(![pair,sites].some(t=>JSON.stringify(t).toLowerCase().includes(query)))continue
+  const card=put(root,'article');put(card,'h2',pair.inductor+'　电感两端')
+  for(const leg of legs){
+   const t=items.get(leg.ref),section=put(card,'div',null,'leg')
+   put(section,'strong',t.ref+'　'+(leg.polarity==='P'?'正端':'负端')+' · '+(t.horizontal?'横向':'竖向')+' · '+(t.tracks.length+3)+' 项')
+   if(t.locked)put(section,'span','　位置锁定','fixed')
+   put(section,'p',t.nets.join(' ↔ ')+(leg.via?' → '+leg.via+' → '+leg.net:''),'net')
+   put(section,'small',t.page+' · 板图中心 ('+t.at.join(', ')+') mil')
+   if(t.tracks.length)put(section,'p','涉及走线　'+t.tracks.join('、'))
+   if(!v){
+    const l=put(section,'label'),cb=put(l,'input');cb.type='checkbox';cb.checked=selected.has(t.ref);cb.value=t.ref
+    l.append(document.createTextNode(' 确认 '+t.ref+' 两网在这里应当导通'))
+    cb.onchange=()=>{if(cb.checked)selected.add(t.ref);else selected.delete(t.ref);state();if(filter==='open')draw()}
+   }
+  }
+ }
+ get('count').textContent='显示 '+root.children.length+' / '+p.pairs.length+' 组'
+}
+get('save').onclick=()=>{
+ state();if(get('save').disabled||v)return
+ const a=document.createElement('a');a.download='jhh-numbered-links.json'
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+get('probe').onchange=get('fixed').onchange=state;get('filter').onchange=draw;get('search').oninput=draw
+draw();state()
+</script></html>
