@@ -1,0 +1,135 @@
+{
+  "sample": "X86-PC four-layer derived control",
+  "control": "0678a45846fe0b8dcc094d7036ffba4d06d4246a5f7ea2e89155a74c96cefa72",
+  "source": "8e07aebc6afccad65bd4e95c1a5a00fd5e68f728fb2f7e0dd99041631c2fb7f3",
+  "experiment": "Eight track gaps at a shared corner, synthetic damage on an existing routed PCB. No reference geometry supplied to the router.",
+  "stages": [
+    "damaged",
+    "trial",
+    "reopened after repour"
+  ],
+  "runs": [
+    {
+      "choice": "recommended",
+      "summary": {
+        "rule": "85OHM",
+        "limit": 5,
+        "width": 4.5,
+        "gap": 5,
+        "layer": 2,
+        "between": 16,
+        "counts": [
+          22,
+          23,
+          22,
+          23
+        ],
+        "options": 21,
+        "added": 24,
+        "drc": 20,
+        "ratlines": 8
+      },
+      "offsetsMil": [
+        415.625,
+        398.125,
+        368.625,
+        351.125
+      ],
+      "addedMil": 13787.392995,
+      "drc": [
+        20,
+        0,
+        0
+      ],
+      "ratlines": [
+        8,
+        0,
+        0
+      ],
+      "skewMil": [
+        0.891333,
+        0.891244,
+        0.891386,
+        0.891391
+      ],
+      "plots": {
+        "layer": 2,
+        "added": 24,
+        "otherFiles": 16,
+        "lines": 37164
+      },
+      "pads": 6507,
+      "drills": 5659,
+      "pairLegs": 234,
+      "memoryNets": 160,
+      "pours": 94,
+      "schematicWarnings": 151,
+      "pinDifferences": 1,
+      "strictIssues": 160,
+      "sha256": "b72f4afbceb74f4c8d2dff2c4047b5d220fbbe095b36ac61a23414543cec2bd5",
+      "pouredSha256": "290bae59af5e8e515f60d2c421e3ade3e37d95c186ecc36557b56bafe3b0fe91"
+    },
+    {
+      "choice": "manual",
+      "summary": {
+        "rule": "85OHM",
+        "limit": 5,
+        "width": 4.5,
+        "gap": 5,
+        "layer": 2,
+        "between": 16,
+        "counts": [
+          22,
+          23,
+          22,
+          23
+        ],
+        "options": 21,
+        "added": 24,
+        "drc": 20,
+        "ratlines": 8
+      },
+      "offsetsMil": [
+        414.875,
+        397.375,
+        367.875,
+        350.375
+      ],
+      "addedMil": 13790.907714,
+      "drc": [
+        20,
+        0,
+        0
+      ],
+      "ratlines": [
+        8,
+        0,
+        0
+      ],
+      "skewMil": [
+        0.891333,
+        0.891245,
+        0.891386,
+        0.891391
+      ],
+      "plots": {
+        "layer": 2,
+        "added": 24,
+        "otherFiles": 16,
+        "lines": 37164
+      },
+      "pads": 6507,
+      "drills": 5659,
+      "pairLegs": 234,
+      "memoryNets": 160,
+      "pours": 94,
+      "schematicWarnings": 151,
+      "pinDifferences": 1,
+      "strictIssues": 160,
+      "sha256": "e39a7b8169b9c1082ed70baea9af4d7a073fb5772be7f128a6e279e7f0d7a199",
+      "pouredSha256": "e575916b0c61b85857b612b10f7b891cbb8e3c2cdf6be102a00f2d6bb6b38da3"
+    }
+  ],
+  "status": "HOLD",
+  "limits": "No impedance, timing, return-path or physical qualification. Existing schematic warnings and pin review remain."
+}

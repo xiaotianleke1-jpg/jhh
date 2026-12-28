@@ -106,7 +106,7 @@ function validateRegion(index,region){
     row.every(n=>Number.isFinite(n)&&n>=0))&&region.clearanceMil>=matrix[0][0],'间距区规则缺失或小于线间距');
   return {id:region.id,layer:v.layerId,clearanceMil:region.clearanceMil,otherMil:Math.max(...matrix.flat())};
 }
-function limits(index,proof,job,tip){
+export function limits(index,proof,job,tip){
   const {state:{b},netlist}=proof;
   const pair=proof.scan.pairs.find(p=>p.name===tip.name),p=netlist.differentialPair[tip.name];
   check(p&&p.name===tip.name&&p.positiveNet===pair.positive&&p.negativeNet===pair.negative&&

@@ -374,6 +374,14 @@ if(r.autoNets&&!r.failed){
  $('why').textContent=ok?'查看 poured 副本。'+t.warning:'打开「按完整端点核对自动网名和桥接铜」，逐项检查后再决定是否整批同步。';
  if(ok)el($('plan'),'p','重开后原理图警告 '+t.electrical.warnings+' 条，严格对照 '+t.strict.issues+' 条提示。'+t.files+' 份制版输出一致，飞针清单有 '+t.probeRows+' 行网名变化。');
 }
+if(r.corners&&!r.failed){
+ const c=r.corners,ok=t?.type==='route-corners';
+ $('title').textContent=ok?'差分组已重铺复检':'可联合补回 '+c.ratlines/2+' 对差分折角';
+ $('result').textContent=ok?'PCB 错误 '+t.drc.join(' → ')+'，飞线 '+t.opens.join(' → ')+'，实测最大长度差 '+Math.max(...t.skews.map(v=>v.skew))+' mil。':
+  c.options+' 组方案，每组新增 '+c.added+' 段走线。保留现有铜线、过孔和器件。';
+ $('why').textContent=ok?'查看 poured 副本。'+t.warning:'在差分组折角页查看方案，或用 --trial --repour 自动试修推荐方案。';
+ if(ok)el($('plan'),'p','核对 '+t.geometry.added+' 段新增曝光、'+t.drills+' 个钻孔和 '+t.pairLegs+' 根差分线。原理图仍有 '+t.electrical.warnings+' 条警告，严格对照仍有 '+t.strict.issues+' 条提示。');
+}
 $('search').oninput=render;render();
 </script>
 </html>

@@ -20,6 +20,9 @@ import {headerMirror,compareFormats} from './footprint-pages.mjs';
 import {inspectLibraryPages} from './agent-host.mjs';
 import {emptyPlan,emptyPage} from './empty-pads.mjs';
 import {aliasPlan,aliasPage,verifyAliases} from './auto-nets.mjs';
+import {cornerPlan} from './corners.mjs';
+import {cornerPage} from './corner-page.mjs';
+import {verifyCorners} from './corner-check.mjs';
 import {verifyHeaders} from './header-verify.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
@@ -83,7 +86,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  check(!request||request.sha256===b.digest,'修复请求与当前板图指纹不符');
  const dir=workspace(out),save=(f,s)=>write(join(dir,f),s);
  log('本地结果目录 '+dir);
- const report={status:'HOLD',name,source:b.digest,nets:b.nets.size,pairs:pairScan(b).pairs.length,
+ const differential=pairScan(b).pairs;
+ const report={status:'HOLD',name,source:b.digest,nets:b.nets.size,pairs:differential.length,
   notes:[],blocked:[],pages:[],actions:[],mode:draftStep?'draft':request?'request':trial?'trial':'inspect'};
  const attempt=(title,fn)=>{
   try{return fn()}catch(e){report.notes.push({title,reason:message(e)})}
@@ -94,13 +98,15 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const witness=viaProbeNets(b)??(schematic&&b.shapes.some(t=>t.via&&t.net)?
   [b.shapes.find(t=>t.via&&t.net).net]:undefined);
  const aliasRequest=request?.action==='align-auto-nets';
+ const cornerRequest=request?.action==='route-corners';
+ const mayBend=!draftStep&&!request&&schematic&&differential.some(p=>p.legs.every(l=>l.looseEnds?.length===2));
  const emptyRequest=request?.action==='repair-empty-pads';
  const checkUnnumbered=request?.action==='repair-identifiers'&&request.confirmUnnumbered===true;
  const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
  const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,
-  sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest)?{...schematic,checkPins:true}:schematic);
+  sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
   save('source/library-formats.json',before);save(tag+'/library-formats.json',after);
@@ -436,6 +442,19 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  }
  const memoryRequest=request?.action==='memory-gaps';
  const gaps=report.opens.filter(r=>b.items.get(r.from)?.type==='LINE'&&b.items.get(r.to)?.type==='LINE');
+ let bends;
+ if(!draftStep&&(cornerRequest||mayBend&&gaps.length&&gaps.length===report.ratlines)){
+  bends=attempt('差分组折角',()=>{
+   check(cam&&data.pair&&schematic&&gaps.length===report.ratlines,'缺少完整图纸、制版证据或线对线飞线');
+   log('据原生飞线、规则和两端残线，联合搜索整组差分折角');
+   const group=cornerPlan(src,data,schematic,request);
+   page('corners.html','选择差分组折角和查看长度差',cornerPage(group));
+   save('corners.json',group.choice);
+   report.corners=group.summary;
+   report.actions.push({type:'route-corners',items:group.choice.routes.map(t=>t.net)});
+   return group;
+  });
+ }
  const brokenMemory=map&&gaps.length>0&&gaps.length<=32&&report.ratlines-gaps.length<=32&&
   report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net)));
  let memory,restore;
@@ -508,6 +527,32 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }else if(placement.retry){
     report.notes.push(placement.retry.met?{title:'达到指定范围',reason:'没有超出容差的数据线，无需修改。'}:{title:'长度目标需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
    }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换走线。请在预览中逐线确认后再执行。'});
+  }else if(cornerRequest||trial&&!request&&bends){
+   try{
+    check(repour&&bends,'请使用当前差分组的可行方案，并启用 --repour 重铺复检');
+    const {candidate,choice}=bends,next={...schematic,checkPins:true};
+    save('selected.json',choice);unchanged();
+    const capture=(tag,board)=>{
+     const d=inspect(join(dir,tag),meta,board,map?laneNets(map):witness,undefined,true,next).data;
+     for(const [k,v] of Object.entries(d))save(tag+'/host-'+k+'.json',JSON.stringify(v));
+     check(d.drc?.value?.before?.passed&&d.drc.value.before.ratlines.length===0,'差分组补线后仍有原生违规或飞线');
+     unchanged();return d;
+    };
+    log('在独立副本逐对补线，检查原生长度、规则和连接');
+    const middle=capture('trial',candidate);
+    log('原生重铺，再次检查现有铜、网表、差分长度与制版文件');
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,next);
+    save('rebuild/repour.json',raw);unchanged();
+    const board=isolatePours(candidate,saved,raw,true,true).candidate;
+    const last=capture('poured',board);
+    const {verified:v,strict}=verifyCorners(project(input),data,choice,project(join(dir,'trial')),
+     middle,project(join(dir,'rebuild')),raw,project(join(dir,'poured')),last);
+    page('corners-checked.html','检查整组新线和重铺后实测长度差',cornerPage(bends,v));
+    page('schematic-checked.html','补线后的图纸和引脚检查',schematicPage(strict));
+    save('poured/verified.json',v);save('recheck.json',v);report.trial=v;
+   }catch(e){
+    failure=e;report.failed=true;report.notes.push({title:'差分折角复核失败，请勿使用中间副本',reason:message(e)});
+   }
   }else if(aliasRequest){
    try{
     check(autoNets&&repour,'请从当前工程的自动网名页导出完整请求，并允许重铺复检');
