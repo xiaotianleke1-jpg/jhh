@@ -374,6 +374,14 @@ if(r.autoNets&&!r.failed){
  $('why').textContent=ok?'查看 poured 副本。'+t.warning:'打开「按完整端点核对自动网名和桥接铜」，逐项检查后再决定是否整批同步。';
  if(ok)el($('plan'),'p','重开后原理图警告 '+t.electrical.warnings+' 条，严格对照 '+t.strict.issues+' 条提示。'+t.files+' 份制版输出一致，飞针清单有 '+t.probeRows+' 行网名变化。');
 }
+if(r.chains&&!r.failed){
+ const c=r.chains,ok=t?.type==='route-chains';
+ $('title').textContent=ok?'多焊盘差分布线已重铺复检':'可自动串接 '+c.pairs+' 对差分信号';
+ $('result').textContent=ok?'PCB 错误 '+t.drc.join(' → ')+'，飞线 '+t.opens.join(' → ')+'，新增 '+t.added+' 段走线。':
+  '共 '+c.pads+' 个焊盘，逐对候选数量为 '+c.options.join('、')+'。';
+ $('why').textContent=ok?'查看 poured 副本。'+t.warning:'打开多焊盘选路页逐对选择，或用 --trial --repour 自动布线。';
+ if(ok)el($('plan'),'p','原生最大长度差 '+Math.max(...t.skews.map(v=>v.skew))+' mil。多焊盘串接顺序须复核。严格对照 '+t.strict.issues+' 项，原理图警告 '+t.electrical.warnings+' 条。');
+}
 if(r.corners&&!r.failed){
  const c=r.corners,ok=t?.type==='route-corners';
  $('title').textContent=ok?'差分组已重铺复检':'可联合补回 '+c.ratlines/2+' 对差分折角';

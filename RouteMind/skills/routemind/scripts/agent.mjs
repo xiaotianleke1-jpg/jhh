@@ -22,7 +22,9 @@ import {emptyPlan,emptyPage} from './empty-pads.mjs';
 import {aliasPlan,aliasPage,verifyAliases} from './auto-nets.mjs';
 import {cornerPlan} from './corners.mjs';
 import {cornerPage} from './corner-page.mjs';
-import {verifyCorners} from './corner-check.mjs';
+import {verifyCorners,verifyChains} from './corner-check.mjs';
+import {chainPlan} from './chains.mjs';
+import {chainPage} from './chain-page.mjs';
 import {verifyHeaders} from './header-verify.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
@@ -99,6 +101,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   [b.shapes.find(t=>t.via&&t.net).net]:undefined);
  const aliasRequest=request?.action==='align-auto-nets';
  const cornerRequest=request?.action==='route-corners';
+ const chainRequest=request?.action==='route-chains';
+ const mayChain=!draftStep&&!request&&schematic&&differential.some(q=>q.legs.every(t=>!t.lines&&!t.vias&&!t.arcs));
  const mayBend=!draftStep&&!request&&schematic&&differential.some(p=>p.legs.every(l=>l.looseEnds?.length===2));
  const emptyRequest=request?.action==='repair-empty-pads';
  const checkUnnumbered=request?.action==='repair-identifiers'&&request.confirmUnnumbered===true;
@@ -106,7 +110,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
  const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,
-  sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend)?{...schematic,checkPins:true}:schematic);
+  sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
   save('source/library-formats.json',before);save(tag+'/library-formats.json',after);
@@ -442,6 +446,19 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  }
  const memoryRequest=request?.action==='memory-gaps';
  const gaps=report.opens.filter(r=>b.items.get(r.from)?.type==='LINE'&&b.items.get(r.to)?.type==='LINE');
+ let chains;
+ if(!draftStep&&(chainRequest||mayChain&&report.ratlines&&!gaps.length)){
+  chains=attempt('多焊盘差分布线',()=>{
+   check(cam&&data.pair&&schematic,'需要原理图、焊盘及制版证据');
+   log('按飞线核对引脚顺序，联合求解每段路径和整对长度差');
+   const group=chainPlan(src,data,schematic,request);
+   page('chains.html','逐对选路与检查串接焊盘',chainPage(group));
+   save('chains.json',group.choice);
+   report.chains=group.summary;
+   report.actions.push({type:group.choice.action,items:group.choice.routes.map(t=>t.net)});
+   return group;
+  });
+ }
  let bends;
  if(!draftStep&&(cornerRequest||mayBend&&gaps.length&&gaps.length===report.ratlines)){
   bends=attempt('差分组折角',()=>{
@@ -527,10 +544,11 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }else if(placement.retry){
     report.notes.push(placement.retry.met?{title:'达到指定范围',reason:'没有超出容差的数据线，无需修改。'}:{title:'长度目标需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
    }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换走线。请在预览中逐线确认后再执行。'});
-  }else if(cornerRequest||trial&&!request&&bends){
+  }else if(chainRequest||cornerRequest||trial&&!request&&(chains||bends)){
    try{
-    check(repour&&bends,'请使用当前差分组的可行方案，并启用 --repour 重铺复检');
-    const {candidate,choice}=bends,next={...schematic,checkPins:true};
+    const plan=chains??bends;
+    check(repour&&plan,'请使用当前差分组的可行方案，并启用 --repour 重铺复检');
+    const {candidate,choice}=plan,next={...schematic,checkPins:true};
     save('selected.json',choice);unchanged();
     const capture=(tag,board)=>{
      const d=inspect(join(dir,tag),meta,board,map?laneNets(map):witness,undefined,true,next).data;
@@ -545,13 +563,14 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     save('rebuild/repour.json',raw);unchanged();
     const board=isolatePours(candidate,saved,raw,true,true).candidate;
     const last=capture('poured',board);
-    const {verified:v,strict}=verifyCorners(project(input),data,choice,project(join(dir,'trial')),
+    const {verified:v,strict}=(chains?verifyChains:verifyCorners)(project(input),data,choice,project(join(dir,'trial')),
      middle,project(join(dir,'rebuild')),raw,project(join(dir,'poured')),last);
-    page('corners-checked.html','检查整组新线和重铺后实测长度差',cornerPage(bends,v));
+    if(chains)page('chains-checked.html','复核焊盘顺序与重铺后实测长度差',chainPage(chains,v));
+    else page('corners-checked.html','检查整组新线和重铺后实测长度差',cornerPage(bends,v));
     page('schematic-checked.html','补线后的图纸和引脚检查',schematicPage(strict));
     save('poured/verified.json',v);save('recheck.json',v);report.trial=v;
    }catch(e){
-    failure=e;report.failed=true;report.notes.push({title:'差分折角复核失败，请勿使用中间副本',reason:message(e)});
+    failure=e;report.failed=true;report.notes.push({title:chainRequest||chains?'多焊盘布线未通过，请勿使用中间副本':'差分折角复核失败，请勿使用中间副本',reason:message(e)});
    }
   }else if(aliasRequest){
    try{

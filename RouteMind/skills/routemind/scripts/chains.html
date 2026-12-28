@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多焊盘差分布线 · jhh</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f6;color:#20353d;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1420px;margin:auto;padding:24px}h1,h2,p,figure{margin:0}h1{font-size:24px}h2{font-size:17px}
+small,.muted,footer{color:#597079;font-size:13px}.muted{margin:6px 0}strong{font-variant-numeric:tabular-nums}
+.flex,nav,#pairs{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.flex{justify-content:space-between}
+#state{padding:5px 12px;border-radius:8px;color:#894511;background:#fbe6ce;font-weight:600}
+section{display:grid;grid-template-columns:minmax(0,1fr) minmax(355px,32%);gap:18px;margin:16px 0}
+figure,aside{border-radius:15px;overflow:hidden;min-width:0}aside{background:white;border:1px solid #d8e3e5;padding:18px}
+figure{display:flex;flex-direction:column;background:#0a2230;color:#e3eef1}
+button,select{font:inherit;color:inherit;background:white;border:1px solid #c9d5db;border-radius:8px;padding:6px 10px;cursor:pointer;min-width:0}
+button:focus-visible,button:hover,select:focus-visible{outline:2px solid #36957688}button[aria-pressed=true]{background:#e1f5ef;color:#04574d;border-color:#068174}
+nav{padding:14px}nav button{background:#173645;border-color:#45616a;font-size:13px}
+#pairs{margin:12px 0}#pairs button{font-size:13px;min-width:64px;flex:1;border-bottom:4px solid var(--tone)}
+#pairs small{display:block;font-size:12px}select{width:100%;margin:6px 0}
+svg{width:100%;height:clamp(390px,61vh,670px);flex:1;touch-action:none;cursor:grab}svg:active{cursor:grabbing}
+figcaption{padding:12px 16px;color:#c2dae4;font-size:13px}
+#hint{color:#f7d295;min-height:23px}
+#legs article{padding:10px 0;border-bottom:1px solid #dfe7eb;overflow-wrap:anywhere}
+#legs button{margin:4px 3px 0 0;padding:3px 6px;font-size:12px}
+#save{padding:11px 14px;font-weight:bold;color:white;background:#086c5c;width:100%;margin-top:12px;border:0}
+#results{border-radius:8px;background:#e8f4f2;padding:12px;margin:8px 0}
+footer{padding:14px;background:#e4eaee;border-radius:10px}
+@media(max-width:970px){section{grid-template-columns:1fr}svg{height:440px;flex:none}main{padding:12px}h1{font-size:20px}aside{padding:14px}}
+</style>
+<main>
+<header class="flex"><div><h1>多焊盘差分布线</h1><p id="headline" class="muted"></p></div><span id="state"></span></header>
+<section>
+<figure>
+<nav><button id="fit">全部</button><button id="focus">当前差分对</button><button id="before" aria-pressed="false">只看飞线</button><button id="ref" aria-pressed="false">叠加推荐</button><button id="plus" aria-label="放大">＋</button><button id="minus" aria-label="缩小">−</button></nav>
+<svg id="map" viewBox="0 0 800 600" role="img" aria-label="焊盘、邻线和多对差分路径的局部示意图">
+<defs><pattern id="grid" patternUnits="userSpaceOnUse" width="28" height="28"><circle cx="2" cy="2" r="1" fill="#294250"/></pattern></defs>
+<rect width="800" height="600" fill="url(#grid)"/><g id="scene"></g></svg>
+<figcaption><p id="hint"></p>亮色为目标网络，灰蓝为原有走线、焊盘和过孔。拖动平移，滚轮缩放。焊盘按外形近似显示，图中省略弧线、铺铜及部分避让区。</figcaption>
+</figure>
+<aside>
+<h2>选择差分对</h2><div id="pairs"></div>
+<div id="controls"><div class="flex"><label for="path">本对路径</label><div class="flex"><button id="short">整组偏短</button><button id="reset">整组偏平行</button></div></div>
+<select id="path"></select><p id="why" class="muted"></p></div>
+<div id="results" hidden></div>
+<div class="flex"><strong id="skew"></strong><small id="limit"></small></div>
+<p id="coverage" class="muted"></p><div id="legs"></div><p class="muted">按飞线推断串接顺序。点击焊盘编号查看局部。</p>
+<p id="total"></p>
+<div id="export"><button id="save">导出整组布线请求</button>
+<p class="muted">切换路径只调整当前差分对。用同一输入工程执行导出的请求，允许重铺与复检。</p></div>
+</aside>
+</section>
+<footer id="caution"></footer>
+</main>
+<script>
+const d=/*DATA*/,v=d.verified,s=d.summary,sel=d.selection.slice()
+const get=k=>document.getElementById(k),txt=(k,t)=>get(k).textContent=t
+const palette=['#62e5c5','#ffbf70','#99c3ff','#ffa1cc','#c6a8ff','#e5ee77','#5ad9fa','#ff8e88']
+const color=i=>palette[i%palette.length],value=i=>d.options[i][sel[i]],routes=()=>sel.flatMap((_,i)=>value(i).routes)
+const diag=i=>v?v.skews.find(t=>t.name===d.names[i]).skew:value(i).skew
+let index=0,highlight=false,before=false,overlay=false,view,mark
+const svg=get('map')
+txt('headline',(s.layer===1?'顶层':'底层')+' · '+s.pairs+' 对 · '+s.pads+' 个焊盘 · '+s.width+' mil 线宽 · '+s.gap+' mil 对内最小净距')
+txt('state',v?'已重开 · 保留人工复核':'试算 · 尚未原生复检')
+txt('limit','上限 '+s.limit+' mil')
+txt('caution','近距平行占比按两根线中平行且边缘净距为 '+s.coverage[0].minGapMil+' 至 '+s.coverage[0].maxGapMil+' mil 的共同投影累计长度除以两线总长计算。上限取一个默认中心节距，仅用于几何比较。走线长度按铜线中心计算。多焊盘差分网的中间负载、支路拓扑、实际回流路径、阻抗和通道时延仍需复核。原理图与制板结果请结合工程查看。')
+get('controls').hidden=get('export').hidden=get('ref').hidden=!!v
+get('results').hidden=!v
+if(v)txt('results','PCB 错误 '+v.drc.join(' → ')+'，飞线 '+v.opens.join(' → ')+'。已核对 '+v.geometry.added+' 段新线曝光。原理图警告 '+v.electrical.warnings+' 条，严格对照 '+v.strict.issues+' 项。')
+function node(name,props){
+ const shape=document.createElementNS('http://www.w3.org/2000/svg',name)
+ for(const key in props)shape.setAttribute(key,props[key])
+ get('scene').append(shape)
+ return shape
+}
+function center(points,m){
+ const X=points.map(p=>p[0]),Y=points.map(p=>p[1]),x=Math.min(...X),y=Math.min(...Y)
+ const w=Math.max(...X)-x,h=Math.max(...Y)-y
+ view={x:x+w/2,y:y+h/2,k:Math.min(750/(w+m),550/(h+m))}
+}
+function whole(){
+ const [x,y,X,Y]=d.bounds
+ highlight=false;mark=null;center([[x,y],[X,Y]],1);paint()
+}
+function focus(){
+ highlight=true;mark=null;center(value(index).routes.flatMap(r=>r.path),74);paint()
+}
+function paint(){
+ const {x,y,k}=view,scene=get('scene')
+ scene.replaceChildren()
+ scene.setAttribute('transform','translate(400 300) scale('+k+' '+(-k)+') translate('+(-x)+' '+(-y)+')')
+ function trace(points,c,w,opacity,dashed=false){
+  const shape=node('polyline',{points:points.join(' '),stroke:c,fill:'none','stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round',opacity})
+  if(dashed)shape.setAttribute('stroke-dasharray',(5/k)+' '+(5/k))
+ }
+ for(const [a,b,r,via] of d.tracks){
+  if(via)node('circle',{cx:a[0],cy:a[1],r:r*.75,fill:'#102531',stroke:'#527487','stroke-width':r*.5})
+  else trace([a,b],'#345668',2*r,.9)
+ }
+ const labels=new Map()
+ d.names.forEach((name,i)=>value(i).routes.forEach(r=>{
+  const opacity=highlight&&index!==i ? .2 : 1
+  const pts=r.pads.map(name=>d.pads.find(t=>t.label===name&&t.net===r.net).at)
+  for(const k of r.pads)labels.set(k,{i,opacity})
+  trace(before?pts:r.path,color(i),before?1.6/k:s.width,opacity,before)
+ }))
+ if(!before&&overlay)for(const r of d.options[index][d.defaultSet[index]].routes)trace(r.path,'#fff',1.8/k,1,true)
+ for(const t of d.pads){
+  const [x,y]=t.at,z=labels.get(t.label)
+  const shape=node('rect',{x:x-t.w/2,y:y-t.h/2,width:t.w,height:t.h,rx:t.round?Math.min(t.w,t.h)/2:0,
+   fill:z?color(z.i):'#355468',opacity:z?.opacity??1})
+  const label=document.createElementNS('http://www.w3.org/2000/svg','title')
+  label.textContent=t.label+' · '+(t.net||'无网络');shape.append(label)
+  if(t.th)node('circle',{cx:x,cy:y,r:.21*Math.min(t.w,t.h),fill:'#0a2230'})
+  if(t===mark)node('circle',{cx:x,cy:y,r:.62*Math.max(t.w,t.h),fill:'none',stroke:'white','stroke-width':2/k})
+ }
+ get('before').setAttribute('aria-pressed',String(before));get('ref').setAttribute('aria-pressed',String(overlay))
+ txt('before',before?'查看走线':'只看飞线')
+ txt('hint',mark?mark.label+' · '+mark.net:before?'虚线为原生飞线对应的引脚顺序':overlay?'白色虚线为当前差分对的推荐路径':d.names[index]+' · '+value(index).routes.map(r=>r.net).join(' / '))
+}
+function allowed(n){
+ const q=sel.slice();q[index]=n
+ return !d.conflicts.some(([i,a,j,b])=>q[i]===a&&q[j]===b)
+}
+function render(){
+ get('pairs').replaceChildren()
+ d.names.forEach((name,i)=>{
+  const button=document.createElement('button'),m=document.createElement('small')
+  button.style.setProperty('--tone',color(i));button.textContent=name
+  button.setAttribute('aria-pressed',String(i===index));m.textContent=diag(i).toFixed(3)
+  button.append(m);get('pairs').append(button)
+  button.onclick=()=>{index=i;focus();render()}
+ })
+ const select=get('path');select.replaceChildren()
+ let disabled=0
+ d.options[index].forEach((o,n)=>{
+  const option=document.createElement('option')
+  option.value=n;option.disabled=!allowed(n)
+  if(option.disabled)disabled++
+  option.textContent=(n+1)+(n===d.defaultSet[index]?' · 推荐':'')+' · 差 '+o.skew.toFixed(3)+' mil · 平行 '+o.coverage.share.toFixed(1)+'%'+(option.disabled?' · 冲突':'')
+  select.append(option)
+ })
+ select.value=sel[index]
+ txt('why',disabled?disabled+' 个组合与已选邻线冲突，请调整邻线。':'已检查与其他已选路径的间距。')
+ txt('skew',(v?'实测差 ':'预计差 ')+diag(index).toFixed(6)+' mil')
+ const c=value(index).coverage
+ txt('coverage','近距平行占比 '+c.share.toFixed(1)+'%，两根线合计有 '+c.unpairedMil.toFixed(2)+' mil 未计入近距平行段。')
+ get('legs').replaceChildren()
+ for(const r of value(index).routes){
+  const article=document.createElement('article'),line=document.createElement('div')
+  line.textContent=r.net+' · '+r.length.toFixed(3)+' mil'
+  article.append(line)
+  for(const name of r.pads){
+   const button=document.createElement('button')
+   button.textContent=name
+   button.onclick=()=>{
+    mark=d.pads.find(t=>t.net===r.net&&t.label===name)
+    highlight=true;center([mark.at],Math.max(mark.w,mark.h)*5);paint()
+   }
+   article.append(button)
+  }
+  get('legs').append(article)
+ }
+ const all=routes()
+ txt('total','整组 '+all.reduce((k,t)=>k+t.path.length-1,0)+' 段，新增 '+all.reduce((k,t)=>k+t.length,0).toFixed(2)+' mil')
+ paint()
+}
+get('path').onchange=()=>{
+ const n=Number(get('path').value)
+ if(allowed(n)&&d.options[index][n])sel[index]=n
+ before=false;render()
+}
+function usePreset(list){sel.splice(0,sel.length,...list);before=false;overlay=false;whole();render()}
+get('reset').onclick=()=>usePreset(d.defaultSet)
+get('short').onclick=()=>usePreset(d.shortSet)
+get('fit').onclick=whole;get('focus').onclick=focus
+get('before').onclick=()=>{before=!before;overlay=false;paint()}
+get('ref').onclick=()=>{overlay=!overlay;before=false;paint()}
+function zoom(delta,p={x:400,y:300}){
+ const old=view.k
+ view.k=Math.min(45,Math.max(.01,old*delta))
+ view.x+=(p.x-400)*(1/old-1/view.k);view.y-=(p.y-300)*(1/old-1/view.k)
+ paint()
+}
+get('plus').onclick=()=>zoom(1.5);get('minus').onclick=()=>zoom(1/1.5)
+const local=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())
+svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.25:.8,local(e))},{passive:false})
+let prev
+svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);prev=local(e)}
+svg.onlostpointercapture=()=>{prev=null}
+svg.onpointermove=e=>{
+ if(!prev||!svg.hasPointerCapture(e.pointerId))return
+ const p=local(e);view.x-=(p.x-prev.x)/view.k;view.y+=(p.y-prev.y)/view.k;prev=p;paint()
+}
+if(!v)get('save').onclick=()=>{
+ const payload={...d.base,selection:sel,routes:routes()}
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}))
+ a.download='chains.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2500)
+}
+whole();render()
+</script></html>

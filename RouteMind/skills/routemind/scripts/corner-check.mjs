@@ -1,5 +1,6 @@
 import {isDeepStrictEqual as eq} from 'node:util'
 import {cornerPlan,cornerEvidence} from './corners.mjs'
+import {chainPlan} from './chains.mjs'
 import {checkMirrorDisk,compareElectrical} from './footprint-pages.mjs'
 import {captureGeometry,schematicCheck} from './schematic.mjs'
 import {drawnTracks,matchTracks,compareProbe} from './terminal-plots.mjs'
@@ -7,6 +8,7 @@ import {plotStream} from './cam-files.mjs'
 import {inspected} from './legacy.mjs'
 import {isolatePours} from './pair-pours.mjs'
 import {sha} from './copper.mjs'
+import {pairScan} from './pairs.mjs'
 
 const check=(ok,m)=>{if(!ok)throw Error(m)}
 const strip=({projectId,...v})=>v
@@ -67,9 +69,12 @@ function validateGeometry(plan,old,sample,data,z){
  return {layer,added,otherFiles:Object.keys(keep(old)).length,lines:now.lines.length}
 }
 
-export function verifyCorners(input,data,request,trial,middle,rebuild,raw,poured,last){
+export const verifyCorners=(...args)=>verifyPairRoutes(cornerPlan,...args)
+export const verifyChains=(...args)=>verifyPairRoutes(chainPlan,...args)
+
+function verifyPairRoutes(make,input,data,request,trial,middle,rebuild,raw,poured,last){
  const {src,schematic:sch}=input
- const plan=cornerPlan(src,data,sch,request),{candidate,evidence:a,choice,summary}=plan
+ const plan=make(src,data,sch,request),{candidate,evidence:a,choice,summary}=plan
  check(candidate===trial.src&&input.meta===trial.meta&&input.meta===poured.meta,'重开工程与确认方案不符')
  for(const q of [trial,rebuild,poured])checkMirrorDisk(sch,q.schematic)
  const iso=isolatePours(candidate,rebuild.src,raw,true,true)
@@ -89,6 +94,16 @@ export function verifyCorners(input,data,request,trial,middle,rebuild,raw,poured
    eq(a.pins.channelRefs,z.pins.channelRefs)&&eq(strip(data.pair.value.schematic),strip(d.pair.value.schematic)),
    '复检仍有违规，或网表、内存线长、原理图与焊盘不一致')
   const skews=verifyLengths(data.lengths.value.pairs,d.lengths.value.pairs,choice.routes,summary.limit)
+  if(choice.selection){
+   const {minGapMil,maxGapMil}=summary.coverage[0]
+   const scan=pairScan(z.b,{minGapMil,maxGapMil})
+   for(const t of summary.coverage){
+    const legs=scan.pairs.find(g=>g.name===t.name)?.legs
+    check(legs?.length===2&&legs.every((l,i)=>Math.abs(l.lengthMil-l.unpairedMil-t.parallelMil[i])<.000003&&
+     l.parts===1&&!l.looseEnds.length&&!l.vias&&l.pads===choice.routes.find(r=>r.net===l.net).pads.length),
+     '重开后差分平行段或串接焊盘不一致')
+   }
+  }
   const geometry=validateGeometry(plan,old,q,d,z)
   const electrical=compareElectrical(data.pair.value.schDrc,d.pair.value.schDrc,0)
   const result={skews,electrical,geometry}
@@ -97,7 +112,8 @@ export function verifyCorners(input,data,request,trial,middle,rebuild,raw,poured
  }
  const strict=schematicCheck(poured.src,last,poured.schematic)
  const verified={type:choice.action,items:choice.routes.map(t=>t.net),status:'HOLD',source:sha(src),hash:sha(candidate),
-  schematic:sch.digest,added:plan.ids.length,offsets:choice.offsets,drc:[a.p.errors.length,0,0],ratlines:0,
+  schematic:sch.digest,added:plan.ids.length,
+  ...(choice.selection?{selection:choice.selection,contacts:summary.pads,reviewChains:summary.pairs,coverage:summary.coverage}:{offsets:choice.offsets}),drc:[a.p.errors.length,0,0],ratlines:0,
   opens:[a.p.rats.length,0,0],pads:a.summary.pads,drills:a.cam.report.holes.total,strict:strict.summary,
   differences:a.pins.differences.length,files:a.cam.files.size,pairLegs:a.p.lengths.matched,memoryNets:a.bus.size,
   ...checked,poured:{hash:sha(poured.src),outlines:iso.report.outlines,changed:iso.report.changed,drc:0,ratlines:0},warning}

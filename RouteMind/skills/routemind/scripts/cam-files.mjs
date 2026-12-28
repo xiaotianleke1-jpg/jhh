@@ -68,7 +68,9 @@ export function redundantTrackMoves(stream){
  return lines.filter((line,i)=>{
   if(line==='%FSLAX45Y45*%')absolute=true
   if(line==='G04 Track Start*')track=absolute
-  else if(track&&!/^(?:SELECT C,[\d.]+|G01X-?\d+Y-?\d+D0[12]\*)$/.test(line))track=false
+  // An explicit circular draw stays in the track section. It is never
+  // folded, and only a following pair of absolute G01 commands can match.
+  else if(track&&!/^(?:SELECT C,[\d.]+|G01X-?\d+Y-?\d+D0[12]\*|G0[23]X-?\d+Y-?\d+I-?\d+J-?\d+D01\*)$/.test(line))track=false
   return !track||!line.endsWith('D02*')||lines[i-1]!==line.slice(0,-2)+'1*'
  }).join('\n')
 }

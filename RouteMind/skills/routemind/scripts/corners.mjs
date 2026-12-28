@@ -50,7 +50,7 @@ export function cornerLeg(b,t,rats,errors){
  return {net,width:a.width,layer:a.layer,length:t.lengthMil,first:a.id,prev:a.outer,from:a.q,last:z.id,next:z.outer,to:z.q}
 }
 
-function rulesFor(b){
+export function rulesFor(b){
  const index=boardRules(b)
  function active(type){
   const found=[...index.rules].filter(([k,v])=>JSON.parse(k)[1]===type&&v.ruleState==='DEFAULT')
@@ -63,7 +63,7 @@ function rulesFor(b){
   s.safeSpacing[0].isOpen===true&&m?.length===13&&m.every((row,i)=>row.length===(i<11?i+1:i)&&
   row.every(n=>Number.isFinite(n)&&n>=0)),'间距矩阵或长度差规则不支持')
  const track=m[0][0],via=Math.max(...m.slice(0,6).map(r=>r[0])),other=Math.max(...m.flat())
- return {index,rule:name,limit,track,via,other}
+ return {index,rule:name,limit,track,via,other,ctx}
 }
 
 function identify(a){
@@ -98,23 +98,9 @@ export function cornerPlan(src,data,sch,request){
   offsets:t.offsets,routes:t.routes}))
  const i=request?choices.findIndex(c=>eq(c,request)):0
  check(i>=0,'请用原板和原理图重新导出完整的差分组方案')
- const choice=choices[i],{width,layer,pitch}=bank[0],rows=b.rows.slice()
- const used=new Set(p.state.idx.used),insert=[],ids=[]
+ const choice=choices[i],{width,layer,pitch}=bank[0]
  const at=Math.min(...bank.flatMap(q=>q.legs.map(t=>b.items.get(t.first).index)))
- const cr=rows[at].endsWith('\r')?'\r':''
- for(const {net,path} of choice.routes){
-  for(let j=1;j<path.length;j++){
-   const [[startX,startY],[endX,endY]]=[path[j-1],path[j]]
-   const v={partitionId:'',groupId:0,netName:net,layerId:layer,startX,startY,endX,endY,width,locked:false,zIndex:-1}
-   const id=sha(JSON.stringify(['corner',b.digest,insert.length,v])).slice(0,16)
-   check(!used.has(id),'新线编号冲突')
-   ids.push(id);used.add(id)
-   insert.push(JSON.stringify({type:'LINE',ticket:1,id})+'||'+JSON.stringify(v)+'|'+cr)
-  }
- }
- rows.splice(at,0,...insert)
- const candidate=rows.join('\n'),c=parseBoard(candidate),scan=pairScan(c)
- check(c.shapes.length===b.shapes.length+ids.length&&eq(b.ignored,c.ignored)&&b.deleted===c.deleted,'回读走线数量变化')
+ const {candidate,ids,scan}=insertPairLines(p,choice,width,layer,at,'corner')
  for(const q of bank){
   const z=scan.pairs.find(t=>t.name===q.name)
   check(!z.issues.length&&z.skewMil<=rule.limit&&z.legs.every(t=>
@@ -123,4 +109,24 @@ export function cornerPlan(src,data,sch,request){
  const summary={rule:rule.rule,limit:rule.limit,width,gap:pitch-width,layer,between:inter,
   counts,options:plans.length,added:ids.length,drc:p.errors.length,ratlines:p.rats.length}
  return {candidate,ids,evidence,bank,plans,env,summary,choices,selected:i,choice}
+}
+
+export function insertPairLines(p,choice,width,layer,at,domain){
+ const {b,idx}=p.state,rows=b.rows.slice(),used=new Set(idx.used),insert=[],ids=[]
+ check(Number.isInteger(at)&&at>=0&&at<rows.length,'缺少有效走线插入点')
+ const cr=rows[at].endsWith('\r')?'\r':''
+ for(const {net,path} of choice.routes){
+  for(let j=1;j<path.length;j++){
+   const [[startX,startY],[endX,endY]]=[path[j-1],path[j]]
+   const v={partitionId:'',groupId:0,netName:net,layerId:layer,startX,startY,endX,endY,width,locked:false,zIndex:-1}
+   const id=sha(JSON.stringify([domain,b.digest,insert.length,v])).slice(0,16)
+   check(!used.has(id),'新线编号冲突')
+   ids.push(id);used.add(id)
+   insert.push(JSON.stringify({type:'LINE',ticket:1,id})+'||'+JSON.stringify(v)+'|'+cr)
+  }
+ }
+ rows.splice(at,0,...insert)
+ const candidate=rows.join('\n'),c=parseBoard(candidate),scan=pairScan(c)
+ check(c.shapes.length===b.shapes.length+ids.length&&eq(b.ignored,c.ignored)&&b.deleted===c.deleted,'回读走线数量变化')
+ return {candidate,ids,scan,c}
 }

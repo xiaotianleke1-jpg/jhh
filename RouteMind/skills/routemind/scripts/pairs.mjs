@@ -53,7 +53,7 @@ function parallel(x,y){
   const gap=Math.abs((y.a[0]-x.a[0])*dy-(y.a[1]-x.a[1])*dx)-x.r-y.r;
   return {lo,hi,gap};
 }
-function overlap(a,b,limits){
+export function overlap(a,b,limits){
   let sum=0;
   for(const s of a){
     const ranges=[];

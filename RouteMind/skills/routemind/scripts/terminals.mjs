@@ -106,11 +106,12 @@ function validateRegion(index,region){
     row.every(n=>Number.isFinite(n)&&n>=0))&&region.clearanceMil>=matrix[0][0],'间距区规则缺失或小于线间距');
   return {id:region.id,layer:v.layerId,clearanceMil:region.clearanceMil,otherMil:Math.max(...matrix.flat())};
 }
-export function limits(index,proof,job,tip){
+export function limits(index,proof,job,tip,emptyPair=false){
   const {state:{b},netlist}=proof;
   const pair=proof.scan.pairs.find(p=>p.name===tip.name),p=netlist.differentialPair[tip.name];
   check(p&&p.name===tip.name&&p.positiveNet===pair.positive&&p.negativeNet===pair.negative&&
-    pair.issues.every(k=>['FREE_END','ENDPOINT_REVIEW','DISCONNECTED'].includes(k)),'差分对声明、走线或极性不明确');
+    (emptyPair?equal(pair.issues,['MISSING_TRACK'])&&pair.legs.every(t=>!t.lines&&!t.vias&&!t.arcs):
+     pair.issues.every(k=>['FREE_END','ENDPOINT_REVIEW','DISCONNECTED'].includes(k))),'差分对声明、走线或极性不明确');
   check(!b.nets.get(tip.net)?.equalLengthGroupName&&!b.lengthGroups.some(g=>g.nets.includes(tip.net)),'不自动修改等长组');
   const selectors=[index.selectors.get(selectKey('NET',tip.net)),index.selectors.get(selectKey('DIFF_PAIR',tip.name))];
   check(selectors.every(v=>v&&empty(v.ruleKeyValue)&&empty(v.copperValue)&&empty(v.innerPlaneValue)),'存在独立选择规则或缺少默认选择器');

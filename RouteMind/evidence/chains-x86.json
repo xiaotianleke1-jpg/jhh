@@ -1,0 +1,218 @@
+{
+  "sample": "X86-PC four-layer derived control",
+  "control": "0678a45846fe0b8dcc094d7036ffba4d06d4246a5f7ea2e89155a74c96cefa72",
+  "blank": "79796bb789e176d3f98950d6a0fc0d3c728280e5b00e280bb9c7946696619a09",
+  "removed": 172,
+  "task": "Reroute all 8 empty HDMI TMDS nets through 40 existing pads. All other networks and placement retained.",
+  "stages": [
+    "empty",
+    "trial",
+    "reopened after repour"
+  ],
+  "range": {
+    "minGapMil": 3,
+    "maxGapMil": 9.5
+  },
+  "controlMetrics": {
+    "pairs": [
+      {
+        "name": "DP109",
+        "skewMil": 0.456913,
+        "parallelPercent": 58.728568
+      },
+      {
+        "name": "DP107",
+        "skewMil": 0.26218,
+        "parallelPercent": 60.558791
+      },
+      {
+        "name": "DP108",
+        "skewMil": 0.249641,
+        "parallelPercent": 41.463672
+      },
+      {
+        "name": "DP110",
+        "skewMil": 0.469452,
+        "parallelPercent": 45.453057
+      }
+    ],
+    "totalMil": 3560.183324,
+    "parallelPercent": 52.947036,
+    "maxSkewMil": 0.469452
+  },
+  "runs": [
+    {
+      "tag": "initial",
+      "selection": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "segments": 95,
+      "drc": [
+        40,
+        0,
+        0
+      ],
+      "ratlines": [
+        32,
+        0,
+        0
+      ],
+      "exposures": 95,
+      "pads": 6507,
+      "drills": 5659,
+      "memoryNets": 160,
+      "pairLegs": 234,
+      "pours": 94,
+      "schematicWarnings": 151,
+      "strictIssues": 160,
+      "pinDifferences": 1,
+      "sha256": "2caeced54342ede89ff39408902b0b749300629fb8b894291d3189b0134e62ff",
+      "pouredSha256": "cf4bcc975192e1b51d1c81939fe1c348dff53e5499ee0682c16b468db77aaddd",
+      "pairs": [
+        {
+          "name": "DP109",
+          "skewMil": 0.099411,
+          "parallelPercent": 31.387175
+        },
+        {
+          "name": "DP107",
+          "skewMil": 0.020481,
+          "parallelPercent": 15.872018
+        },
+        {
+          "name": "DP108",
+          "skewMil": 0.190538,
+          "parallelPercent": 18.324453
+        },
+        {
+          "name": "DP110",
+          "skewMil": 0.006099,
+          "parallelPercent": 26.743536
+        }
+      ],
+      "totalMil": 3107.855575,
+      "parallelPercent": 23.163465,
+      "maxSkewMil": 0.190538,
+      "changedFromInitial": 0
+    },
+    {
+      "tag": "manual",
+      "selection": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "segments": 95,
+      "drc": [
+        40,
+        0,
+        0
+      ],
+      "ratlines": [
+        32,
+        0,
+        0
+      ],
+      "exposures": 95,
+      "pads": 6507,
+      "drills": 5659,
+      "memoryNets": 160,
+      "pairLegs": 234,
+      "pours": 94,
+      "schematicWarnings": 151,
+      "strictIssues": 160,
+      "pinDifferences": 1,
+      "sha256": "ad297967026d0e8d6ef0d118d6ca8da0d50502896777b9341d17bafccee6539b",
+      "pouredSha256": "0773ba0e4e07f76e602f2347ea5705c68b02b0d858c3546ef259af2d67decb3d",
+      "pairs": [
+        {
+          "name": "DP109",
+          "skewMil": 1.557443,
+          "parallelPercent": 31.90158
+        },
+        {
+          "name": "DP107",
+          "skewMil": 0.020481,
+          "parallelPercent": 16.490058
+        },
+        {
+          "name": "DP108",
+          "skewMil": 0.604752,
+          "parallelPercent": 18.49665
+        },
+        {
+          "name": "DP110",
+          "skewMil": 0.349245,
+          "parallelPercent": 24.049055
+        }
+      ],
+      "totalMil": 3106.127653,
+      "parallelPercent": 22.926149,
+      "maxSkewMil": 1.557443,
+      "changedFromInitial": 5
+    },
+    {
+      "tag": "parallel",
+      "selection": [
+        13,
+        16,
+        16,
+        19
+      ],
+      "segments": 103,
+      "drc": [
+        40,
+        0,
+        0
+      ],
+      "ratlines": [
+        32,
+        0,
+        0
+      ],
+      "exposures": 103,
+      "pads": 6507,
+      "drills": 5659,
+      "memoryNets": 160,
+      "pairLegs": 234,
+      "pours": 94,
+      "schematicWarnings": 151,
+      "strictIssues": 160,
+      "pinDifferences": 1,
+      "sha256": "5bb61d665b65ab2a6f35ee98ce18d57d5fcc70f0eb256601a3f4494807646fa3",
+      "pouredSha256": "1f3f10bf17f1c546e11035c0fe75d0e5a0b043c44d567b4f5decb483fef016f4",
+      "pairs": [
+        {
+          "name": "DP109",
+          "skewMil": 1.184651,
+          "parallelPercent": 34.484216
+        },
+        {
+          "name": "DP107",
+          "skewMil": 0.006985,
+          "parallelPercent": 30.631565
+        },
+        {
+          "name": "DP108",
+          "skewMil": 0.34794,
+          "parallelPercent": 39.967455
+        },
+        {
+          "name": "DP110",
+          "skewMil": 0.077167,
+          "parallelPercent": 35.596016
+        }
+      ],
+      "totalMil": 3163.136099,
+      "parallelPercent": 34.723353,
+      "maxSkewMil": 1.184651,
+      "changedFromInitial": 8
+    }
+  ],
+  "status": "HOLD",
+  "limits": "Same-layer geometric parallel projections only. Multi-pad topology needs review. No return-path, impedance, timing or hardware qualification."
+}
