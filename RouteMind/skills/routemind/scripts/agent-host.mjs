@@ -158,13 +158,14 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank){
    capture={ok:true,value:v};
   }else{
    capture=captureEvidence(id,file,join(dir,'host'),run,nets,cam,true);
-   inspected(capture.data.drc,tab);
+   const review=inspected(capture.data.drc,tab);
    if(sch){
     const code=fileURLToPath(new URL('./native-netlists.js.txt',import.meta.url));
     const ground=sch.groundPage&&sch.pages.find(p=>!p.deleted&&p.uuid===sch.groundPage);
     const pageUuid=(ground||sch.pages.find(p=>!p.deleted&&p.parts.length)||sch.pages.find(p=>!p.deleted))?.uuid;
     check(pageUuid,'没有可读取的原理图页');
     const request={pageUuid,project:tab.parentProjectUuid,pcbUuid:b.uuid,ascii:true};
+    if(sch.compareNets||!review.rats.length&&review.rows.some(t=>t.errorObjType==='Netlist Error'))request.compare=sch.uuid;
     if(sch.checkPins)request.checkSheet=true;
     if(ground){
      const page=sch.files.find(f=>f.name===ground.name);

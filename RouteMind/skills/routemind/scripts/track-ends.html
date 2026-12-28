@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 差分线端复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f5;color:#182f42;font:15px/1.65 "Microsoft YaHei",sans-serif}main{max-width:1040px;margin:auto;padding:clamp(10px,3vw,28px)}
+header,section{padding:clamp(15px,2.5vw,26px);border-radius:12px;background:white;border:1px solid #d2dee3;margin-bottom:14px}
+header{color:#fff;background:#103449;border:0}header small{color:#82e8c6;letter-spacing:.08em}h1{font-size:clamp(22px,3vw,28px);margin:4px 0}h2{font-size:18px;margin:0 0 6px}
+p{margin:6px 0}p,label,button,h1,h2{overflow-wrap:anywhere}b{font-weight:600}label{display:block}button,input,select{cursor:pointer;font:inherit;max-width:100%}
+select,button{background:white;color:#112c42;border-radius:6px;border:1px solid #b6c6ce;padding:7px 12px;margin:6px 0}
+button{background:#006c62;color:white}button:disabled{opacity:.4;cursor:default}input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#007961}
+svg{display:block;max-height:370px;width:100%;background:#0b2638;border-radius:9px}
+svg text{font-size:16px;fill:white;text-anchor:middle;paint-order:stroke;stroke:#102a3d;stroke-width:4}
+#legend{font-size:14px;color:#486276}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.stats div{background:#e9f6f3;border-radius:8px;padding:12px}.stats b{display:block;font:600 19px/1.5 monospace;color:#006861}
+#risk,#hold{color:#904105;background:#fff3de;border-radius:6px;padding:11px;margin:14px 0}
+#hold{background:#ffe8e2;color:#8c291a;white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:640px){.stats{grid-template-columns:1fr}.stats b{display:inline;margin-left:8px;font-size:17px}}
+</style>
+<main>
+<header><small>jhh　/　PCB　 ·　HOLD</small><h1 id="title">差分线端与相邻焊盘</h1><p id="summary"></p></header>
+<section id="hold" hidden></section>
+<section><h2 id="part"></h2><select id="site" aria-label="选择线端"></select><p id="loc"></p>
+<svg id="map" viewBox="0 0 840 320" role="img" aria-label="顶层焊盘、走线、孔环和新旧线端"></svg>
+<p id="legend">橙色为原线端，绿色为调整后的走线，金色为相邻异网焊盘，白环为过孔外径。局部图按 mil 等比例绘制，仅显示相关图元。</p>
+<div class="stats"><div>线端间距 · mil<b id="gap"></b></div><div>差分长度差 · mil<b id="skew"></b></div><div>铜环覆盖余量 · mil<b id="margin"></b></div></div>
+<label id="slider">向内缩回 <select id="trim" aria-label="缩回量"></select> mil</label>
+<p id="geo"></p><p id="vias"></p><p id="pair"></p><p id="risk"></p><p id="cam"></p>
+</section>
+<section id="actions">
+<h2>仅在独立副本中试算</h2>
+<label><input id="lock" type="checkbox"> 已核实锁定原因，允许只改变选中走线的一个端点。</label>
+<label><input id="review" type="checkbox"> 已复核成对网络、极性提示和预计长度差，接受在副本中试算。</label>
+<button id="save" disabled>导出当前方案</button>
+<p>将 JSON 文件拖到 jhh.cmd，选择相同工程并允许重铺。通过复检后，打开 poured 目录的工程继续核对。</p>
+</section></main>
+<script>
+const plan=/*DATA*/,v=plan.verified,$=id=>document.getElementById(id),put=(id,text)=>$(id).textContent=text
+const sites=plan.sites.filter(t=>!v||v.items.includes(t.id))
+const point=p=>p.map(n=>+n.toFixed(4)).join(', ')
+const fmt=x=>String(+x.toFixed(6))
+const site=()=>sites[$('site').selectedIndex]
+function paint(t,c){
+ $('map').replaceChildren()
+ const d=(kind,attrs,label)=>{
+  const el=document.createElementNS('http://www.w3.org/2000/svg',kind)
+  for(const k in attrs)el.setAttribute(k,attrs[k])
+  if(label)el.textContent=label
+  $('map').append(el)
+ }
+ const mid=t.own.xy.map((n,i)=>(n+t.pad.xy[i])/2)
+ const scale=Math.min(670/(Math.abs(t.pad.xy[0]-t.own.xy[0])+Math.max(t.pad.w,t.own.w)+18),
+  230/(Math.abs(t.pad.xy[1]-t.own.xy[1])+Math.max(t.pad.h,t.own.h)+4))
+ const X=p=>420+(p[0]-mid[0])*scale,Y=p=>160-(p[1]-mid[1])*scale
+ for(const p of [t.own,t.pad])d('rect',{x:X(p.xy)-p.w*scale/2,y:Y(p.xy)-p.h*scale/2,width:p.w*scale,height:p.h*scale,fill:p===t.own?'#2b877f':'#dba853'})
+ for(const [p,color] of [[t.end,'#ff8151'],[c.to,'#30c1a3']])d('line',{x1:X(p),y1:Y(p),x2:X(t.other),y2:Y(t.other),stroke:color,'stroke-width':t.width*scale,'stroke-linecap':'round'})
+ d('circle',{cx:X(t.end),cy:Y(t.end),r:t.via.diameter*scale/2,fill:'none',stroke:'white','stroke-width':1.8})
+ d('circle',{cx:X(t.end),cy:Y(t.end),r:t.via.hole*scale/2,fill:'#0b2638'})
+ for(const p of [t.own,t.pad])d('text',{x:X(p.xy),y:Y(p.xy)+(p.xy[1]>mid[1]?-1:1)*(p.h*scale/2+23)},p.ref+'.'+p.num)
+}
+function reset(){
+ $('lock').checked=false;$('review').checked=false;$('save').disabled=true
+ const t=site(),c=t.trials[$('trim').selectedIndex]
+ paint(t,c)
+ put('part',t.ref+' · '+t.net+' / '+t.pad.net)
+ put('loc',t.pages.join('、')+'。顶层走线 '+t.id+'，邻近 '+t.ref+'.'+t.pad.num+'。间距规则至少 '+t.rule+' mil。')
+ put('gap',t.before+' → '+c.after);put('skew',t.pair.difference+' → '+c.skew);put('margin',c.cover)
+ put('geo','线宽保持 '+t.width+' mil。端点从 ('+point(t.end)+') 移至 ('+point(c.to)+') mil。')
+ put('vias','过孔 '+t.via.id+' 保持原位，孔径 '+t.via.hole+' mil，外径 '+t.via.diameter+' mil。另接 '+t.related.map(([id,l])=>id+' (L'+l+')').join('、')+'。')
+ put('pair',t.pair.name+'　'+t.pair.legs.map(z=>(z.positive?'正端 ':'负端 ')+z.net+'　'+z.lengthMil+(z.net===t.net?' → '+fmt(z.lengthMil-c.trim):'')+' mil').join('　/　'))
+ put('risk',(t.pair.flagConflict?'工程中的差分极性标志与网名后缀相反。已保留原标志，须结合芯片引脚和原理图确认。':'')+'这里的长度只计平面走线。线端与孔心将有偏移，编辑器再次布线前须复核连接。')
+ put('cam',v?'顶层制版间距 '+v.cam.join(' → ')+' mil。已复核 '+v.pairsChecked+' 组差分对、'+v.tracksUnchanged+' 段其他走线和 '+v.vias+' 个过孔。'+v.warning:'原顶层制版间距 '+t.plottedGap+' mil。调整值为几何预估，需重铺复检。')
+}
+function refresh(){
+ const options=site().trials.map(c=>new Option(c.trim,c.trim))
+ $('trim').replaceChildren(...options)
+ if(v)$('trim').value=v.trim
+ else if(site().trials.some(c=>c.trim===.8))$('trim').value='0.8'
+ reset()
+}
+$('site').replaceChildren(...sites.map(t=>new Option(t.ref+' / '+t.id,t.id)))
+$('actions').hidden=$('slider').hidden=!!v
+$('site').hidden=sites.length===1
+if(v)put('title',v.failed?'线端试修未通过':'差分线端复检')
+if(v?.failed){
+ $('hold').hidden=false
+ const notes=['重铺后还有其他光绘变化，请勿采用试验副本。']
+ for(const c of v.copperChanges){
+  const layer='铜层 '+c.layer+'　'
+  if(c.kind!=='pour'){notes.push(layer+'无法逐条对应，请核对两份制版文件。');continue}
+  notes.push(layer+'铺铜区有 '+(c.count-c.arcs)+' 条直线和 '+c.arcs+' 条圆弧指令变化。指令终点最大位移 '+c.maxEndpointMicrons+' μm。该值不代表整个铜面边界的最大偏差。')
+  for(const t of c.changes)notes.push(t.before+' → '+t.after)
+ }
+ put('hold',notes.join('\n'))
+}
+put('summary',v?'PCB 报错 '+v.drc.join(' → ')+'，飞线 '+v.ratlines.join(' → ')+'。已缩回 '+v.trim+' mil。':'可核实 '+sites.length+' 处线端。仅显示同时满足孔环覆盖、间距余量和长度差不增加的选项。')
+$('site').onchange=refresh;$('trim').onchange=reset
+$('lock').onchange=$('review').onchange=()=>{$('save').disabled=!!v||!$('lock').checked||!$('review').checked}
+$('save').onclick=()=>{
+ if(v||$('save').disabled)return
+ const t=site(),c=t.trials[$('trim').selectedIndex]
+ const request={action:'review-track-end',sha256:plan.sha256,sheets:plan.sheets,id:t.id,digest:t.digest,trim:c.trim,confirmLockedEnd:true,acceptPairReview:true}
+ const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}))
+ link.href=url;link.download='jhh-track-end.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+refresh()
+</script></html>

@@ -8,6 +8,8 @@ import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.m
 import {guideSource,verifyGuide} from './blank-guide.mjs';
 import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
 import {lockedOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
+import {trackEndPlan,chooseEnd,verifyEnd,trackEndPage} from './track-ends.mjs';
+import {boardReport,boardEvidencePage} from './board-evidence.mjs';
 import {guardedInput} from './blank-obstacles.mjs';
 import {runDraft,chooseStep,holeState} from './draft.mjs';
 import {isolatePours} from './pair-pours.mjs';
@@ -75,6 +77,9 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.request?.action==='review-track-end')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
+  !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.confirmLockedEnd===true&&
+  options.request.acceptPairReview===true,'须确认锁定走线、成对网络和 --repour 重铺');
  if(options.request?.action==='review-locked-vias')check(options.repour&&!options.draft&&!options.trial&&
   !options.spaceStitches&&!options.routeBlank&&!options.constraints&&!options.connectOnly&&
   options.request.copyOnly===true&&options.request.reviewed?.length,'锁定孔请求需逐组核对，只允许在副本中单独配合 --repour 运行');
@@ -122,11 +127,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const mayBend=!draftStep&&!request&&schematic&&differential.some(p=>p.legs.every(l=>l.looseEnds?.length===2));
  const emptyRequest=request?.action==='repair-empty-pads';
  const checkUnnumbered=request?.action==='repair-identifiers'&&request.confirmUnnumbered===true;
+ const doEnd=request?.action==='review-track-end';
  const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
  const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,
-  sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
+  doEnd&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
   save('source/library-formats.json',before);save(tag+'/library-formats.json',after);
@@ -303,6 +309,22 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const doSpace=spaceStitches||request?.action==='space-stitches';
  const doLocked=request?.action==='review-locked-vias';
  const doContacts=request?.action==='review-numbered-links';
+ if(!draftStep&&original&&!report.ratlines&&(!request||doEnd)&&report.errors.some(e=>e.kind==='Netlist Error'||e.kind==='Hole to Hole')){
+  attempt('网表与全部钻孔交叉检查',()=>{
+   const physical=boardReport(verifiedCopperSnapshot(b,data),data,original);
+   page('board-evidence.html','核对网表、封装孔、过孔与槽孔',boardEvidencePage(physical));
+   report.boardEvidence=physical.summary;
+  });
+ }
+ let endPlan;
+ if(!draftStep&&!trial&&original&&!report.ratlines&&(!request||doEnd)&&report.errors.some(e=>e.kind==='SMD Pad to Track')){
+  endPlan=attempt('差分线端间距',()=>trackEndPlan(src,data,schematic));
+  if(endPlan?.sites.length){
+   report.trackEnds={count:endPlan.sites.length,blocked:endPlan.blocked.length};
+   page('track-ends.html','查看差分线端、过孔与相邻焊盘',trackEndPage(endPlan));
+  }
+  for(const t of endPlan?.blocked??[])report.notes.push({title:'未提供线端改动 '+t.id,reason:t.reason});
+ }
  let contacts;
  if(!draftStep&&original&&!report.ratlines&&(!request||doContacts)&&report.errors.some(e=>e.kind==='SMD Pad to SMD Pad')&&
   data.pads?.value?.components?.some(c=>c.pads?.some(p=>p.num==='3')&&data.pair?.value?.pcb?.components?.[c.uid]?.props?.Name==='ISEN_SHORT /NI')){
@@ -608,7 +630,30 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(doContacts){
+ if(doEnd){
+  report.mode='request';
+  try{
+   check(endPlan?.sites.length&&repour&&!draftStep&&!trial,'须选择可复核的差分线端并允许重铺');
+   const selected=chooseEnd(src,endPlan,request);
+   save('selected.json',request);unchanged();
+   log('在副本上缩回一处线端，保持原线宽、过孔和锁定标志，重铺并检查 DRC');
+   const {saved,raw}=rebuild(join(dir,'rebuild'),meta,selected.candidate,undefined,schematic);
+   save('rebuild/repour.json',raw);unchanged();
+   const {candidate:isolated}=isolatePours(selected.candidate,saved,raw,true,true,true);
+   log('独立重开，核对两侧网表、全部差分对、铜层光绘和原有问题');
+   const last=inspect(join(dir,'poured'),meta,isolated,data.bus.value.lengths.map(t=>t.net),undefined,true,{...schematic,compareNets:true}).data;
+   for(const [k,d] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(d));
+   const v=verifyEnd(src,data,schematic,request,saved,raw,isolated,last);
+   page('track-end-checked.html','查看差分线端制版与长度复检',trackEndPage(endPlan,v));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   if(e.review?.type==='review-track-end'&&e.review.failed){
+    save('track-end-held.json',e.review);
+    page('track-end-held.html','线端试修未通过，查看制版差异',trackEndPage(endPlan,e.review));
+   }
+   failure=e;report.failed=true;report.notes.push({title:'线端复检未通过，请勿使用试验副本',reason:message(e)});
+  }
+ }else if(doContacts){
   report.mode='request';
   try{
    check(contacts?.candidate&&repour&&!draftStep&&!trial,'须逐处确认编号采样焊盘并允许 --repour 重铺');

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 网表和钻孔对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 "Microsoft YaHei",sans-serif;color:#153246;background:#f0f5f6}
+main{max-width:1160px;margin:auto;padding:clamp(10px,3vw,30px)}header,section{padding:clamp(14px,2.5vw,24px);border:1px solid #d8e3e6;background:white;border-radius:12px;margin-bottom:16px}
+header{background:#11344a;color:white;border:none}header small{color:#8de2ce;letter-spacing:.1em}h1{font-size:clamp(23px,3vw,30px);margin:4px 0}
+h2{font-size:19px;margin:0 0 8px}p{margin:7px 0}p,button,small{overflow-wrap:anywhere}
+.warn{color:#854415;background:#fff4de;padding:11px;border-radius:6px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:15px 0 8px}
+#stats div{display:flex;flex-direction:column;background:#20475b;padding:10px 15px;border-radius:8px}
+b{font-family:monospace;color:#a4f0e7;font-size:25px}
+.row,nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}button,input{font:inherit;color:inherit;background:white;border:1px solid #bdcbd4;border-radius:6px;max-width:100%;padding:7px 11px}
+button{cursor:pointer}button[aria-pressed=true]{background:#00695f;color:white;border-color:#00695f}
+.row{margin:15px 0}input{flex:1;min-width:150px}.scroll{max-height:500px;overflow:auto}
+table{border-collapse:collapse;text-align:left;min-width:100%;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:10px 13px;border-bottom:1px solid #dbe4ea}th{background:#ebf2f5;position:sticky;top:0}
+td:last-child{white-space:normal;min-width:136px;max-width:420px;overflow-wrap:anywhere}
+tr.flag td{background:#fff4de;color:#7f440a}
+#note,footer{color:#516575;font-size:14px}footer{overflow-wrap:anywhere}
+@media(max-width:680px){#stats{grid-template-columns:1fr 1fr}#stats div{padding:9px}button{font-size:14px;padding:6px 9px}}
+</style>
+<main><header><small>jhh　/　PCB　 ·　HOLD</small>
+<h1>网表和钻孔交叉核对</h1><div id="stats"></div>
+<p id="overview"></p></header>
+<section><h2>按图元排查</h2><nav id="tabs"></nav>
+<div class="row"><input type="search" id="search" placeholder="筛选本页的位号、网络、孔号或图元" aria-label="筛选当前类别"><span id="count"></span></div>
+<p id="note"></p><div class="scroll"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+</section>
+<section><h2>网表对照结果</h2><p id="status" class="warn"></p><p id="dual"></p><p id="api"></p><p id="names"></p>
+<h2>检查范围</h2><p id="drills"></p><p id="source"></p>
+<p>这份报告只用于定位。钻孔重叠可能来自多条加工指令、安装孔设计或导入问题。需核对封装资料和加工要求，不能按此页面直接删孔。</p></section>
+<footer id="footer"></footer></main>
+<script>
+const d=/*DATA*/,s=d.summary,$=id=>document.getElementById(id)
+const put=(id,t)=>$(id).textContent=t
+function el(parent,tag,t){const node=document.createElement(tag);node.textContent=t;parent.append(node);return node}
+for(const [label,val] of [['共有引脚网络一致',s.terminals],['单侧引脚',s.oneSide],['全部钻孔重叠对',s.overlapPairs],['其中仅涉及过孔',s.viaPairs]]){
+ const node=el($('stats'),'div','');el(node,'b',val);el(node,'span',label)
+}
+put('overview','已核对 '+(s.plated+s.nonplated).toLocaleString('zh-CN')+' 条钻孔指令。'+s.noNativePair+' 对有唯一物理归属的重叠孔未找到对应原生孔距记录。')
+put('status',d.nativeError?'嘉立创仍报告网表不匹配。以下线索不能单独证明错误根因。':'未发现原生网表不匹配记录，仍需核对未覆盖项。')
+put('dual','两份原生网表中，有 '+s.equalConnected+' 个网络的 '+s.terminals+' 个带网引脚可以逐一匹配。共有引脚网名不同 '+s.unequal+' 个，通道标识差异 '+s.channelDifferences+' 个。')
+put('api',s.nativeRows===null?'未获得可验证的内置网表比对结果。仅列出双网表和板图校验。':'内置比对工具返回 '+s.nativeRows+' 项。其中 '+s.oneSidedRowsMatched+' 个网络在工具中只列出一侧端点，逐一核对后在两份网表中都能找到这些端点。未归类 '+s.unresolved+' 项。')
+put('names','另有 '+s.caseGroups+' 组名称仅大小写不同且对应的位号集合相同，共涉及 '+s.caseRefs+' 个位号。这里不据此替换封装。')
+put('drills','金属化钻孔 '+s.plated+' 条，非金属化钻孔 '+s.nonplated+' 条，合计包含 '+s.slots+' 条槽孔指令。'+s.withOwner+' 条能按孔径和中心等信息定位唯一图元。其余记录仍参与几何检查。')
+put('source','严格对照保留 '+s.footprintHints+' 项封装属性提示。另从内嵌器件、封装、两份网表和顶层光绘核对 '+s.topFromDevice+' 个顶层焊盘，仍有 '+s.pendingDevicePads+' 个器件库引脚未通过这项额外校验。')
+put('footer','板图 SHA-256　'+d.source)
+const coord=p=>p.join(', '),name=h=>h.owners.length?h.owners.map(t=>(t.ref?t.ref+'.'+t.pin+' / ':'')+t.id+(t.net?' · '+t.net:'')).join('、'):'归属未确定'
+const info=h=>(h.plated?'金属化 ':'非金属化 ')+(h.slot?h.diameter+' × '+h.length:'Ø'+h.diameter)+' @ '+coord(h.xy)
+const maybe=t=>t===null?'缺失':t===''?'空网络':t
+const tabs=[
+ ['钻孔重叠',['孔 A','孔 B','孔 A · mil','孔 B · mil','原生孔距报错'],d.pairs.map(t=>[name(t.a),name(t.b),info(t.a),info(t.b),(t.coincident?'同心 · ':'')+(t.reported===null?'归属不唯一':t.reported?'有':'未找到')]),'按实际成品钻孔文件计算圆孔和槽孔相交，含封装孔。重叠深度小于或等于 0.001 mil 时不计。坐标使用板图原点。'],
+ ['单侧引脚',['引脚','原理图','PCB','钻孔 · mil','原理图页'],d.missing.map(t=>[t.label,maybe(t.schematic),maybe(t.pcb),t.drill?info(t.drill):'未确认',t.pages.join('、')]),'区分缺失引脚和未指定网络。钻孔用途仍需设计者确认。'],
+ ['网名差异',['引脚','原理图','PCB'],d.disagreements.map(t=>[t.label,maybe(t.schematic),maybe(t.pcb)]),'只比较两份原生网表中均有记录的引脚。'],
+ ['通道标识',['位号','图元','PCB 通道','原理图通道'],d.channels.map(t=>[t.ref,t.id,t.from,t.to]),'此处只显示差异，不修改标识。'],
+ ['名称大小写',['来源一','来源二','共同位号'],d.cases.map(t=>[t.from,t.to,t.refs.join('、')]),'大小写归类仅用于阅读。'],
+ ['补充核对的焊盘',['引脚','网络','形状','中心 · mil'],d.extra.map(t=>[t.label,maybe(t.net),t.kind,coord(t.xy)]),'显示从器件库找到封装、并匹配顶层光绘的引脚。'],
+ ['待核实焊盘',['引脚','原因'],d.unverified.map(t=>[t.label,t.reason]),'包括通孔等本项校验不覆盖的情况。'],
+ ['其他比较项',['对象'],d.other.map(t=>[t]),'尚不能解释的内置网表比较项。']
+]
+let selected=0
+function show(){
+ const [,titles,rows,note]=tabs[selected],term=$('search').value.trim().toLowerCase()
+ const filtered=rows.filter(v=>v.join(' ').toLowerCase().includes(term))
+ for(const [i,e] of [...$('tabs').children].entries())e.setAttribute('aria-pressed',String(i===selected))
+ put('note',note);put('count',filtered.length+' / '+rows.length)
+ $('head').replaceChildren();$('body').replaceChildren()
+ const tr=$('head').insertRow()
+ for(const t of titles)el(tr,'th',t)
+ for(const cells of filtered){
+  const row=$('body').insertRow()
+  if(selected===0&&cells.at(-1).includes('未找到'))row.className='flag'
+  for(const t of cells)row.insertCell().textContent=t
+ }
+ document.querySelector('.scroll').scrollTop=0
+}
+for(const [i,t] of tabs.entries()){
+ const tab=el($('tabs'),'button',t[0]+' '+t[2].length)
+ tab.onclick=()=>{selected=i;$('search').value='';show()}
+}
+$('search').oninput=show;show()
+</script></html>

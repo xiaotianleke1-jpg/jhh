@@ -34,5 +34,22 @@ if(end?.tabId!==pcbDoc.tabId||pcb?.projectId!==project||schematic?.projectId!==p
   throw Error('网表来源不一致');
 const result={pcbUuid,pageUuid,project,schDrc,pageCount:pages.length,schematic,pcb,target:end,
   pages:pages.map(p=>({uuid:p.uuid,parent:p.parentSchematicUuid}))};
+// Optional second opinion for imported projects. A failed comparison
+// must never turn into a claim that the two netlists are equivalent.
+if(__CLI__.args.compare){
+ const parent=pages.find(t=>t.uuid===pageUuid)?.parentSchematicUuid;
+ try{
+  if(!parent||parent!==__CLI__.args.compare||pages.some(p=>p.parentSchematicUuid!==parent))
+   throw Error('网表比对未定位唯一原理图');
+  const self=await eda.sys_Tool.netlistComparison(pcbUuid,pcbUuid);
+  if(!Array.isArray(self)||self.length)throw Error('PCB 自身比对失败');
+  const diff=await eda.sys_Tool.netlistComparison(parent,pcbUuid);
+  if(!Array.isArray(diff)||diff.length>12000)throw Error('网表比对不完整');
+  result.comparison={parent,pcbUuid,self,diff};
+ }catch(err){result.comparison={parent,pcbUuid,error:String(err?.message??err).slice(0,180)}}
+ const now=await current();
+ if(now?.tabId!==pcbDoc.tabId||now.uuid!==pcbUuid||now.parentProjectUuid!==project)
+  throw Error('网表比对期间切换了图页');
+}
 // Keep CLI streaming chunks ASCII-only even when a component has a long CJK description.
 return __CLI__.args.ascii?{ascii:JSON.stringify(result).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}:result;
