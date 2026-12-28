@@ -1,17 +1,38 @@
 // Return an in-memory manufacturing archive from the active isolated PCB.
 // No file dialog, order, editor save or network calls.
 const target=await eda.dmt_SelectControl.getCurrentDocumentInfo();
-const {uuid,project}=__CLI__.args??{};
+const {uuid,project,chunk}=__CLI__.args??{};
 if(!uuid||!project||target?.documentType!==3||!target.tabId||target.uuid!==uuid||target.parentProjectUuid!==project)
  throw Error('制版检查的工程或 PCB 不符');
+// A single CLI return must fit in 8 MiB. Slice the very same ZIP, never
+// concatenate bytes from two independent exports (timestamps can differ).
+const key='__jhhGerber_'+target.parentProjectUuid+'_'+target.tabId;
+const step=3*1024*1024;
+function page(data,offset){
+ const {bytes}=data,end=Math.min(offset+step,bytes.length);
+ let archive='';
+ for(let i=offset;i<end;i+=12288)archive+=btoa(String.fromCharCode(...bytes.subarray(i,Math.min(end,i+12288))));
+ if(end<bytes.length){
+  data.offset=end;
+  globalThis[key]=data;
+  return {target,size:bytes.length,archive,offset,next:end};
+ }
+ delete globalThis[key];
+ return {target,size:bytes.length,archive,...(offset?{offset}:{})};
+}
+if(chunk!==undefined){
+ const data=globalThis[key];
+ if(!data||data.uuid!==uuid||!Number.isSafeInteger(chunk)||chunk<=0||chunk!==data.offset)
+  throw Error('制版包分段位置或文档不一致');
+ return page(data,chunk);
+}
+if(Object.hasOwn(globalThis,key))throw Error('当前制版包尚未读取完毕');
 const file=await eda.pcb_ManufactureData.getGerberFile('jhh-review',false,'mm',
  {integerNumber:4,decimalNumber:5},
  {metallicDrillingInformation:true,nonMetallicDrillingInformation:true,drillTable:true,flyingProbeTestingFile:true});
 if(!file?.size||file.size>64*1024*1024)throw Error('未生成可核对的制版包');
 const bytes=new Uint8Array(await file.arrayBuffer());
 if(bytes[0]!==80||bytes[1]!==75)throw Error('需要 ZIP 制版包');
-let archive='';
-for(let i=0;i<bytes.length;i+=12288)archive+=btoa(String.fromCharCode(...bytes.subarray(i,i+12288)));
 const current=await eda.dmt_SelectControl.getCurrentDocumentInfo();
 if(!['uuid','tabId','parentProjectUuid','documentType'].every(k=>current?.[k]===target[k]))throw Error('工程已切换');
-return {target,size:bytes.length,archive};
+return page({uuid,bytes},0);

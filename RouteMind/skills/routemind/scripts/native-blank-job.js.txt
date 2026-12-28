@@ -1,0 +1,42 @@
+// Called exclusively on the CLI-owned working copy. Keep the same active
+// document and job across invocations. Never restart a job during polling.
+const a=__CLI__.args,pcb=eda.pcb_Document;
+async function active(){
+ const t=await eda.dmt_SelectControl.getCurrentDocumentInfo();
+ if(!a?.project||!a.tab||!a.uuid||a.confirmCopy!==true||t?.documentType!==3||
+  t.tabId!==a.tab||t.uuid!==a.uuid||t.parentProjectUuid!==a.project)throw Error('自动布线副本不匹配');
+}
+await active();
+if(a.action==='start'){
+ if(!Array.isArray(a.nets)||!a.nets.length||a.nets.some(n=>typeof n!=='string'||!n.trim())||
+  new Set(a.nets).size!==a.nets.length||a.jobId)throw Error('布线范围无效');
+ if((await eda.pcb_PrimitiveLine.getAllPrimitiveId()).length||
+  (await eda.pcb_PrimitiveVia.getAll()).length)throw Error('仅支持没有走线和过孔的副本');
+ await active();
+ if(!Array.isArray(a.skip)||a.skip.some(n=>typeof n!=='string'||!n||a.nets.includes(n)))throw Error('需重新核对排除清单');
+ const job=await pcb.startAutoRouting({optimization:2,existingPrimitiveMode:'keep',
+  engineConfig:{keepExisting:true,skipNets:a.skip,classes:[{name:'JHH_SELECTED',nets:a.nets}]}});
+ if(!job?.jobId)throw Error('未收到布线作业');
+ globalThis.__jhhEmptySession={tab:a.tab,project:a.project,jobId:job.jobId,nets:JSON.stringify(a.nets)};
+ return job;
+}
+if(!a.jobId||typeof a.jobId!=='string')throw Error('缺少布线作业编号');
+const state=await pcb.getAutoJobStatus(a.jobId);
+if(!state||state.jobId!==a.jobId)throw Error('布线作业编号不匹配');
+await active();
+if(a.action==='status')return state;
+if(a.action==='save'&&state.state==='completed'&&!state.error&&!state.partial){
+ const stamp=globalThis.__jhhEmptySession;
+ if(!stamp||stamp.tab!==a.tab||stamp.project!==a.project||stamp.jobId!==a.jobId||stamp.nets!==JSON.stringify(a.nets))
+  throw Error('作业范围与初始空板不一致');
+ const outside=t=>!a.nets.includes(t.getState_Net());
+ const lines=await eda.pcb_PrimitiveLine.getAll(),vias=await eda.pcb_PrimitiveVia.getAll(),size=lines.length;
+ if([...lines,...vias].some(outside))throw Error('仍含未选网络，停止保存');
+ if(!size)throw Error('作业完成但没有生成走线');
+ await active();
+ if(await pcb.save()!==true)throw Error('布线副本未保存');
+ await active();
+ delete globalThis.__jhhEmptySession;
+ return {state,size};
+}
+throw Error('作业未完整结束或命令不匹配');

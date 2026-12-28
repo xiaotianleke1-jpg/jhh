@@ -8,8 +8,29 @@ import {parseBoard,sha} from './copper.mjs';
 import {camAudit} from './cam.mjs';
 import {nativeBus} from './bus.mjs';
 import {terminalScan} from './terminals.mjs';
+import {readArchive} from './cam-files.mjs';
 
 const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+export function collectArchive(first,more){
+  if(first?.value?.next===undefined)return first;
+  const {target,size}=first.value,parts=[];
+  check(Number.isSafeInteger(size)&&size>0&&size<=64*1024*1024,'制版包分段总长异常');
+  let offset=0,reply=first;
+  while(offset<size){
+    const v=reply?.value,end=Math.min(offset+3*1024*1024,size);
+    check(reply?.ok===true&&v?.size===size&&v.offset===offset&&
+      ['uuid','tabId','parentProjectUuid','documentType'].every(k=>target?.[k]&&v.target?.[k]===target[k])&&
+      v.next===(end<size?end:undefined)&&typeof v.archive==='string'&&
+      v.archive.length===4*Math.ceil((end-offset)/3)&&Buffer.from(v.archive,'base64').length===end-offset,
+      '制版包分段缺失或会话变化');
+    parts.push(v.archive);
+    offset=end;
+    if(offset<size)reply=more(offset);
+  }
+  const result={...first,value:{target,size,archive:parts.join('')}};
+  readArchive(result,target);
+  return result;
+}
 export function captureEvidence(session,file,prefix,run=execFileSync,nets,cam=false,partial=false){
   check(typeof session==='string'&&/^[a-z0-9-]+$/i.test(session)&&file&&prefix,'需要离线会话 ID、板图文件和新报告前缀');
   const board=realpathSync(file),src=readFileSync(board,'utf8'),b=parseBoard(src);
@@ -51,8 +72,15 @@ export function captureEvidence(session,file,prefix,run=execFileSync,nets,cam=fa
     const script=fileURLToPath(new URL('./'+name+'.js.txt',import.meta.url));
     if(key==='cam'&&!data.net){missing.cam='无原生网表';continue}
     const extra=key==='net'?['--args',JSON.stringify({ascii:true})]:key==='cam'?['--args',JSON.stringify({uuid:b.uuid,project:data.net.value.target.parentProjectUuid})]:
-      key==='bus'?['--args',JSON.stringify({nets})]:key==='lines'?['--args',JSON.stringify({full:true,check:[],source:b.digest,uuid:b.uuid})]:[];
-    collect(key,()=>invoke('invoke','--session',session,'--code-file',script,...extra,'--timeout','420000'));
+      key==='bus'?['--args',JSON.stringify({nets})]:key==='lines'?['--args',JSON.stringify({full:true,check:[],source:b.digest,uuid:b.uuid,...(!b.inventory.LINE?{expectEmpty:true}:{})})]:[];
+    collect(key,()=>{
+      const call=options=>invoke('invoke','--session',session,'--code-file',script,...options,'--timeout','420000');
+      const first=call(extra);
+      return key!=='cam'?first:collectArchive(first,chunk=>{
+        confirm();
+        return call(['--args',JSON.stringify({...JSON.parse(extra[1]),chunk})]);
+      });
+    });
     if(key in missing)continue;
     if(key==='net'&&typeof data.net.value?.ascii==='string'){
       check(!/[^\x20-\x7e]/.test(data.net.value.ascii),'网表传输不完整');

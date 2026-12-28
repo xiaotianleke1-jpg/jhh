@@ -58,7 +58,13 @@ export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true,sch){
 export function repourCopy(root,meta,src,run=execFileSync,sch){
  return sessionCopy(root,meta,src,undefined,run,false,true,sch);
 }
-function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
+export function routeBlankCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSync){
+ const b=parseBoard(src);
+ check(sch&&nets?.length&&nets.every(n=>n.trim()&&b.nets.has(n))&&new Set(nets).size===nets.length&&
+  !b.shapes.length&&!b.inventory.LINE&&!b.inventory.ARC&&!b.inventory.VIA,'自动布线需要未布线的离线板图及明确的网络清单');
+ return sessionCopy(root,meta,src,nets,run,false,false,sch,{log});
+}
+function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank){
  const b=parseBoard(src);
  mkdirSync(root);
  const dir=realpathSync(root),folder=join(dir,'pcb'),file=join(folder,'PCB.epcb2'),path=join(dir,'Review.eprj3');
@@ -94,7 +100,37 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
   }
   check(!tab?.loading,'工程未就绪');
   check(tab?.uuid===b.uuid&&tab.documentType===3&&tab.tabId&&tab.parentProjectUuid,'未能激活指定板图');
-  if(repour){
+  if(blank){
+   const code=fileURLToPath(new URL('./native-blank-job.js.txt',import.meta.url));
+   const call=(action,details)=>{
+    owned(id);
+    const args={action,confirmCopy:true,uuid:tab.uuid,tab:tab.tabId,project:tab.parentProjectUuid,...details};
+    return cli('invoke','--session',id,'--code-file',code,'--args',JSON.stringify(args),'--timeout',String(timeout));
+   };
+   check(read(file)===src,'布线前板图有变化');
+   const skip=[...b.nets.keys()].filter(n=>n&&!nets.includes(n));
+   const job=call('start',{nets,skip});
+   check(typeof job?.jobId==='string'&&job.jobId,'未获得布线作业编号');
+   const {jobId}=job;
+   write(join(dir,'job.json'),{jobId,target:tab,nets});
+   blank.log('已提交自动布线作业 '+jobId);
+   let previous,failures=0;
+   for(;;){
+    let state;
+    try{state=call('status',{jobId});failures=0}
+    catch(e){if(++failures>=3)throw e;Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);continue}
+    check(state?.jobId===jobId&&['queued','running','completed'].includes(state.state),
+     '布线未完成 '+(state?.error?.message??state?.state??'作业异常'));
+    if(state.state==='completed')break;
+    if(previous!==state.progress)blank.log('自动布线 '+state.progress+'%');
+    previous=state.progress;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);
+   }
+   const result=call('save',{jobId,nets});
+   check(result?.state?.jobId===jobId&&result.state.state==='completed'&&!result.state.partial&&
+    !result.state.error&&Number.isInteger(result.size)&&result.size>0,'没有可验证的布线结果');
+   capture={target:tab,...result};
+  }else if(repour){
    const request=JSON.stringify({action:'repour-copy',confirmCopy:true,uuid:tab.uuid,tab:tab.tabId,project:tab.parentProjectUuid});
    const invoke=script=>{
     owned(id);
@@ -149,6 +185,11 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
   cli('session','close','--session',id,'--destroy');
  }
  checkPages();
+ if(blank){
+  const saved=read(file),board=parseBoard(saved);
+  check(board.uuid===b.uuid&&board.inventory.LINE===capture.size,'自动布线结果未完整落盘');
+  return {saved,raw:capture};
+ }
  if(repour){
   const saved=read(file);
   check(saved!==src&&parseBoard(saved).uuid===b.uuid,'重铺副本未落盘或板图改变');

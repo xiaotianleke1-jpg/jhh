@@ -46,6 +46,7 @@ function el(p,tag,text){const e=document.createElement(tag);e.textContent=text??
 $('name').textContent=r.name+' · 板图复核';
 $('meta').textContent=r.nets+' 条网络　/　'+r.pairs+' 组差分对　/　'+(t?'原板 → 复检副本':'原板检查');
 $('hash').textContent='原板 SHA-256　'+r.source;
+if(r.sheets)$('meta').textContent+='　/　关联原理图 '+r.sheets.folder+'（'+r.sheets.pages+' 页）';
 for(const [title,value] of [['原生 DRC 问题',Array.isArray(t?.drc)?t.drc.join(' → '):r.drc+(t?' → '+t.drc:'')],['飞线',r.ratlines+(t?' → '+t.ratlines:'')],
  r.schematic?['原理图引脚',r.schematic.pins]:['已定位差分断路 · 原板',r.counts?.OPEN??'未核实'],r.schematic?['通道差异',r.schematic.channels+(t?.schematic&&typeof t.schematic.channels==='number'?' → '+t.schematic.channels:t?.identifiers?' → '+t.identifiers.after.channels:'')]:['已核对内存组',r.memory?.groups??'未核实']]){
  const card=el($('metrics'),'article');el(card,'small',title);el(card,'b',value);
@@ -54,7 +55,7 @@ const bus=r.bus;
 const tips=r.actions.find(a=>a.type==='terminals'),rounds=r.actions.find(a=>a.type==='rounds');
 $('title').textContent=r.failed?'复检未通过 · 请勿使用试验副本':bus?t?'总线布线已复检 · '+t.added+' 段线、'+t.vias+' 个通孔':'总线试算 · '+bus.lines+' 段线、'+bus.vias+' 个通孔':t?'独立副本已复检 · '+(t.type==='terminals'?'补入 '+t.added+' 段走线':'核对 '+t.files+' 份制版文件'):
  tips?'可预览 '+tips.items.length+' 条网络的补线方案':r.ratlines?'优先核对飞线两端':rounds?'可复核圆孔字段':'请复核原生检查结果';
-$('result').textContent=r.failed?'保留原板，按下方提示核对异常。':bus?.banks?bus.banks.length+' 组联合试布，按组分别核对长度。'+(t?'其余 '+t.preserved+' 条内存网络的原生长度保持不变。':'请逐组确认目标和避让范围。'):bus?bus.from+' → '+bus.to+'　'+bus.group+' 组　信号层 ID '+bus.layer+'　目标 '+bus.selectedMil.toFixed(3)+' ± '+bus.toleranceMil+' mil。'+(t?'已复检其余 '+t.preserved+' 条内存网络，原生长度保持不变。':'当前为离线几何预览，请确认目标和避让范围。'):t?t.items.join('、')+'。'+t.warning:
+$('result').textContent=r.failed?'保留原板，按下方提示核对异常。':bus?.banks?bus.banks.length+' 组联合试布，按组分别核对长度。'+(t?'其余 '+t.preserved+' 条内存网络的原生长度保持不变。':'请逐组确认目标和避让范围。'):bus?bus.from+' → '+bus.to+'　'+bus.group+' 组　信号层 ID '+bus.layer+'　目标 '+bus.selectedMil.toFixed(3)+' ± '+bus.toleranceMil+' mil。'+(t?'已复检其余 '+t.preserved+' 条内存网络，原生长度保持不变。':'当前为离线几何预览，请确认目标和避让范围。'):t?(t.items??t.done??[]).join('、')+'。'+t.warning:
  tips?'打开补线预览，按整对选择并导出请求。':r.ratlines?'先核对未连接的网络、端点和原理图。':'在下方按网络、位号或规则查看原板记录。';
 $('why').textContent=[r.cam?'已核对 '+r.cam.holes+' 处钻孔，'+r.cam.cases+' 组局部间距待复核。':'',
  r.memory?.outliers.length?'内存组 '+r.memory.outliers.join('、')+' 与同通道偏差较大，请对照时序要求。':'',
@@ -64,6 +65,8 @@ if(r.schematic||r.schematicUnavailable){
  if(s){
   $('scope').textContent='已核对原理图与 PCB 网表，未验证电路功能、时序与电气性能。';
   el($('plan'),'p',s.pages+' 张原理图　'+s.components+' 个器件　'+s.pins+' 个引脚　'+s.pads+' 个器件焊盘　'+s.issues+' 项映射差异');
+  const p=r.pinReview;
+  if(p&&s.pinErrors)el($('plan'),'p','网名不一致 '+p.net+' 个，一侧缺引脚 '+p.missing+' 个，本地未解析焊盘 '+p.model+' 个，其他映射待查 '+p.copper+' 个。可在原理图对照页分类定位。');
  }
  if(!r.failed&&(r.schematicUnavailable||s.issues||s.channels)){
   $('title').textContent=r.schematicUnavailable?'原理图核对未完成':s.issues?'原理图与 PCB 存在差异':t?.type==='channels'?'通道修正已复检':s.channels+' 个器件的通道标识不一致';
@@ -397,6 +400,12 @@ if(r.corners&&!r.failed){
   c.options+' 组方案，每组新增 '+c.added+' 段走线。保留现有铜线、过孔和器件。';
  $('why').textContent=ok?'查看 poured 副本。'+t.warning:'在差分组折角页查看方案，或用 --trial --repour 自动试修推荐方案。';
  if(ok)el($('plan'),'p','核对 '+t.geometry.added+' 段新增曝光、'+t.drills+' 个钻孔和 '+t.pairLegs+' 根差分线。原理图仍有 '+t.electrical.warnings+' 条警告，严格对照仍有 '+t.strict.issues+' 条提示。');
+}
+if(r.blank&&!r.failed&&(!t||t.type==='route-blank')){
+ $('title').textContent=t?'空板布线已复检，仍需人工确认':'可以按网络试布空板';
+ $('result').textContent=t?'已布通 '+t.done.length+' / '+t.selected.length+' 条所选网络，新增 '+t.lines+' 段线和 '+t.vias+' 个通孔。':
+  r.blank.jobs+' 条网络端点已核对，另有 '+r.blank.skipped+' 条需保留。可在选线页导出请求。';
+ $('why').textContent=t?'查看 trial 副本。'+t.warning:'仅适用已放置元件的板图。请复核下方原图提示。导出后将 JSON 拖到 jhh.cmd，选择原板。';
 }
 $('search').oninput=render;render();
 </script>

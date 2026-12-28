@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {board,line} from '../examples/fixtures.mjs';
 import {project} from '../skills/routemind/scripts/agent-host.mjs';
 import {copySchematic} from '../skills/routemind/scripts/schematic-source.mjs';
-import {schematicCheck,channelPlan,checkLink,schematicPage} from '../skills/routemind/scripts/schematic.mjs';
+import {schematicCheck,channelPlan,checkLink,schematicPage,pinReview} from '../skills/routemind/scripts/schematic.mjs';
 import {runAgent} from '../skills/routemind/scripts/agent.mjs';
 const row=(type,id,v)=>JSON.stringify({type,id})+'||'+JSON.stringify(v)+'|\n';
 function fixture(t){
@@ -51,6 +51,47 @@ test('sheet exclusion annotations require both explicit flags and do not erase c
  }
  writeFileSync(path,page+a+b);
  assert.deepEqual(project(dir).schematic.pages[0].parts,[{...base,excluded:true}]);
+});
+test('choose by board id across regular and simulation folders, stop on ambiguous or stale binding',t=>{
+ const {dir,sch,src,config,unchanged}=fixture(t);
+ const extra=join(dir,'sch','A'),sim=join(dir,'sch','B');
+ mkdirSync(extra);mkdirSync(sim);
+ const path=join(extra,'drawing.ecfg'),simPath=join(sim,'simulation.ecfg');
+ const other=config.replace('"sch"','"other"').replace(':"board"',':"second"');
+ writeFileSync(path,other);
+ writeFileSync(join(extra,'P1.esch2'),'not selected');
+ writeFileSync(simPath,config.replace('"SCH"','"SIMULATION_SCH"'));
+ writeFileSync(join(sim,'Simulide.esch2'),'not a PCB schematic');
+ const selected=join(dir,'pcb','Board.epcb2');
+ assert.deepEqual(project(selected).schematic,sch);unchanged();
+ const dst=join(dir,'copy');
+ copySchematic(dst,project(selected).schematic);
+ assert.ok(!existsSync(join(dst,'sch','A'))&&!existsSync(join(dst,'sch','B')));
+ writeFileSync(path,config.replace('"sch"','"other"'));
+ assert.throws(unchanged,/同一块板/);
+ writeFileSync(path,config.replace(':"board"',':"second"'));
+ assert.throws(()=>project(selected),/标识重复/);
+ writeFileSync(path,other);
+ writeFileSync(simPath,config.replace('"SCH"','"SIMULATION_SCH"')+config);
+ assert.throws(()=>project(selected),/图纸类型/);
+ writeFileSync(selected,src.replace(':"board"',':""'));
+ assert.throws(()=>project(selected),/未绑定/);
+});
+test('pin review separates missing geometry from net mismatches without approving a pad',t=>{
+ const {data}=fixture(t);
+ data.pads={ok:true,value:{target:data.net.value.target,components:[{id:'chip',ref:'U1',uid:'u',pads:[
+  {id:'chippad',parent:'chip',num:'1',layer:2,x:12,y:30,net:'SIG'}]}]}};
+ const rows=[{label:'U1.1',ok:false,points:[],schematic:'SIG',pcb:'SIG'},
+  {label:'U1.2',ok:false,points:[],schematic:'D',pcb:'SIG'},
+  {label:'U1.3',ok:false,points:[],pcb:''},
+  {label:'U1.4',ok:false,points:[{}],schematic:'D',pcb:'D'}];
+ const scan={project:'project',rows};
+ const view=pinReview(scan,data);
+ assert.deepEqual(view.counts,{net:1,missing:1,model:1,copper:1,native:1});
+ assert.equal(view.rows[0].ok,false);assert.equal(rows[0].native,undefined);
+ assert.deepEqual(view.rows[0].native[0].xy,[12,30]);
+ data.pads.value.target={...data.net.value.target,tabId:'wrong'};
+ assert.equal(pinReview(scan,data).counts.native,0);
 });
 test('a full schematic copy preserves bytes and rejects stale or unrelated pages',t=>{
  const {dir,folder,path,page,config,sch,unchanged}=fixture(t);

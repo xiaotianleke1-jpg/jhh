@@ -1,0 +1,309 @@
+{
+  "sample": "X86-PC four-layer control and two fault patterns, not independent boards",
+  "task": "Joint centerlines for eight multi-pad TMDS nets. In the second case also repair the opposite layer at eight series capacitors.",
+  "range": {
+    "minGapMil": 3,
+    "maxGapMil": 9.5
+  },
+  "nominal": {
+    "minGapMil": 4.99,
+    "maxGapMil": 5.01
+  },
+  "control": "0678a45846fe0b8dcc094d7036ffba4d06d4246a5f7ea2e89155a74c96cefa72",
+  "controlMetrics": {
+    "topSegments": 172,
+    "topLengthMil": 3560.183324,
+    "outsideNearMil": 1675.171785,
+    "nearPercent": 52.947036,
+    "nominalPercent": 52.257948,
+    "pairs": [
+      {
+        "name": "DP109",
+        "length": 993.203115,
+        "free": 409.909144,
+        "outside": 409.909144,
+        "near": 58.728568,
+        "nominal": 58.728568,
+        "skew": 0.456913
+      },
+      {
+        "name": "DP107",
+        "length": 1079.199514,
+        "free": 425.649331,
+        "outside": 437.915731,
+        "near": 60.558791,
+        "nominal": 59.422171,
+        "skew": 0.26218
+      },
+      {
+        "name": "DP108",
+        "length": 703.728055,
+        "free": 411.936562,
+        "outside": 411.936562,
+        "near": 41.463672,
+        "nominal": 41.463672,
+        "skew": 0.249641
+      },
+      {
+        "name": "DP110",
+        "length": 784.05264,
+        "free": 427.676748,
+        "outside": 439.943148,
+        "near": 45.453057,
+        "nominal": 43.88857,
+        "skew": 0.469452
+      }
+    ]
+  },
+  "top": {
+    "before": {
+      "topSegments": 103,
+      "topLengthMil": 3163.136099,
+      "outsideNearMil": 2064.789177,
+      "nearPercent": 34.723353,
+      "nominalPercent": 0,
+      "pairs": [
+        {
+          "name": "DP109",
+          "length": 889.918571,
+          "free": 583.037128,
+          "outside": 889.918571,
+          "near": 34.484216,
+          "nominal": 0,
+          "skew": 1.184651
+        },
+        {
+          "name": "DP107",
+          "length": 932.391447,
+          "free": 646.785353,
+          "outside": 932.391447,
+          "near": 30.631565,
+          "nominal": 0,
+          "skew": 0.006985
+        },
+        {
+          "name": "DP108",
+          "length": 653.759992,
+          "free": 392.46876,
+          "outside": 653.759992,
+          "near": 39.967455,
+          "nominal": 0,
+          "skew": 0.34794
+        },
+        {
+          "name": "DP110",
+          "length": 687.066089,
+          "free": 442.497936,
+          "outside": 687.066089,
+          "near": 35.596016,
+          "nominal": 0,
+          "skew": 0.077167
+        }
+      ]
+    },
+    "source": "79796bb789e176d3f98950d6a0fc0d3c728280e5b00e280bb9c7946696619a09",
+    "trial": "27304c761e10e3714492591b0841bdbceba61fe83006b487c0f780abbeaf7d1f",
+    "poured": "d66ad42f68c4c6544fd8af198cea07a1198e9590dffc8842332f1132fcbcda5e",
+    "mode": "request",
+    "selection": [
+      29,
+      40,
+      32,
+      40
+    ],
+    "drc": [
+      40,
+      0,
+      0
+    ],
+    "opens": [
+      32,
+      0,
+      0
+    ],
+    "exposures": 160,
+    "stableFiles": 16,
+    "pours": 94,
+    "schematicWarnings": 151,
+    "strictIssues": 160,
+    "numberedPinDifferences": 1,
+    "after": {
+      "topSegments": 160,
+      "topLengthMil": 3569.203686,
+      "outsideNearMil": 1513.521148,
+      "nearPercent": 57.594991,
+      "nominalPercent": 57.594991,
+      "pairs": [
+        {
+          "name": "DP109",
+          "length": 992.570626,
+          "free": 390.800352,
+          "outside": 390.800352,
+          "near": 60.627451,
+          "nominal": 60.627451,
+          "skew": 0
+        },
+        {
+          "name": "DP107",
+          "length": 1075.861634,
+          "free": 397.440484,
+          "outside": 397.440484,
+          "near": 63.058402,
+          "nominal": 63.058402,
+          "skew": 0
+        },
+        {
+          "name": "DP108",
+          "length": 710.848556,
+          "free": 359.32009,
+          "outside": 359.32009,
+          "near": 49.451949,
+          "nominal": 49.451949,
+          "skew": 0
+        },
+        {
+          "name": "DP110",
+          "length": 789.92287,
+          "free": 365.960222,
+          "outside": 365.960222,
+          "near": 53.671398,
+          "nominal": 53.671398,
+          "skew": 0
+        }
+      ]
+    },
+    "longestUnpairedMil": [
+      66.082616,
+      62.900635,
+      66.082616,
+      62.900635
+    ]
+  },
+  "linked": {
+    "before": {
+      "topSegments": 103,
+      "topLengthMil": 3159.083697,
+      "outsideNearMil": 2062.603978,
+      "nearPercent": 34.70879,
+      "nominalPercent": 0,
+      "pairs": [
+        {
+          "name": "DP109",
+          "length": 888.846442,
+          "free": 580.44878,
+          "outside": 888.846442,
+          "near": 34.696394,
+          "nominal": 0,
+          "skew": 0.891244
+        },
+        {
+          "name": "DP107",
+          "length": 933.275853,
+          "free": 649.669759,
+          "outside": 933.275853,
+          "near": 30.388239,
+          "nominal": 0,
+          "skew": 0.891391
+        },
+        {
+          "name": "DP108",
+          "length": 650.863812,
+          "free": 394.632331,
+          "outside": 650.863812,
+          "near": 39.36791,
+          "nominal": 0,
+          "skew": 0.891386
+        },
+        {
+          "name": "DP110",
+          "length": 686.09759,
+          "free": 437.853108,
+          "outside": 686.09759,
+          "near": 36.182095,
+          "nominal": 0,
+          "skew": 0.891332
+        }
+      ]
+    },
+    "source": "79095731fbc47420d9aae64b0a94a1cd99d3111b5f7c2d418d6140df1c24417a",
+    "trial": "c026943ba29b5920b16764320e4fe06dc6ff16cdd3269b8319085972c534ac75",
+    "poured": "8c7672400b17bfc74250a30b420348e9385afb2d7beba4f5440bce3fc59d5b56",
+    "mode": "trial",
+    "selection": [
+      77,
+      80,
+      80,
+      80
+    ],
+    "drc": [
+      60,
+      0,
+      0
+    ],
+    "opens": [
+      40,
+      0,
+      0
+    ],
+    "exposures": 184,
+    "stableFiles": 15,
+    "pours": 94,
+    "schematicWarnings": 151,
+    "strictIssues": 160,
+    "numberedPinDifferences": 1,
+    "after": {
+      "topSegments": 160,
+      "topLengthMil": 3565.556859,
+      "outsideNearMil": 1517.825366,
+      "nearPercent": 57.430903,
+      "nominalPercent": 57.430903,
+      "pairs": [
+        {
+          "name": "DP109",
+          "length": 993.46187,
+          "free": 388.648698,
+          "outside": 388.648698,
+          "near": 60.879354,
+          "nominal": 60.879354,
+          "skew": 0.891244
+        },
+        {
+          "name": "DP107",
+          "length": 1074.970243,
+          "free": 399.592493,
+          "outside": 399.592493,
+          "near": 62.827576,
+          "nominal": 62.827576,
+          "skew": 0.891391
+        },
+        {
+          "name": "DP108",
+          "length": 708.093208,
+          "free": 361.472087,
+          "outside": 361.472087,
+          "near": 48.951341,
+          "nominal": 48.951341,
+          "skew": 0.891386
+        },
+        {
+          "name": "DP110",
+          "length": 789.031538,
+          "free": 368.112088,
+          "outside": 368.112088,
+          "near": 53.34634,
+          "nominal": 53.34634,
+          "skew": 0.891332
+        }
+      ]
+    },
+    "longestUnpairedMil": [
+      66.082616,
+      62.900635,
+      66.082616,
+      62.900635
+    ],
+    "maxCombinedMil": 0.000001
+  },
+  "status": "HOLD",
+  "limits": "Centerline projections only. Does not establish impedance, propagation delay, return path, loading or physical performance."
+}

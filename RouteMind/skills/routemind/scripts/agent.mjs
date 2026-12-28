@@ -3,7 +3,8 @@ import {existsSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {project,workspace,inspectCopy,repourCopy,write,json} from './agent-host.mjs';
+import {project,workspace,inspectCopy,repourCopy,routeBlankCopy,write,json} from './agent-host.mjs';
+import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.mjs';
 import {runDraft,chooseStep,holeState} from './draft.mjs';
 import {isolatePours} from './pair-pours.mjs';
 import {recheckTerminalPours,suggestTerminals,terminalPage,repairTerminals,recheckTerminals} from './terminals.mjs';
@@ -36,7 +37,7 @@ import {pairScan} from './pairs.mjs';
 import {sha,parseBoard} from './copper.mjs';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {identityPlan,verifyIdentity,identityPage} from './identifiers.mjs';
-import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage} from './schematic.mjs';
+import {schematicCheck,channelPlan,verifyChannels,checkLink,schematicPage,pinReview} from './schematic.mjs';
 import {viaOptions,movePage,planMoves} from './via-move.mjs';
 import {escapeOptions,escapePage,verifyEscapes} from './fanout.mjs';
 import {verifyMoves,verifyTrees} from './via-verify.mjs';
@@ -82,7 +83,8 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,autorouter=routeBlankCopy}={},draftStep=false){
+ check(!routeBlank||!draftStep&&!trial&&!request&&!constraints&&!repour,'--route-blank 需单独使用');
  check(!repour||trial||request||draftStep,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
  const multi=solver?createRequire(import.meta.url)('../../../solver/agent-solver.mjs'):null;
@@ -93,6 +95,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const differential=pairScan(b).pairs;
  const report={status:'HOLD',name,source:b.digest,nets:b.nets.size,pairs:differential.length,
   notes:[],blocked:[],pages:[],actions:[],mode:draftStep?'draft':request?'request':trial?'trial':'inspect'};
+ if(schematic)report.sheets={folder:schematic.folder,uuid:schematic.uuid,pages:schematic.pages.filter(t=>!t.deleted).length};
  const attempt=(title,fn)=>{
   try{return fn()}catch(e){report.notes.push({title,reason:message(e)})}
  };
@@ -281,8 +284,20 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
      }
     }
    }
-   page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request??padPreview?.request));
+   const review=pinReview(original,data);
+   report.pinReview=review.counts;
+   page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request??padPreview?.request,review));
   }else report.schematicUnavailable=true;
+ }
+ const doBlank=routeBlank||request?.action==='route-blank';
+ let blank;
+ if(!draftStep&&!b.inventory.LINE&&!b.inventory.VIA&&original&&report.ratlines&&(!request||doBlank)){
+  blank=attempt('空板自动布线',()=>blankPlan(src,data,schematic));
+  if(blank){
+   report.blank={jobs:blank.jobs.length,skipped:blank.skipped.length};
+   report.actions.push({type:'route-blank',items:blank.jobs.map(t=>t.net)});
+   page('blank.html','选择空板待布网络',blankPage(blank));
+  }
  }
  const compareTrial=(board,captured)=>{
   if(schematic)checkLink(board,captured,schematic,original,data);
@@ -552,7 +567,27 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(trial||request){
+ if(doBlank){
+  report.mode=routeBlank?'route-blank':'request';
+  try{
+   check(blank&&!draftStep&&!repour,'需要已核对的未布线工程，空板布线不使用重铺选项');
+   const choice=selectBlank(blank,request);
+   save('selected.json',choice);unchanged();
+   log('在独立副本中委托嘉立创布线，共 '+choice.selected.length+' 条网络');
+   const {saved,raw}=autorouter(join(dir,'engine'),meta,src,choice.selected,schematic,log);
+   save('engine/saved.json',raw);unchanged();
+   const candidate=adoptTracks(src,saved,choice.selected);
+   log('从原始板图重新构建只增加走线和通孔的副本，独立重开检查');
+   const next=inspect(join(dir,'trial'),meta,candidate,choice.selected.slice(0,320),undefined,true,schematic).data;
+   for(const [k,v] of Object.entries(next))save('trial/host-'+k+'.json',JSON.stringify(v));
+   const v=verifyBlank(src,data,schematic,choice,saved,candidate,next);
+   unchanged();
+   page('blank-checked.html','查看新增走线与剩余飞线',blankPage(blank,candidate,v));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   failure=e;report.failed=true;report.notes.push({title:'空板试布未通过，请勿使用中间副本',reason:message(e)});
+  }
+ }else if(trial||request){
   const req=askedBus||bundle?bundle?.request:request??plan?.request??(!report.ratlines?rounds:undefined);
   if(chooseLength){
    if(!placement){
@@ -1161,11 +1196,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const [input,...args]=process.argv.slice(2);
-  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json]');
+  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--route-blank | --trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json]');
   const opts={log:console.log};
   while(args.length){
    const k=args.shift();
    if(k==='--trial'&&!opts.request&&!opts.trial)opts.trial=true;
+   else if(k==='--route-blank'&&!opts.routeBlank)opts.routeBlank=true;
    else if(k==='--draft'&&!opts.draft)opts.draft=true;
    else if(k==='--connect-only'&&!opts.connectOnly)opts.connectOnly=true;
    else if(k==='--repour'&&!opts.repour)opts.repour=true;

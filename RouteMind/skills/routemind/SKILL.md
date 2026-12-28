@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+多板工程请直接选择 pcb 目录中要检查的 .epcb2，按 [多板选图与未布线板试布](../../BLANK.md) 确认关联图纸。检查识别到 route-blank 时，若用户只要求部分网络，请使用 blank.html 导出的 JSON 与 --request。仅在已授权对全部合格网络试布时用 --route-blank。两者均不加 --repour。检查 blank-checked.html、recheck.json 和 trial 副本。报告完整接通数、保留网络、未消除的断路和原图疑点。HOLD 不代表投产许可。原理图对照页提供的原生辅助定位坐标不得代替待补的封装模型。
+
 多焊盘布线和跨电容布线均会尝试[成对绕障](../../SPINE.md)。打开「并排区段」，定位最长未并排段。需要对比时选择旧版推荐，逐项比较总线长、未并排长度、近距平行占比和目标净距附近的占比。后者的 ±0.01 mil 仅为几何统计范围。不要根据占比判断阻抗或时序合格。
 
 若多个空网络与另一外层的折角断口通过串联电容相连，先按[联合布线说明](../../LINKED.md)在 linked.html 逐通道核对两端的引脚。分清两侧声明顺序和实际极性。已获授权时用 --trial --repour 在独立副本自动试修，人工选路时用导出的 linked.json 和原输入执行 --request 并允许重铺。检查 linked-checked.html、poured 工程和两层新增曝光。分别报告单侧及合计长度差、近距平行占比和图纸问题，保留 HOLD 与 ENDPOINT_REVIEW。几何合计差不能证明信号时序。

@@ -1,0 +1,86 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "ra6": {
+    "auto": {
+      "mode": "route-blank",
+      "source": "b397d46b568a09f6f320fa3c85cfc04f8d581157b8225bfb5b79c50cb2985ba3",
+      "trial": "a21270d8595e84ccdf5b5d2fff341354789926da59f5ab2630da15edfbe6c976",
+      "eligible": 38,
+      "skipped": 8,
+      "selected": 38,
+      "connected": 38,
+      "drc": [
+        172,
+        84
+      ],
+      "ratlines": [
+        126,
+        76
+      ],
+      "lines": 518,
+      "vias": 36,
+      "plots": {
+        "layers": 2,
+        "tracks": 518,
+        "viaFlashes": 72,
+        "drills": 36
+      },
+      "physicalPads": 175,
+      "formatErrors": 60,
+      "unresolved": 6,
+      "status": "HOLD"
+    },
+    "manual": {
+      "mode": "request",
+      "source": "b397d46b568a09f6f320fa3c85cfc04f8d581157b8225bfb5b79c50cb2985ba3",
+      "trial": "7a599c860c30248d7801b0f395cca516f929db1f31ffbd67ff65bd2dd1156c72",
+      "eligible": 38,
+      "skipped": 8,
+      "selected": 2,
+      "connected": 2,
+      "drc": [
+        172,
+        168
+      ],
+      "ratlines": [
+        126,
+        124
+      ],
+      "lines": 14,
+      "vias": 0,
+      "plots": {
+        "layers": 2,
+        "tracks": 14,
+        "viaFlashes": 0,
+        "drills": 0
+      },
+      "physicalPads": 175,
+      "formatErrors": 60,
+      "unresolved": 6,
+      "status": "HOLD"
+    }
+  },
+  "h610": {
+    "mode": "read only",
+    "source": "176aa4d6f7b84aac623b2735dcd61404f0028f4986656bde767536b030eb47c8",
+    "schematicPages": 34,
+    "components": 1060,
+    "pairs": 156,
+    "pcbErrors": 1064,
+    "ratlines": 0,
+    "formatErrors": 1380,
+    "footprintProperties": 660,
+    "pinReview": {
+      "net": 0,
+      "missing": 26,
+      "model": 1729,
+      "copper": 0,
+      "native": 1729
+    },
+    "archiveBytes": 6643094,
+    "encodedBytes": 8857460,
+    "files": 21,
+    "status": "HOLD"
+  },
+  "limits": "RA6E2 PCB2 already had components placed. Both routes use the same input. Excluded nets remain open. H610 was inspected only. No electrical or hardware validation."
+}

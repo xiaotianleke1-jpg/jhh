@@ -63,8 +63,39 @@ export function checkLink(src,data,sch,before,original){
   equal(scan.rows,before.rows.map(r=>({...r,channel:false}))),'原理图、逻辑引脚、焊盘位置或工程身份复检失败');
  return scan;
 }
-export function schematicPage(scan,request){
- const payload=JSON.stringify({...scan,request}).replaceAll('<','\\u003c');
+// A missing geometric model is not evidence of a wrong net. Keep native
+// coordinates separate from all geometry and authorization used by solvers.
+export function pinReview(scan,data){
+ const pads=new Map(),target=data?.net?.value?.target;
+ if(scan.project&&target?.parentProjectUuid===scan.project&&data.pads?.ok&&
+   sameTab(target,data.pads.value?.target)&&Array.isArray(data.pads.value.components)){
+  for(const c of data.pads.value.components){
+   const props=data.net.value.netlist?.components?.[c.uid]?.props;
+   if(!c.uid||!c.ref||!c.id||props?.Designator!==c.ref||props?.['Unique ID']!==c.uid||!Array.isArray(c.pads))continue;
+   for(const p of c.pads){
+    if(!p.id||p.parent!==c.id||![1,2,12].includes(p.layer)||![p.x,p.y].every(Number.isFinite))continue;
+    const label=c.ref+'.'+p.num;
+    if(!pads.has(label))pads.set(label,[]);
+    pads.get(label).push({xy:[p.x,p.y],layer:p.layer,net:p.net});
+   }
+  }
+ }
+ const counts={net:0,missing:0,model:0,copper:0,native:0};
+ const rows=scan.rows.map(r=>{
+  if(r.ok)return r;
+  const kind=typeof r.schematic!=='string'||typeof r.pcb!=='string'?'missing':
+   r.schematic!==r.pcb?'net':!r.points.length?'model':'copper';
+  counts[kind]++;
+  const evidence=pads.get(r.label);
+  if(kind==='model'&&evidence?.length&&evidence.every(p=>p.net===r.pcb)){
+   counts.native++;return {...r,kind,native:evidence};
+  }
+  return {...r,kind};
+ });
+ return {counts,rows};
+}
+export function schematicPage(scan,request,review=pinReview(scan)){
+ const payload=JSON.stringify({...scan,request,review:review.counts,rows:review.rows}).replaceAll('<','\\u003c');
  return readFileSync(new URL('./schematic.html',import.meta.url),'utf8').replace('/*DATA*/',()=>payload);
 }
 // Only the existing Channel ID tokens may differ. Require a fresh native

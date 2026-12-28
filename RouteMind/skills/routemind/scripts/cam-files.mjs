@@ -3,7 +3,7 @@
 import {inflateRawSync,crc32} from 'node:zlib';
 import {sha} from './copper.mjs';
 const check=(v,m)=>{if(!v)throw Error(m)};
-export function camFiles(cam,target){
+export function readArchive(cam,target){
  const v=cam?.value;
  check(cam?.ok===true&&['uuid','parentProjectUuid','tabId','documentType'].every(k=>target[k]&&v.target?.[k]===target[k]),
   '制版包与当前 PCB 不属于同一图页');
@@ -29,6 +29,10 @@ export function camFiles(cam,target){
   i+=46+u(i+28)+u(i+30)+u(i+32);
  }
  check(p===n(end+16)&&i===end,'制版包尾部异常');
+ return files;
+}
+export function camFiles(cam,target){
+ const files=readArchive(cam,target);
  for(const k of ['Gerber_TopLayer.GTL','Gerber_BottomLayer.GBL','Gerber_BoardOutlineLayer.GKO',
   'Drill_PTH_Through.DRL','Drill_PTH_Through_Via.DRL','Drill_NPTH_Through.DRL','FlyingProbeTesting.json'])
   check(files.has(k),'缺少 '+k);

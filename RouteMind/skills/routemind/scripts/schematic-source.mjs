@@ -56,25 +56,52 @@ function document(text,kind){
  }
  return {uuid,meta,parts,deleted};
 }
+function readText(path,name){
+ const bytes=readFileSync(join(path,name)),text=bytes.toString('utf8');
+ check(Buffer.from(text).equals(bytes),'原理图需要 UTF-8 编码');
+ return {name,text};
+}
+// Resolve by the EDA board id, never by directory order, display name or
+// page count. A simulation also has an .ecfg and may have .esch2 files.
+function binding(base,entry){
+ const folder=entry.name,path=join(base,folder);
+ check(entry.isDirectory()&&safe(folder),'原理图目录包含链接或无效路径');
+ const entriesHere=entries(path);
+ check(entriesHere.every(e=>e.isFile()&&safe(e.name)),'原理图目录包含链接或子目录');
+ const configs=entriesHere.filter(e=>/\.ecfg$/i.test(e.name));
+ check(configs.length===1,'缺少唯一的原理图配置 '+folder);
+ const config=readText(path,configs[0].name);
+ const heads=config.text.replace(/^\uFEFF/,'').split('\n').filter(line=>line.trim()).flatMap(line=>{
+  const sep=line.indexOf('||');
+  check(sep>0,'无法识别原理图配置 '+folder);
+  return JSON.parse(line.slice(0,sep)).type==='DOCHEAD'?[JSON.parse(line.slice(sep+2).trim().replace(/\|$/,''))]:[];
+ });
+ check(heads.length===1&&['SCH','SIMULATION_SCH'].includes(heads[0].docType),'配置缺少唯一且可识别的图纸类型 '+folder);
+ if(heads[0].docType==='SIMULATION_SCH')return;
+ const sch=document(config.text,'SCH');
+ return {folder,path,config,sch,entriesHere};
+}
 export function schematicSource(root,src){
  const dirs=entries(root).filter(e=>e.name.toLowerCase()==='sch');
  if(!dirs.length)return;
  check(dirs.length===1&&dirs[0].isDirectory(),'原理图目录重复或包含链接');
  const base=join(root,dirs[0].name),folders=entries(base);
  if(!folders.length)return;
- check(folders.length===1&&folders[0].isDirectory()&&safe(folders[0].name),'需要唯一且未链接的原理图目录');
- const folder=folders[0].name,path=join(base,folder);
- const files=entries(path).map(e=>{
-  check(e.isFile()&&safe(e.name)&&/\.(ecfg|esch2)$/i.test(e.name),'原理图目录包含链接、子目录或未支持的文件');
-  const bytes=readFileSync(join(path,e.name)),text=bytes.toString('utf8');
-  check(Buffer.from(text).equals(bytes),'原理图需要 UTF-8 编码');
-  return {name:e.name,text};
+ const id=document(src,'PCB').meta.board;
+ check(typeof id==='string'&&id.trim(),'此 PCB 未绑定原理图，无法核实同一块板，请选择已关联的 .epcb2');
+ const choices=folders.map(e=>binding(base,e)).filter(Boolean);
+ const matches=choices.filter(t=>t.sch.meta.board===id);
+ check(matches.length,'原理图与 PCB 不属于同一块板');
+ check(matches.length===1,'同一块板关联多份原理图，请先核对工程绑定');
+ const [{folder,path,config,sch,entriesHere}]=matches;
+ check(choices.filter(t=>t.sch.uuid===sch.uuid).length===1,'原理图标识重复');
+ check(entriesHere.length>1,'缺少原理图图页');
+ const files=entriesHere.map(e=>{
+  if(e.name===config.name)return config;
+  check(/\.esch2$/i.test(e.name),'原理图目录包含未支持的文件');
+  return readText(path,e.name);
  });
- const configs=files.filter(f=>/\.ecfg$/i.test(f.name));
- check(configs.length===1&&files.length>1,'缺少唯一的原理图配置或图页');
- const sch=document(configs[0].text,'SCH'),pcb=document(src,'PCB');
- check(typeof sch.meta.board==='string'&&sch.meta.board&&sch.meta.board===pcb.meta.board,'原理图与 PCB 不属于同一块板');
- const pages=files.filter(f=>f!==configs[0]).map(f=>{
+ const pages=files.filter(f=>f!==config).map(f=>{
   const {uuid,meta,parts,deleted}=document(f.text,'SCH_PAGE');
   check(meta.schematic===sch.uuid,'图页不属于当前原理图');
   return {uuid,name:f.name,title:meta.title,parts,...(deleted?{deleted:true}:{})};
