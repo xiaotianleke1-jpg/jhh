@@ -1,3 +1,4 @@
+import {guideBands,inspectorScript} from './spine-page.mjs'
 import {readFileSync} from 'node:fs'
 export function chainPage(plan,verified){
  const {choice,bank,options,conflicts,defaultSet,shortSet,env,summary}=plan
@@ -7,7 +8,8 @@ export function chainPage(plan,verified){
  }))
  const tracks=env.copper.filter(t=>t.type!=='ARC').map(t=>[t.a,t.b,t.r,!!t.via])
  const payload={base,pads,tracks,summary,bounds:env.bounds,verified,names:bank.map(t=>t.name),
-  options:verified?options.map((arr,i)=>[arr[selection[i]]]):options,
+  options:options.map((arr,i)=>(verified?[arr[selection[i]]]:arr).map(o=>({...o,bands:guideBands(o,env.rule)}))),
+  prior:plan.priorSet,
   selection:verified?selection.map(()=>0):selection,conflicts:verified?[]:conflicts,defaultSet,shortSet}
- return readFileSync(new URL('./chains.html',import.meta.url),'utf8').replace('/*DATA*/',()=>JSON.stringify(payload).replaceAll('<','\\u003c'))
+ return readFileSync(new URL('./chains.html',import.meta.url),'utf8').replace('/*INSPECTOR*/',()=>inspectorScript).replace('/*DATA*/',()=>JSON.stringify(payload).replaceAll('<','\\u003c'))
 }

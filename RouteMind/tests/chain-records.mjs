@@ -61,7 +61,8 @@ function run(dir,tag){
  // their raw board data. Require the released default to store it too.
  if(tag==='parallel'||saved.coverage)assert.deepEqual(v,saved)
  else{const {coverage,...previous}=v;assert.deepEqual(previous,saved)}
- if(tag==='parallel')assert.deepEqual(choice.selection,plan.defaultSet)
+ // These three captures use the selection policy before shared centerlines.
+ if(tag==='parallel')assert.deepEqual(choice.selection,plan.priorSet)
  if(tag==='manual')assert.equal(read('report').mode,'request')
  assert.deepEqual(v.drc,[40,0,0]);assert.deepEqual(v.opens,[32,0,0])
  assert.deepEqual(v.electrical.errors,[0,0]);assert.equal(v.electrical.warnings,151)

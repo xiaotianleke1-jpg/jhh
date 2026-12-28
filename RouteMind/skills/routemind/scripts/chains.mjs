@@ -101,7 +101,7 @@ export function chainOptions(evidence){
 
 export function chainPlan(src,data,sch,request){
  const evidence=cornerEvidence(src,data,sch),{b,p}=evidence
- const {bank,rule,pads,env,options,conflicts,defaultSet,shortSet}=chainOptions(evidence),{width,layer}=rule
+ const {bank,rule,pads,env,options,conflicts,defaultSet,shortSet,priorSet}=chainOptions(evidence),{width,layer}=rule
  const selection=request?.selection??defaultSet
  check(compatible(options,conflicts,selection),'组合有跨对冲突或超出可选范围')
  const routes=bank.flatMap((q,i)=>options[i][selection[i]].routes)
@@ -120,5 +120,5 @@ export function chainPlan(src,data,sch,request){
  const coverage=bank.map(({name},i)=>({name,...options[i][selection[i]].coverage}))
  const summary={rule:rule.rule,limit:rule.limit,width,gap:rule.gap,layer,pairs:bank.length,pads:pads.length,coverage,
   options:options.map(t=>t.length),added:ids.length,drc:p.errors.length,ratlines:p.rats.length}
- return {evidence,bank,env,summary,choice,defaultSet,shortSet,options,conflicts,candidate,ids}
+ return {evidence,bank,env,summary,choice,defaultSet,shortSet,priorSet,options,conflicts,candidate,ids}
 }

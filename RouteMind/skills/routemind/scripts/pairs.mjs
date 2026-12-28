@@ -53,7 +53,7 @@ function parallel(x,y){
   const gap=Math.abs((y.a[0]-x.a[0])*dy-(y.a[1]-x.a[1])*dx)-x.r-y.r;
   return {lo,hi,gap};
 }
-export function overlap(a,b,limits){
+export function overlap(a,b,limits,visit){
   let sum=0;
   for(const s of a){
     const ranges=[];
@@ -64,7 +64,9 @@ export function overlap(a,b,limits){
     }
     let end=0;
     for(const {lo,hi} of ranges.sort((a,b)=>a.lo-b.lo)){
-      sum+=Math.max(0,hi-Math.max(end,lo));end=Math.max(end,hi);
+      const start=Math.max(end,lo);
+      if(visit&&hi>start)visit(s,start,hi);
+      sum+=Math.max(0,hi-start);end=Math.max(end,hi);
     }
   }
   return sum;

@@ -31,19 +31,19 @@ footer{padding:14px;background:#e4eaee;border-radius:10px}
 <header class="flex"><div><h1>多焊盘差分布线</h1><p id="headline" class="muted"></p></div><span id="state"></span></header>
 <section>
 <figure>
-<nav><button id="fit">全部</button><button id="focus">当前差分对</button><button id="before" aria-pressed="false">只看飞线</button><button id="ref" aria-pressed="false">叠加推荐</button><button id="plus" aria-label="放大">＋</button><button id="minus" aria-label="缩小">−</button></nav>
+<nav><button id="fit">全部</button><button id="focus">当前差分对</button><button id="before" aria-pressed="false">只看飞线</button><button id="ref" aria-pressed="false">叠加推荐</button><button id="bands" aria-pressed="false">并排区段</button><button id="jump">定位最长未并排段</button><button id="plus" aria-label="放大">＋</button><button id="minus" aria-label="缩小">−</button></nav>
 <svg id="map" viewBox="0 0 800 600" role="img" aria-label="焊盘、邻线和多对差分路径的局部示意图">
 <defs><pattern id="grid" patternUnits="userSpaceOnUse" width="28" height="28"><circle cx="2" cy="2" r="1" fill="#294250"/></pattern></defs>
 <rect width="800" height="600" fill="url(#grid)"/><g id="scene"></g></svg>
-<figcaption><p id="hint"></p>亮色为目标网络，灰蓝为原有走线、焊盘和过孔。拖动平移，滚轮缩放。焊盘按外形近似显示，图中省略弧线、铺铜及部分避让区。</figcaption>
+<figcaption><p id="legend" hidden>当前对 · 橙色为未并排段，青色为近距平行段，白色细线标出接近设定净距的部分。仅供几何复核。</p><p id="hint"></p>亮色为目标网络，灰蓝为原有走线、焊盘和过孔。拖动平移，滚轮缩放。焊盘按外形近似显示，图中省略弧线、铺铜及部分避让区。</figcaption>
 </figure>
 <aside>
 <h2>选择差分对</h2><div id="pairs"></div>
-<div id="controls"><div class="flex"><label for="path">本对路径</label><div class="flex"><button id="short">整组偏短</button><button id="reset">整组偏平行</button></div></div>
+<div id="controls"><div class="flex"><label for="path">本对路径</label><div class="flex"><button id="prior">旧版推荐</button><button id="short">整组偏短</button><button id="reset">整组偏平行</button></div></div>
 <select id="path"></select><p id="why" class="muted"></p></div>
 <div id="results" hidden></div>
 <div class="flex"><strong id="skew"></strong><small id="limit"></small></div>
-<p id="coverage" class="muted"></p><div id="legs"></div><p class="muted">按飞线推断串接顺序。点击焊盘编号查看局部。</p>
+<p id="coverage" class="muted"></p><p id="nominal" class="muted"></p><div id="legs"></div><p class="muted">按飞线推断串接顺序。点击焊盘编号查看局部。</p>
 <p id="total"></p>
 <div id="export"><button id="save">导出整组布线请求</button>
 <p class="muted">切换路径只调整当前差分对。用同一输入工程执行导出的请求，允许重铺与复检。</p></div>
@@ -84,7 +84,13 @@ function whole(){
 function focus(){
  highlight=true;mark=null;center(value(index).routes.flatMap(r=>r.path),74);paint()
 }
+/*INSPECTOR*/
+const inspector=pitchInspector(()=>{
+ const t=value(index)
+ return {bands:t.bands,routes:t.routes,nominal:t.pitch.share}
+},s.gap,()=>{before=false;overlay=false;focus()},points=>{center(points,50);paint()})
 function paint(){
+ inspector.sync()
  const {x,y,k}=view,scene=get('scene')
  scene.replaceChildren()
  scene.setAttribute('transform','translate(400 300) scale('+k+' '+(-k)+') translate('+(-x)+' '+(-y)+')')
@@ -103,6 +109,7 @@ function paint(){
   for(const k of r.pads)labels.set(k,{i,opacity})
   trace(before?pts:r.path,color(i),before?1.6/k:s.width,opacity,before)
  }))
+ if(!before)inspector.draw(trace,s.width,k)
  if(!before&&overlay)for(const r of d.options[index][d.defaultSet[index]].routes)trace(r.path,'#fff',1.8/k,1,true)
  for(const t of d.pads){
   const [x,y]=t.at,z=labels.get(t.label)
@@ -171,10 +178,12 @@ get('path').onchange=()=>{
 }
 function usePreset(list){sel.splice(0,sel.length,...list);before=false;overlay=false;whole();render()}
 get('reset').onclick=()=>usePreset(d.defaultSet)
+get('prior').hidden=!d.prior
+get('prior').onclick=()=>usePreset(d.prior)
 get('short').onclick=()=>usePreset(d.shortSet)
 get('fit').onclick=whole;get('focus').onclick=focus
-get('before').onclick=()=>{before=!before;overlay=false;paint()}
-get('ref').onclick=()=>{overlay=!overlay;before=false;paint()}
+get('before').onclick=()=>{inspector.off();before=!before;overlay=false;paint()}
+get('ref').onclick=()=>{inspector.off();overlay=!overlay;before=false;paint()}
 function zoom(delta,p={x:400,y:300}){
  const old=view.k
  view.k=Math.min(45,Math.max(.01,old*delta))

@@ -1,5 +1,5 @@
 import {writeFileSync,mkdtempSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {outputBase} from '../skills/routemind/scripts/agent-host.mjs';
 import {join} from 'node:path';
 import {rules,narrow,gap,jam,board} from './fixtures.mjs';
 import {routePads} from '../skills/routemind/scripts/pads.mjs';
@@ -18,7 +18,7 @@ import {repair} from '../skills/routemind/scripts/repair.mjs';
 import {route} from '../skills/routemind/scripts/route.mjs';
 import {review} from '../skills/routemind/scripts/review.mjs';
 import {sha,parseBoard,audit,propose,detour,compare} from '../skills/routemind/scripts/copper.mjs';
-const folder=mkdtempSync(join(tmpdir(),'routemind-'));
+const folder=mkdtempSync(join(outputBase(),'routemind-'));
 const save=(n,s)=>writeFileSync(join(folder,n),typeof s==='string'?s:JSON.stringify(s,null,2));
 console.log('演示数据目录',folder);
 save('rules.json',rules);

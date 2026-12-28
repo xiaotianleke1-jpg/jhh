@@ -10,6 +10,7 @@ import {inspected} from './legacy.mjs'
 import {isolatePours} from './pair-pours.mjs'
 import {sha} from './copper.mjs'
 import {pairScan} from './pairs.mjs'
+import {nominalRange} from './spine.mjs'
 
 const check=(ok,m)=>{if(!ok)throw Error(m)}
 const strip=({projectId,...v})=>v
@@ -107,7 +108,12 @@ function verifyPairRoutes(make,input,data,request,trial,middle,rebuild,raw,poure
   if(choice.selection){
    const {minGapMil,maxGapMil}=summary.coverage[0]
    const scan=pairScan(z.b,{minGapMil,maxGapMil})
-   for(const t of summary.coverage){
+   const rule=plan.head?.rule??plan.env.rule,options=plan.solver?.options??plan.options
+   const nominal=pairScan(z.b,nominalRange(rule.gap))
+   for(const [idx,t] of summary.coverage.entries()){
+    const expected=options[idx][choice.selection[idx]].pitch.outside
+    const free=nominal.pairs.find(g=>g.name===t.name)?.legs.reduce((n,l)=>n+l.unpairedMil,0)
+    check(Math.abs(free-expected)<.000004,'重开后设定净距附近的平行段不一致 '+t.name)
     const legs=scan.pairs.find(g=>g.name===t.name)?.legs
     check(legs?.length===2&&legs.every((l,i)=>Math.abs(l.lengthMil-l.unpairedMil-t.parallelMil[i])<.000003&&
      l.parts===1&&!l.looseEnds.length&&!l.vias&&l.pads===choice.routes.find(r=>r.net===l.net).pads.length),

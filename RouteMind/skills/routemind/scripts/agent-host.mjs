@@ -1,5 +1,5 @@
 import {readFileSync,writeFileSync,readdirSync,realpathSync,mkdirSync,statSync,mkdtempSync} from 'node:fs';
-import {resolve,dirname,extname,basename,join} from 'node:path';
+import {resolve,dirname,extname,basename,join,isAbsolute} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -37,9 +37,18 @@ export function project(input){
   check(schematicSource(root,src)?.digest===schematic?.digest,'原理图已变化，请重新检查');
  }};
 }
+// Only this installation uses the optional local output directory.
+// An explicit --out always takes precedence.
+export function outputBase(){
+ const config=new URL('../../../.jhh-output.local',import.meta.url);
+ let base;
+ try{base=read(config).trim()}catch(e){if(e.code==='ENOENT')return tmpdir();throw e}
+ check(isAbsolute(base)&&statSync(base).isDirectory(),'请检查 .jhh-output.local 中的输出目录');
+ return base;
+}
 export function workspace(out){
  if(out)mkdirSync(resolve(out));
- const root=realpathSync(out||mkdtempSync(join(tmpdir(),'jhh-')));
+ const root=realpathSync(out||mkdtempSync(join(outputBase(),'jhh-')));
  write(join(root,'.gitignore'),'*\n');
  return root;
 }

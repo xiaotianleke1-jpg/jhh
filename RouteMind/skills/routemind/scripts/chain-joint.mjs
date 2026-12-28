@@ -1,6 +1,7 @@
 // Pair the pad-to-pad links and carry signed length imbalance through the
 // whole chain. The shorter leg can make up the difference in a later window.
 import {apart,chainLinks} from './chain-search.mjs'
+import {spineLinks,atPitch} from './spine.mjs'
 import {overlap} from './pairs.mjs'
 const check=(ok,m)=>{if(!ok)throw Error(m)}
 const round=v=>+v.toFixed(6)
@@ -63,7 +64,16 @@ export function linkBank(env,group){
  return group.legs.map(({pads})=>pads.slice(1).map((to,i)=>chainLinks(env,pads[i],to).map(rankLink)))
 }
 export function solveChain(all,rule,occupied=[],parallel=false){
- const stages=windows(all,rule,occupied,parallel)
+ return stitch(windows(all,rule,occupied,parallel),rule)
+}
+function direction(row){
+ const code=t=>{
+  const {a,b}=t.links.at(-1)
+  return Math.sign(b[0]-a[0])*3+Math.sign(b[1]-a[1])
+ }
+ return code(row.a)*10+code(row.b)
+}
+function stitch(stages,rule,turns=false){
  if(stages.some(s=>!s.length))return {stages:stages.map(s=>s.length),options:[]}
  const pitch=rule.width+rule.gap
  let beam=[{steps:[],score:0,delta:0}]
@@ -73,14 +83,18 @@ export function solveChain(all,rule,occupied=[],parallel=false){
    const delta=prefix.delta+row.delta
    if(last&&Math.abs(delta)+.000002>rule.limit)continue
    const score=prefix.score+row.score+(last?Math.abs(delta)*12:0)
-   const bin=bins.get(Math.round(delta*2))
+   const key=turns&&!last?direction(row):0
+   if(!bins.has(key))bins.set(key,new Map())
+   const costs=bins.get(key)
+   const bin=costs.get(Math.round(delta*2))
    if(bin?.length===4&&bin.at(-1).score<=score)continue
    const prev=prefix.steps.at(-1)
    if(prev&&(!smooth(prev.a.links,row.a.links)||!smooth(prev.b.links,row.b.links)))continue
    if(prefix.steps.some(p=>!apart(p.a.links,row.b.links,pitch)||!apart(p.b.links,row.a.links,pitch)))continue
-   bestInBin(bins,{steps:prefix.steps.concat(row),score,delta},4)
+   bestInBin(costs,{steps:prefix.steps.concat(row),score,delta},4)
   }
-  beam=[...bins.values()].flat().sort((a,b)=>a.score-b.score)
+  beam=[...bins.values()].flatMap(m=>[...m.values()].flat()).sort((a,b)=>a.score-b.score)
+  if(turns&&beam.length>2400)beam.length=2400
   if(!beam.length)break
  }
  const options=beam.map(t=>({
@@ -99,7 +113,7 @@ export function compatible(options,conflicts,selection){
   !conflicts.some(([i,a,j,b])=>selection[i]===a&&selection[j]===b)
 }
 
-export function chooseBank(options,conflicts){
+export function chooseBank(options,conflicts,optional=false){
  const order=options.map((_,i)=>i).sort((a,b)=>options[a].length-options[b].length)
  const pick=Array(options.length).fill(-1)
  const blocked=options.map(arr=>arr.map(()=>[]))
@@ -120,6 +134,7 @@ export function chooseBank(options,conflicts){
   }
  }
  search(0,0)
+ if(optional&&!winner)return
  check(winner&&compatible(options,conflicts,winner),'单对可布，但组间路径互相冲突')
  return winner
 }
@@ -135,20 +150,32 @@ export function coverage(sides,rule){
  return {...range,parallelMil:lengths.map(round),share,unpairedMil:round(span-common)}
 }
 
+// Keep the original candidate numbering and comparison preset when a
+// solution is possible without the new paired paths.
+export function priorChoice(options,conflicts,score){
+ const groups=options.map(arr=>arr.filter(t=>!t.spine).map(t=>({score:score(t)})))
+ if(groups.some(g=>!g.length))return
+ const blocked=conflicts.filter(([i,a,j,b])=>a<groups[i].length&&b<groups[j].length)
+ return chooseBank(groups,blocked,true)
+}
+
 export function chainChoices(env,bank){
  const {rule}=env
  const options=bank.map(g=>{
   const links=linkBank(env,g)
   const shortlist=solveChain(links,rule).options.slice(0,16)
-  const candidates=solveChain(links,rule,[],true).options.slice(0,16)
-  check(shortlist.length||candidates.length,'未找到满足间距和长度差的成对路径 '+g.name)
+  const stages=windows(links,rule,[],true)
+  const candidates=stitch(stages,rule).options.slice(0,16)
+  const together=stages.map((rows,i)=>[...spineLinks(env,g,i),...rows].sort((a,b)=>a.score-b.score))
+  const paired=stitch(together,rule,true).options.slice(0,24)
+  check(shortlist.length||candidates.length||paired.length,'未找到满足间距和长度差的成对路径 '+g.name)
   const seen=new Set()
-  return [...shortlist,...candidates].filter(t=>{
+  return [...shortlist,...candidates,...paired].filter(t=>{
    const key=JSON.stringify(t.sides.map(s=>s.path))
    if(seen.has(key))return false
    seen.add(key);return true
   }).map(t=>({
-   coverage:coverage(t.sides,rule),skew:t.skew,links:t.sides.flatMap(s=>s.links),
+   spine:paired.includes(t),pitch:atPitch(t.sides,rule),coverage:coverage(t.sides,rule),skew:t.skew,links:t.sides.flatMap(s=>s.links),
    routes:t.sides.map(({path,length},i)=>{
     const {net,pads}=g.legs[i]
     return {net,pads:pads.map(p=>p.label),path,length,added:length}
@@ -161,10 +188,11 @@ export function chainChoices(env,bank){
    if(!apart(x.links,y.links,rule.width+rule.track))conflicts.push([i,a,j,b])
   }
  }
- const ranked=weight=>chooseBank(options.map(arr=>arr.map(t=>{
-  const length=t.routes.reduce((s,r)=>s+r.length,0)
-  return {score:length+2*t.links.length+24*t.skew+weight*t.coverage.unpairedMil}
- })),conflicts)
+ const cost=(t,weight)=>t.routes[0].length+t.routes[1].length+2*t.links.length+24*t.skew+weight*t.coverage.unpairedMil
+ const ranked=weight=>chooseBank(options.map(arr=>arr.map(t=>({
+  score:cost(t,weight)+(weight?1.25*t.pitch.outside:0)
+ }))),conflicts)
+ const priorSet=priorChoice(options,conflicts,t=>cost(t,2.5))
  const defaultSet=ranked(2.5),shortSet=ranked(0)
- return {options:options.map(arr=>arr.map(({links,...v})=>v)),conflicts,defaultSet,shortSet}
+ return {options:options.map(arr=>arr.map(({links,...v})=>v)),conflicts,defaultSet,shortSet,priorSet}
 }

@@ -70,7 +70,8 @@ function run(dir,tag){
  assert.deepEqual(v,saved)
  const parallel=tag==='combined'
  assert.equal(read('report').mode,parallel?'trial':'request')
- assert.deepEqual(choice.selection,parallel?plan.solver.defaultSet:plan.solver.localSet)
+ // Preserve the exact pre-centerline presets that created these captures.
+ assert.deepEqual(choice.selection,parallel?plan.solver.priorSet:plan.head.priorSet)
  assert.equal(choice.corner,0)
  assert.equal(v.status,'HOLD')
  assert.equal(v.links.length,4);assert.equal(v.links.filter(t=>t.reversed).length,3)

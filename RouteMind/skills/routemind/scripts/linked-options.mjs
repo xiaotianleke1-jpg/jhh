@@ -1,7 +1,8 @@
 // Tune two adjacent bends along their original 45-degree arms. Changes
 // are confined to a single unsplit link between known terminal centers.
 import {apart,segment} from './chain-search.mjs'
-import {compatible,coverage,chooseBank} from './chain-joint.mjs'
+import {compatible,coverage,chooseBank,priorChoice} from './chain-joint.mjs'
+import {atPitch} from './spine.mjs'
 
 const round=n=>+n.toFixed(6)
 const diff=(a,b)=>[b[0]-a[0],b[1]-a[1]]
@@ -73,7 +74,8 @@ export function jointOptions(head,links,tails){
    const metrics=coverage(sides,rule),matched=linkScore(routes,ends)
    const segments=sides.flatMap(s=>s.links)
    const score=round(routes[0].length+routes[1].length+2*segments.length+2.5*metrics.unpairedMil+12*skew)
-   pool.push({routes,origin,change,skew,segments,coverage:metrics,matched,score})
+   pool.push({routes,origin,change,skew,segments,coverage:metrics,matched,score,
+    spine:!!list[origin].spine,pitch:atPitch(sides,rule)})
   }
   for(const [k,t] of list.entries()){
    const {routes}=t
@@ -88,9 +90,13 @@ export function jointOptions(head,links,tails){
     }
    }
   }
-  const kept=pool.filter(t=>!t.change)
-  const adjusted=pool.filter(t=>t.change).sort((a,b)=>a.score-b.score)
-  return kept.concat(adjusted.slice(0,24))
+  const byMethod=paired=>{
+   const group=pool.filter(t=>t.spine===paired)
+   const cost=t=>t.score+(paired?1.25*t.pitch.outside:0)
+   const adjusted=group.filter(t=>t.change).sort((a,b)=>cost(a)-cost(b))
+   return group.filter(t=>!t.change).concat(adjusted.slice(0,24))
+  }
+  return [...byMethod(false),...byMethod(true)]
  })
  const conflicts=[]
  for(const [i,arr] of options.entries())for(let j=0;j<i;j++){
@@ -103,6 +109,8 @@ export function jointOptions(head,links,tails){
  if(options.some(arr=>!arr.length))throw Error('没有同时满足线距与单侧长度差的路径')
  const localSet=options.map((arr,i)=>arr.findIndex(q=>q.origin===head.defaultSet[i]&&!q.change))
  if(!compatible(options,conflicts,localSet))throw Error('单侧方案无法在联合候选中复现')
- const defaultSet=chooseBank(options.map(arr=>arr.map(t=>({score:t.score+160*t.matched.skew}))),conflicts)
- return {options:options.map(arr=>arr.map(({segments,...t})=>t)),conflicts,defaultSet,localSet}
+ const cost=t=>t.score+160*t.matched.skew
+ const priorSet=priorChoice(options,conflicts,cost)
+ const defaultSet=chooseBank(options.map(arr=>arr.map(t=>({score:cost(t)+1.25*t.pitch.outside}))),conflicts)
+ return {options:options.map(arr=>arr.map(({segments,...t})=>t)),conflicts,defaultSet,localSet,priorSet}
 }

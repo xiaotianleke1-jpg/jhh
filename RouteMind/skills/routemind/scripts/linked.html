@@ -22,7 +22,7 @@ figure+figure{border-left:1px solid #27495b}
 h3{font-size:14px;margin:12px 14px 0;color:#d0e9ee}
 svg{flex:1;display:block;width:100%;height:480px;min-height:340px;cursor:grab;touch-action:none}
 svg:active{cursor:grabbing}
-#caption{padding:12px 15px;color:#bcd2df;font-size:13px}
+#caption,#legend{padding:12px 15px;color:#bcd2df;font-size:13px}
 #compare{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:5px;margin:11px 0}
 #compare div{padding:7px;border-radius:7px;background:#eff4f5}
 #compare div:last-child{background:#e1f4ef;color:#0d604e}
@@ -41,20 +41,20 @@ footer{padding:12px 16px;margin-top:14px;background:#e3ebef;border-radius:9px}
 <div id="tabs"></div>
 <section>
 <div id="panels">
-<nav><button id="fit">全部通道</button><button id="focus">当前通道</button><button id="bare">只看断点</button><button id="overlay">对照单侧方案</button></nav>
+<nav><button id="fit">全部通道</button><button id="focus">当前通道</button><button id="bare">只看断点</button><button id="overlay">对照单侧方案</button><button id="bands" aria-pressed="false">并排区段</button><button id="jump">定位最长未并排段</button></nav>
 <div class="panes">
 <figure><h3 id="first"></h3><svg id="front" role="img" aria-label="多焊盘路径" viewBox="0 0 520 480"></svg></figure>
 <figure><h3 id="second"></h3><svg id="back" role="img" aria-label="转角补线" viewBox="0 0 310 500"></svg></figure>
 </div>
-<p id="caption"></p>
+<p id="caption"></p><p id="legend" hidden>当前对 · 橙色为未并排段，青色为近距平行段，白色细线标出接近设定净距的部分。仅供几何复核。</p>
 </div>
 <aside>
 <div class="flex"><h2 id="metric"></h2><small>单位 mil</small></div>
 <div id="compare"></div>
 <div id="pins"></div>
-<p id="mapping" class="sub"></p>
+<p id="mapping" class="sub"></p><p id="nominal" class="sub"></p>
 <div id="controls">
-<div class="flex"><button id="local">分别选路</button><button id="auto">联合补偿</button></div>
+<div class="flex"><button id="prior">旧版联合</button><button id="local">分别选路</button><button id="auto">联合补偿</button></div>
 <label for="upper">当前通道的多焊盘路径</label><select id="upper"></select>
 <label for="lower">所有通道的折角位置</label><select id="lower"></select>
 <p class="sub" id="tuning"></p>
@@ -105,7 +105,17 @@ function fit(all){
   pane.x=x+width/2;pane.y=y+height/2
  })
 }
+/*INSPECTOR*/
+const inspector=pitchInspector(()=>pick(index),d.gap,()=>{
+ bare=false;overlay=false;fit(false);render()
+},points=>{
+ const pane=panes[0],xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+ const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y
+ pane.x=x+w/2;pane.y=y+h/2;pane.k=Math.min(pane.w/(w+40),pane.h/(h+40))
+ paint()
+})
 function paint(){
+ inspector.sync()
  panes.forEach(({svg,x,y,k,w,h},m)=>{
   svg.replaceChildren()
   const group=document.createElementNS('http://www.w3.org/2000/svg','g')
@@ -132,6 +142,7 @@ function paint(){
    trace(points,c,bare?1.6/k:s.layers[m].width,opacity,bare)
    if(m)for(const a of [points[0],points.at(-1)])add('circle',{cx:a[0],cy:a[1],r:Math.max(3,2.1/k),stroke:c,'stroke-width':1.5/k,fill:'#0c212f',opacity})
   }))
+  if(!bare&&!m)inspector.draw(trace,s.layers[0].width,k,side)
   for(const [a,W,H,rounded,th,net,name] of d.boards[m].pads){
    const style=nets.get(net)
    const pad=add('rect',{x:a[0]-W/2,y:a[1]-H/2,width:W,height:H,rx:rounded?Math.min(W,H)/2:0,fill:style?.c??'#38586b',opacity:style?.opacity??1})
@@ -186,11 +197,12 @@ function render(){
 }
 el('upper').onchange=e=>{selected[index]=Number(e.target.value);render()}
 el('lower').onchange=e=>{corner=Number(e.target.value);render()}
-el('bare').onclick=()=>{bare=!bare;overlay=false;paint()}
-el('overlay').onclick=()=>{overlay=!overlay;bare=false;paint()}
+el('bare').onclick=()=>{inspector.off();bare=!bare;overlay=false;paint()}
+el('overlay').onclick=()=>{inspector.off();overlay=!overlay;bare=false;paint()}
 el('focus').onclick=()=>{fit(false);render()}
 el('fit').onclick=()=>{fit(true);render()}
-for(const [id,ids] of [['local',d.local],['auto',d.recommended]])el(id).onclick=()=>{
+el('prior').hidden=!d.prior
+for(const [id,ids] of [['prior',d.prior],['local',d.local],['auto',d.recommended]])el(id).onclick=()=>{
  selected.splice(0,selected.length,...ids);corner=0;bare=false;render()
 }
 for(const pane of panes){
