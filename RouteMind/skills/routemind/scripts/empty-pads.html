@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 空网孔复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f6f5;color:#173f40;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1000px;margin:auto;padding:24px}
+h1{font-size:clamp(22px,4vw,32px);margin:6px 0}h2{font-size:19px;margin:0 0 8px}p{margin:6px 0}
+section,article,aside{background:white;border:1px solid #ceded9;border-radius:10px;margin:14px 0;padding:18px;overflow-wrap:anywhere}
+b,small{color:#136958}aside{background:#fff3dc;color:#714606}article:has(:checked){border-color:#18846f}
+label{cursor:pointer;display:block;margin:10px 0}input{vertical-align:middle;margin:0 8px 2px 0;width:18px;height:18px;accent-color:#127664}
+button{font:inherit;background:#106858;border:1px solid #106858;color:white;padding:8px 14px;border-radius:6px;cursor:pointer}
+button:disabled{cursor:default;background:#dce9e6;color:#466961;border-color:transparent}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:8px 6px;text-align:left;border-bottom:1px solid #d9e5e3}th{background:#eef4f3}
+#progress{padding:9px 12px;position:sticky;top:0;background:#dcefe9}
+footer{overflow-wrap:anywhere;color:#50696a;font-size:13px}
+@media(max-width:570px){main{padding:12px}section,article,aside{padding:12px}tr{display:grid;grid-template-columns:1fr 1fr;padding:6px 0;border-bottom:1px solid #bed8cf}td{padding:3px 0;border:0}td::before{content:attr(data-title);display:block;color:#52706d;font-size:12px}thead{display:none}}
+</style><main>
+<b>jhh　/　封装与钻孔　 ·　待人工复核</b>
+<h1 id="title"></h1><p id="summary"></p>
+<aside id="notice"></aside><section id="checked" hidden><h2>原生复查</h2><p id="result"></p><p id="board"></p><p id="formats"></p></section>
+<section id="hold"><h2>保留原状</h2></section>
+<p id="progress" aria-live="polite"></p><div id="groups"></div>
+<section id="approve"><h2>核实实物后再导出</h2>
+<p>同一封装的实例会一起修改。同步范围包含本地 PCB 和原理图各页内嵌的封装，不改云端库、物料和 3D 模型。</p>
+<label><input type="checkbox" id="agree" autocomplete="off">我已对照实物或规格书，确认所选孔的用途和编号，允许在独立副本同步修改。</label>
+<button id="save" disabled>导出编号试修请求</button>
+<p>将 JSON 拖到 jhh.cmd，选择刚才检查的工程并允许试修。无需重铺。复查后再使用新的飞针清单。</p></section>
+<footer id="id"></footer></main>
+<script>
+const {view:v,verified:z,request:r}=/*DATA*/,q=id=>document.getElementById(id);
+const add=(p,tag,value)=>{const e=document.createElement(tag);e.textContent=value;p.append(e);return e};
+const loc=t=>'('+t.xy.map(n=>n.toFixed(3)).join(', ')+')';
+q('title').textContent=z?'空网孔编号复检结果':'逐组核对空网孔与重复编号';
+q('summary').textContent='原始引脚差异 '+v.differences+' 处。下表列出相关孔位，坐标和孔径单位为 mil。';
+q('notice').textContent=v.warning;
+q('id').textContent='原板指纹　'+v.sha256;
+q('hold').hidden=!v.blocked.length;
+for(const t of v.blocked)add(q('hold'),'p',t.refs.join('、')+'　'+t.reason);
+q('approve').hidden=!!z||!v.groups.length;
+if(z){
+ q('checked').hidden=false;
+ q('result').textContent='双网表引脚差异 '+z.differences.join(' → ')+'，原理图错误 '+z.electrical.errors.join(' → ')+'，警告 '+z.electrical.warnings+' 条。PCB 错误 '+z.drc+' 项，飞线 '+z.ratlines+' 条。';
+ q('board').textContent='修改 '+z.renamed+' 处编号，核对 '+z.probeNames+' 行飞针改名。保留 '+z.pads+' 个焊盘、'+z.drills+' 处钻孔，其余 '+z.unchangedFiles+' 份制版文件未变。';
+ q('formats').textContent='同步 '+z.format.pages+' 张图页，原有 '+z.format.existing+' 项格式错误保留。通道差异 '+z.channels+' 处。';
+}
+const groups=v.groups.map(({fp,kind,refs,items})=>{
+ const card=add(q('groups'),'article',''),split=kind==='split';
+ const saved=r?.edits.find(e=>e.fp===fp);
+ const note={npth:'非金属化圆孔。若仅用于定位，可清空编号。',slots:'金属化槽孔。须先确认无需电气连接，再清空编号。保留金属化和孔形。',split:'两个孔都标成 NC2。请选择应为 NC1 的孔，未确认时请保持原样。'}[kind];
+ add(card,'h2',refs.join('、'));add(card,'p',note);
+ const inputs=[],cells=[];
+ function option(text,value,type){
+  const label=add(card,'label',''),e=add(label,'input','');
+  e.type=type;e.name=fp;e.value=value;e.autocomplete='off';e.checked=false;label.append(text);
+  e.onchange=changed;inputs.push(e);
+ }
+ if(!z){
+  if(split){
+   option('保留两个 NC2，不修改','','radio');
+   items[0].lands.forEach(t=>option('将 '+items[0].ref+' '+loc(t)+' 改为 NC1',t.id,'radio'));
+  }else option('确认仅作机械用途，清空这组孔的编号','clear','checkbox');
+ }else add(card,'b',saved?'已复检':'未选择，保留原状');
+ const table=add(card,'table',''),head=add(add(table,'thead',''),'tr',''),body=add(table,'tbody','');
+ const keys=['位号','PCB 坐标','原编号','孔形及尺寸',z?'复检编号':'预览编号'];
+ keys.forEach(t=>add(head,'th',t));
+ for(const item of items)for(const t of item.lands){
+  const rr=add(body,'tr','');
+  const fields=[item.ref,loc(t),t.num,(t.hole[0]==='ROUND'?'圆孔 ':'槽孔 ')+t.hole.slice(1).join(' × '),''];
+  fields.forEach((x,i)=>{const cell=add(rr,'td',x);cell.dataset.title=keys[i];if(i===4)cells.push({t,cell})});
+ }
+ return ()=>{
+  const active=inputs.find(e=>e.checked)?.value;
+  const action=z?saved:active?{fp,kind,refs,nc1:split?active:null}:null;
+  for(const {t,cell} of cells)cell.textContent=!action?t.num:split?(t.id===action.nc1?'NC1':t.num):'无编号';
+  return action;
+ };
+});
+function refresh(){
+ const edits=groups.map(g=>g()).filter(Boolean);
+ q('progress').textContent=(z?'已复检 ':'已选择 ')+edits.length+' / '+groups.length+' 组封装';
+ q('save').disabled=!!z||!edits.length||!q('agree').checked;
+ return edits;
+}
+function changed(){q('agree').checked=false;refresh()}
+q('agree').onchange=refresh;changed();
+q('save').onclick=()=>{
+ const edits=refresh();if(q('save').disabled)return;
+ const command={action:'repair-empty-pads',sha256:v.sha256,schematic:v.schematic,edits,confirmPhysical:true,mirrorLocal:true};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(command,null,2)],{type:'application/json'}));
+ const a=add(document.body,'a','');a.href=url;a.download='jhh-empty-pads.json';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+</script></html>

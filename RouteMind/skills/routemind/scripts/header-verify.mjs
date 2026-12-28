@@ -6,6 +6,9 @@ import {camInspection} from './cam.mjs';
 import {matchSheets} from './sense-link.mjs';
 import {headerPlan} from './header-plan.mjs';
 import {headerPlots} from './header-plots.mjs';
+import {compareElectrical,compareFormats,checkMirrorDisk} from './footprint-pages.mjs';
+import {nativeBus} from './bus.mjs';
+import {laneMap,laneNets} from './lanes.mjs';
 
 const check=(ok,m)=>{if(!ok)throw Error(m)};
 const withoutId=({projectId,...rest})=>rest;
@@ -53,7 +56,7 @@ export function checkStale(rows,prior,preview,board){
  check(equal(canonical(keep),canonical(prior)),'除目标旧铺铜外出现其他原生违规变化');
  return stale.length;
 }
-export function verifyHeaders(src,data,sch,req,candidate,trial,saved,raw,board,last){
+export function verifyHeaders(src,data,sch,req,candidate,trial,saved,raw,board,last,local){
  check(req,'缺少排针试验请求');
  const plan=headerPlan(src,data,sch,req);
  check(plan.candidate===candidate,'候选文件与移孔试算不符');
@@ -63,6 +66,22 @@ export function verifyHeaders(src,data,sch,req,candidate,trial,saved,raw,board,l
  const middle=camInspection(candidate,trial),final=camInspection(board,last);
  const ids=[old.projectId,middle.proof.projectId,raw.value.target.parentProjectUuid,final.proof.projectId];
  check(ids.every(Boolean)&&new Set(ids).size===ids.length,'需四个独立工程复核排针');
+ let localLibrary;
+ if(plan.mirror){
+  const {next,pages}=plan.mirror;
+  check(local,'缺少原理图封装修订的独立副本记录');
+  for(const disk of [local.trial,local.rebuild,local.poured])checkMirrorDisk(next,disk);
+  const format=compareFormats(local.before,local.after,sch,next,pages);
+  const electrical=compareElectrical(data.pair.value.schDrc,last.pair.value.schDrc,1);
+  check(equal(electrical,compareElectrical(data.pair.value.schDrc,trial.pair.value.schDrc,1)),'移孔试验与重铺结果的原理图检查不同');
+  const nets=[...old.state.b.nets.keys()].some(n=>/^M_(DATA_|DQS_)/.test(n))?laneNets(laneMap(src)):[];
+  if(nets.length){
+   const lengths=(p,d)=>nativeBus(p.state.b,p.state.target,d.bus,nets);
+   const ref=lengths(old,data);
+   check(equal(ref,lengths(middle.proof,trial))&&equal(ref,lengths(final.proof,last)),'移孔影响了内存网络长度');
+  }
+  localLibrary={format,electrical,schematic:next.digest,bus:nets.length};
+ }
  const initial=canonical(old.errors),shape=projected(old.state.host,preview);
  const stale=checkStale(middle.proof.errors,old.errors,preview,plan.board);
  for(const before of [raw.value.before,raw.value.after]){
@@ -77,7 +96,7 @@ export function verifyHeaders(src,data,sch,req,candidate,trial,saved,raw,board,l
   check(!q.rats.length&&equal(old.counts,q.counts)&&equal(shape,sort(q.state.host))&&equal(expected,q.netlist)&&
    equal(input.report.holes,current.report.holes)&&equal(input.report.cases,current.report.cases)&&
    !current.report.unresolved,'焊盘、网表、规则、孔形或其余封装发生变化');
-  const s=matchSheets(report,sch,[],current);
+  const s=matchSheets(report,plan.mirror?.next??sch,[],current);
   check(equal(withoutId(data.pair.value.schematic),withoutId(report.pair.value.schematic))&&
    equal(s.differences,plan.comparison.differences)&&equal(s.aliases,plan.comparison.aliases)&&
    equal(s.channelRefs,sheets.channelRefs)&&!s.headers.length,'原理图、通道或引脚差异未按预期变化');
@@ -90,5 +109,7 @@ export function verifyHeaders(src,data,sch,req,candidate,trial,saved,raw,board,l
   pins:plots.pins,innerClearanceMil:plots.gaps,transient:stale,drc,ratlines:0,
   pinDifferences:[sheets.differences.length,after],aliases:[sheets.aliases.length,plan.comparison.aliases.length],
   poured:{hash:sha(board),outlines:isolated.report.outlines,changed:isolated.report.changed,drc,ratlines:0},
-  warning:'仅供核对缺 9 脚的装配假设。未更换符号、物料、3D 模型和原理图库中的封装，重新同步可能还原旧孔。1 脚孔径和阻焊仍须核查。禁止直接投产。'};
+  ...(localLibrary?{localLibrary}:{}),
+  warning:localLibrary?'本地原理图封装和 PCB 已同步试修。须确认实物缺 9 脚、方向、孔径及阻焊，物料、云端库与 3D 模型未改。禁止直接投产。':
+   '仅供核对缺 9 脚的装配假设。未更换符号、物料、3D 模型和原理图库中的封装，重新同步可能还原旧孔。1 脚孔径和阻焊仍须核查。禁止直接投产。'};
 }

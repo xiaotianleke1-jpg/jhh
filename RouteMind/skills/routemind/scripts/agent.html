@@ -268,7 +268,7 @@ if(t?.type==='rekey-headers'){
 if(t?.poured){
  const a=t.poured;
  $('pourstate').textContent='';
- el($('plan'),'p','重铺后重开　'+a.changed+' / '+a.outlines+' 个铜区更新，剩余 '+a.ratlines+' 条飞线、'+a.drc+' 项 DRC。已核对保留原库的 poured 副本。');
+ el($('plan'),'p','重铺后重开　'+a.changed+' / '+a.outlines+' 个铜区更新，剩余 '+a.ratlines+' 条飞线、'+a.drc+' 项 DRC。'+(t.localLibrary?'已核对更新本地封装的 poured 副本。':'已核对保留原库的 poured 副本。'));
 }
 if(r.regions?.length)el($('plan'),'small','补线预览使用的间距区规则　'+r.regions.map(g=>g.safeRule+' ≥ '+g.clearanceMil+' mil').join('、'));
 for(const c of r.contacts??[])el($('plan'),'small',c.label+'　接口显示孔径 '+c.apiMil+' mil。已核对顶层铜形与无孔飞针记录，附近钻孔和槽孔距焊盘至少 '+c.marginMil+' mil。');
@@ -355,6 +355,16 @@ if(r.groundSymbols&&!r.failed&&(!t||t.groundSymbols)){
   a.count+' 个安装孔的引脚与实体接地焊盘不对应，另有 '+a.ground+' 个地符引用待核对。';
  $('why').textContent=v?'打开 trial 工程和更新后的双网表对照。'+v.warning:'打开「逐孔核对接地引脚和实物焊盘」，选择要修订的图纸实例。普通试修不会改动图纸。';
 }
+if(r.emptyPads&&!r.failed){
+ const a=r.emptyPads;
+ el($('plan'),'p','空网孔可核对 '+a.groups+' 组。'+(a.locked.length?'保留原状的器件有 '+a.locked.join('、')+'。':''));
+ if(t?.type==='repair-empty-pads'){
+  $('title').textContent='空网孔编号已复检';
+  $('result').textContent='双网表引脚差异 '+t.differences.join(' → ')+'，原理图错误 '+t.electrical.errors.join(' → ')+'。PCB 错误仍有 '+t.drc+' 项。';
+  $('why').textContent='请核对 trial 副本和飞针名称。'+t.warning;
+ }
+}
+if(t?.localLibrary)el($('plan'),'p','图页内排针封装已同步，原理图错误 '+t.localLibrary.electrical.errors.join(' → ')+'，保留 '+t.localLibrary.electrical.warnings+' 条警告。');
 $('search').oninput=render;render();
 </script>
 </html>

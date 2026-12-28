@@ -5,6 +5,7 @@ import {lineDistance,sha} from './copper.mjs';
 import {camInspection} from './cam.mjs';
 import {plotStream} from './cam-files.mjs';
 import {matchSheets,comparePins} from './sense-link.mjs';
+import {headerMirror} from './footprint-pages.mjs';
 
 const check=(ok,m)=>{if(!ok)throw Error(m)};
 const key=(...values)=>JSON.stringify(values);
@@ -130,6 +131,14 @@ export function headerPlan(src,data,sch,req){
   comparison.differences.length<sheets.differences.length,'试算后引脚或完整网络端点仍有冲突');
  const candidate=rows.join('\n');
  const preview={sha256:b.digest,schematicHash:sch.digest,candidateHash:sha(candidate),fp,local:target.h.id,items};
- if(req!==undefined)validateSelection(req,preview);
- return {preview,candidate,inspection,expected,sheets,comparison,board};
+ const plan={preview,candidate,inspection,expected,sheets,comparison,board};
+ if(req!==undefined){
+  if(Object.hasOwn(req,'localLibrary')){
+   const {localLibrary,...base}=req;
+   validateSelection(base,preview);
+   plan.mirror=headerMirror(sch,plan);
+   check(equal(plan.mirror.approval,localLibrary),'本地封装图页或修订指纹变化');
+  }else validateSelection(req,preview);
+ }
+ return plan;
 }

@@ -115,6 +115,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
     const pageUuid=(ground||sch.pages.find(p=>!p.deleted&&p.parts.length)||sch.pages.find(p=>!p.deleted))?.uuid;
     check(pageUuid,'没有可读取的原理图页');
     const request={pageUuid,project:tab.parentProjectUuid,pcbUuid:b.uuid,ascii:true};
+    if(sch.checkPins)request.checkSheet=true;
     if(ground){
      const page=sch.files.find(f=>f.name===ground.name);
      check(page,'缺少安装孔图页');
@@ -146,4 +147,22 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch){
  }
  check(read(file)===src,'关闭会话后板图发生变化');
  return {data:capture.data,missing:capture.missing};
+}
+
+export function inspectLibraryPages(root,sch,pages,run=execFileSync){
+ const disk=schematicSource(root,read(join(root,'pcb','PCB.epcb2')));
+ check(disk?.digest===sch.digest,'图纸内容在检查前发生变化');
+ const reports={};
+ for(const uuid of pages){
+  const page=disk.pages.find(p=>p.uuid===uuid&&!p.deleted);
+  check(page&&!Object.hasOwn(reports,uuid),'无效或重复的图页');
+  const path=join(root,'sch',disk.folder,page.name),hash=sha(read(path));
+  const result=JSON.parse(run('lceda-pro',['format','validate','--file',path,'--max-problems','12000'],
+   {encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024,timeout:120000}));
+  const v=result.value;
+  check(result.ok&&v.docs.filter(t=>t.uuid===uuid&&t.docType==='SCH_PAGE').length===1&&sha(read(path))===hash,
+   '图页检查与当前文件不符');
+  reports[uuid]={hash,bytes:v.input.bytes,summary:v.summary,problems:v.problems};
+ }
+ return reports;
 }

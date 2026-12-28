@@ -16,6 +16,9 @@ import {groundPage} from './ground-source.mjs';
 import {groundPlan,groundReview} from './ground-symbols.mjs';
 import {tiePlan,tiePage,checkTieRebuild} from './ties.mjs';
 import {headerPlan} from './header-plan.mjs';
+import {headerMirror,compareFormats} from './footprint-pages.mjs';
+import {inspectLibraryPages} from './agent-host.mjs';
+import {emptyPlan,emptyPage} from './empty-pads.mjs';
 import {verifyHeaders} from './header-verify.mjs';
 import {laneMap,laneNets,laneAudit,lanePage} from './lanes.mjs';
 import {inspected,formatData} from './legacy.mjs';
@@ -71,7 +74,7 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,log=()=>{},connectOnly=false,solver,constraints}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints}={},draftStep=false){
  check(!repour||trial||request||draftStep,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
  const multi=solver?createRequire(import.meta.url)('../../../solver/agent-solver.mjs'):null;
@@ -89,10 +92,17 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  log('读取独立副本，等待嘉立创原生检查');
  const witness=viaProbeNets(b)??(schematic&&b.shapes.some(t=>t.via&&t.net)?
   [b.shapes.find(t=>t.via&&t.net).net]:undefined);
+ const emptyRequest=request?.action==='repair-empty-pads';
+ const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
  const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,
-  sheetId?{...schematic,groundPage:sheetId}:schematic);
+  sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest)?{...schematic,checkPins:true}:schematic);
+ const formatPair=(next,pages,tag)=>{
+  const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
+  save('source/library-formats.json',before);save(tag+'/library-formats.json',after);
+  unchanged();return {before,after};
+ };
  unchanged();
  Object.assign(report,summarize(data.drc,b));
  for(const [key,reason] of Object.entries(missing))report.notes.push({title:'未采集 '+key,reason});
@@ -290,8 +300,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    if(view.sheets){
     const s=view.sheets;
     if(s.headers.length&&(!request||request.action==='rekey-headers')){
-     headers=attempt('排针移孔试算',()=>headerPlan(src,data,schematic).preview);
+     const plan=attempt('排针移孔试算',()=>headerPlan(src,data,schematic));
+     headers=plan?.preview;
      if(headers){
+      view.mirror=attempt('图页内排针封装核对',()=>headerMirror(schematic,plan).approval);
       view.headerPreview=headers;
       report.headerPreview=headers.items.length;
      }
@@ -310,6 +322,17 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
      checked:view.sheets?.groups.filter(g=>g.ok).length,violations:view.violations,...view.stats};
    }
   });
+ }
+ let emptyPads;
+ if(!draftStep&&schematic&&data.pair&&cam&&!report.ratlines&&
+    (emptyRequest||!request&&!trial&&report.localPins?.differences)){
+  emptyPads=attempt('空网焊盘复核',()=>emptyPlan(src,data,schematic,request));
+  const v=emptyPads?.view;
+  if(v&&(v.groups.length||v.blocked.length)){
+   page('empty-pads.html','核对空网孔和重复编号',emptyPage(v));
+   report.emptyPads={groups:v.groups.length,locked:v.blocked.flatMap(t=>t.refs)};
+   if(v.groups.length)report.actions.push({type:'repair-empty-pads',items:v.groups.flatMap(t=>t.refs)});
+  }
  }
  let ground;
  if(sheetId&&data.sheet&&data.pair&&cam&&!report.ratlines){
@@ -467,6 +490,28 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }else if(placement.retry){
     report.notes.push(placement.retry.met?{title:'达到指定范围',reason:'没有超出容差的数据线，无需修改。'}:{title:'长度目标需要调整',reason:'本次没有产生可应用的方案。请打开调整页修改目标后重新选段。'});
    }else if(repour)report.notes.push({title:'选段预览',reason:'尚未替换走线。请在预览中逐线确认后再执行。'});
+  }else if(emptyRequest){
+   try{
+    check(emptyPads?.candidate,'请使用当前原始工程导出的空网焊盘请求');
+    const {candidate,next,pages,view}=emptyPads;
+    save('selected.json',request);unchanged();
+    log('在独立副本核对空网焊盘、图页内封装、孔位和飞针名称');
+    const dest=join(dir,'trial');
+    const last=inspect(dest,meta,candidate,map?laneNets(map):witness,undefined,true,next);
+    for(const [k,v] of Object.entries(last.data))save('trial/host-'+k+'.json',JSON.stringify(v));
+    const disk=project(dest);
+    check(disk.meta===meta,'修订期间工程清单发生变化');
+    const v=emptyPads.verify(disk,last.data);
+    const {before,after}=formatPair(next,pages,'trial');
+    v.format=compareFormats(before,after,schematic,next,pages);
+    disk.unchanged();
+    page('empty-checked.html','复查编号、锁定实例和飞针变更',emptyPage(view,v,request));
+    page('empty-pins.html','核对修订后的网表差异',linkPage(senseAudit(candidate,last.data,disk.schematic)));
+    save('recheck.json',v);report.trial=v;
+    if(repour)report.notes.push({title:'保留铺铜',reason:'本次只改空网编号，几何和铺铜保持不变。'});
+   }catch(e){
+    failure=e;report.failed=true;report.notes.push({title:'空网焊盘复核失败，请勿使用试验文件',reason:message(e)});
+   }
   }else if(groundRequest){
    try{
     check(ground?.candidate,'请使用安装孔复核页中按当前板图和原理图导出的请求');
@@ -755,20 +800,23 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   }else if(request?.action==='rekey-headers'){
    try{
     check(headers&&repour,'排针试验要求完整预览、逐个确认和重铺复核');
-    const {candidate}=headerPlan(src,data,schematic,request);
+    const {candidate,mirror}=headerPlan(src,data,schematic,request);
+    const next=mirror?.next??schematic;
     save('selected.json',request);unchanged();
     const capture=(name,text)=>{
-     const result=inspect(join(dir,name),meta,text,undefined,undefined,true,schematic).data;
+     const result=inspect(join(dir,name),meta,text,mirror&&map?laneNets(map):undefined,undefined,true,next).data;
      for(const [k,v] of Object.entries(result))save(name+'/host-'+k+'.json',JSON.stringify(v));
      unchanged();return result;
     };
     log('试验副本移孔，检查图纸、内层铜区和实钻位置');
     const first=capture('trial',candidate);
-    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,next);
     save('rebuild/repour.json',raw);unchanged();
     const board=isolatePours(candidate,saved,raw,true,true).candidate,last=capture('poured',board);
-    const v=verifyHeaders(src,data,schematic,request,candidate,first,saved,raw,board,last);
-    const view=senseAudit(board,last,schematic);
+    const local=mirror?{...formatPair(next,mirror.pages,'poured'),
+     ...Object.fromEntries(['trial','rebuild','poured'].map(tag=>[tag,project(join(dir,tag)).schematic]))}:undefined;
+    const v=verifyHeaders(src,data,schematic,request,candidate,first,saved,raw,board,last,local);
+    const view=senseAudit(board,last,next);
     view.originalHeaders=senseAudit(src,data,schematic).sheets.headers;
     view.headerPreview=headers;view.verified=v;
     page('headers-checked.html','对照重铺后的排针孔位',linkPage(view));

@@ -36,6 +36,7 @@ label{cursor:pointer}input[type=checkbox]{vertical-align:middle;accent-color:#12
 <div class="bar"><nav><button id="old">原板</button><button id="next">试算孔位</button></nav><b id="result"></b></div>
 <p id="risk"></p>
 <div id="checks"></div>
+<label id="syncChoice" hidden><input type="checkbox" id="syncLocal" autocomplete="off"> 同时修订本地原理图内的封装副本，核对原理图 DRC 和图页格式</label>
 <div class="bar" id="confirm">
 <label><input type="checkbox" id="agree"> 仅按缺 9 脚方案在独立副本试验，我已了解封装变化</label>
 <button disabled id="save">导出试修请求</button>
@@ -52,7 +53,7 @@ label{cursor:pointer}input[type=checkbox]{vertical-align:middle;accent-color:#12
 </section>
 <footer id="hash"></footer>
 <script>
-const {source,drc,ratlines,sheets:s,headerPreview:preview,originalHeaders,verified}=/*DATA*/,$=id=>document.getElementById(id);
+const {source,drc,ratlines,sheets:s,headerPreview:preview,mirror,originalHeaders,verified}=/*DATA*/,$=id=>document.getElementById(id);
 const headers=originalHeaders||s.headers;
 let revised=!!verified,current=headers[0];
 const svg=document.querySelector('svg');
@@ -101,10 +102,18 @@ if(preview){
  $('experiment').hidden=false;
  $('old').onclick=()=>{revised=false;show(current)};
  $('next').onclick=()=>{revised=true;show(current)};
- $('risk').textContent='共用同一封装，须同时处理所有实例。原理图库、物料和 3D 模型保持原样，重新同步可能还原旧孔。禁止直接投产。';
+ const risks=sync=>{
+  $('risk').textContent='共用同一封装，须同时处理所有实例。'+(sync?'同时移动图页封装的焊盘和焊接标记。云端库、符号和 3D 模型保持原样。':'只修改板图，重新同步可能还原旧孔。')+'请核实排针方向、缺脚及两种孔径。禁止直接投产。';
+ };
+ risks(!!verified?.localLibrary);
+ $('syncChoice').hidden=!!verified||!mirror;
  if(verified){
   $('next').textContent='复检孔位';$('confirm').remove();$('checks').remove();
   $('result').textContent='引脚差异 '+verified.pinDifferences.join(' → ')+' 条　·　内层避让 '+verified.innerClearanceMil.join(' / ')+' mil';
+  if(verified.localLibrary){
+   const m=verified.localLibrary;
+   $('result').textContent+='　·　原理图错误 '+m.electrical.errors.join(' → ')+'，警告 '+m.electrical.warnings+'，保留图页格式错误 '+m.format.existing+' 项。';
+  }
   $('summary').textContent+='　·　下表为重铺后的结果';
  }else{
   $('result').textContent='需确认 '+headers.length+' 个实例';
@@ -112,11 +121,14 @@ if(preview){
    const label=add($('checks'),'label',''),el=add(label,'input','');el.type='checkbox';label.append(' '+h.ref);
    el.onchange=()=>{revised=true;show(h)};return el;
   });
+  $('syncLocal').checked=false;
+  $('syncLocal').onchange=()=>{risks($('syncLocal').checked);$('agree').checked=false};
   const ready=()=>$('agree').checked&&inputs.length===preview.items.length&&inputs.every(t=>t.checked);
   $('experiment').onchange=()=>{$('save').disabled=!ready()};
   $('save').onclick=()=>{
    if(!ready())return;
    const request={action:'rekey-headers',...preview,acceptFootprintChange:true,trialOnly:true};
+   if(mirror&&$('syncLocal').checked)request.localLibrary=mirror;
    const a=document.createElement('a');a.download='headers.json';
    a.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}));
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);

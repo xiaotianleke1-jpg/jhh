@@ -1,0 +1,69 @@
+{
+  "sample": "X86-PC / 4 layers",
+  "status": "HOLD",
+  "assumptions": [
+    "G7 slots and unplated holes have no electrical role",
+    "One of two NC2 holes was selected as NC1 for testing only",
+    "The fitted USB headers have position 9 missing and pin 2 on the pin 1 supply"
+  ],
+  "emptyPads": {
+    "instances": 4,
+    "renamed": 11,
+    "probeNames": 22,
+    "unchangedFiles": 17,
+    "pinDifferences": [
+      16,
+      11
+    ],
+    "electrical": {
+      "errors": [
+        2,
+        1
+      ],
+      "warnings": 151,
+      "floating": 736
+    },
+    "formats": {
+      "pages": 9,
+      "existing": 551
+    },
+    "pads": 6507,
+    "tracks": 37148
+  },
+  "headers": {
+    "moved": 2,
+    "transient": 8,
+    "rebuilt": 94,
+    "pinDifferences": [
+      11,
+      1
+    ],
+    "electrical": {
+      "errors": [
+        1,
+        0
+      ],
+      "warnings": 151,
+      "floating": 736
+    },
+    "formats": {
+      "pages": 1,
+      "existing": 38
+    },
+    "innerClearanceMil": [
+      5.099,
+      5.099
+    ],
+    "fabricationFiles": 18,
+    "probeRows": 7615
+  },
+  "final": {
+    "drills": 5659,
+    "memoryLengths": 160,
+    "pcbErrors": 1,
+    "ratlines": 0,
+    "outstanding": "Import Changes, one locked PCIe pad with no schematic pin",
+    "channelDifferences": 14,
+    "hardwareValidated": false
+  }
+}
