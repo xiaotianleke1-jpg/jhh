@@ -4,7 +4,9 @@ import {isDeepStrictEqual as eq} from 'node:util'
 import {readFileSync} from 'node:fs'
 import {parseBoard,sha,lineDistance} from './copper.mjs'
 import {plotStream,fileDigests} from './cam-files.mjs'
-import {verifyHoleTrial} from './stitch-spacing.mjs'
+import {drawnTracks} from './terminal-plots.mjs'
+import {viaField,fieldLimit} from './via-field.mjs'
+import {verifyHoleTrial,fieldLabels} from './stitch-spacing.mjs'
 import {inside,copperRegions} from './pour-region.mjs'
 import {spacingScope,spread,samePolygon,verifiedCopperSnapshot,spacingPlan,drillOverlaps,padBound} from './stitch-spacing.mjs'
 const check=(v,m)=>{if(!v)throw Error(m)}
@@ -277,12 +279,52 @@ export function lockedOptions(s,plan){
   overlapCount:plan.overlaps.length,jobs,blocked}
 }
 
+// Match each contact to an independently drawn, unique copper stroke.
+// Some jobs include multiple contacts on the same track.
+function trackEvidence(s){
+ const plots=new Map(),known=new Set()
+ return tracks=>{
+  for(const t of tracks){
+   if(known.has(t.id))continue
+   const rel=p=>p.map((v,i)=>v-s.origin[i])
+   const hit=(a,q)=>dist(rel(a),q.map(n=>n/2540))<.001
+   if(!plots.has(t.layer))plots.set(t.layer,drawnTracks(s.layers.get(t.layer)))
+   const match=plots.get(t.layer).filter(f=>!f.arc&&Math.abs(f.tool/.0254-t.width)<.001&&
+    (hit(t.a,f.at)&&hit(t.b,f.to)||hit(t.b,f.at)&&hit(t.a,f.to)))
+   check(match.length===1,'接触走线与铜层曝光不能唯一对应 '+t.id)
+   known.add(t.id)
+  }
+ }
+}
+function fieldScope(s,solids){
+ const inspect=spacingScope(s,{allowLocked:true,solids,traceProof:true}),confirm=trackEvidence(s)
+ return (v,q)=>{
+  const proof=inspect(v,q)
+  confirm(proof.tracks)
+  return proof
+ }
+}
+export function fieldOptions(s,plan){
+ const options=viaField(s,plan,fieldScope(s,lockedSolids(s)))
+ const labels=fieldLabels(s.b,s.rows,options.jobs.flatMap(j=>j.changes))
+ options.serial=Object.fromEntries(options.jobs.flatMap(j=>[...j.changes,...j.anchors].map(t=>
+  [t.id,labels.get(t.id).split(': ').at(-1)])))
+ // Keep the display context outside the per-job requests. Only show actual
+ // neighboring drill coordinates. Slots have orientation-specific geometry.
+ const coords=s.holes.concat(s.np).filter(t=>!t.slot).map(t=>({a:t.xy.map((n,i)=>n+s.origin[i]),d:t.diameter}))
+ options.nearby=options.jobs.map(j=>{
+  const sites=[...j.changes.map(t=>t.from),...j.anchors.map(t=>t.xy)]
+  return coords.filter(t=>sites.some(x=>dist(x,t.a)<t.d/2+34)&&sites.every(x=>dist(x,t.a)>.001))
+ })
+ return options
+}
 // Bind the complete per-group proposal, not just a list of selected IDs.
 export function lockTicket(plan,keys){
  const selected=plan.jobs.filter(t=>keys.includes(t.key))
  check(keys.length&&selected.length===keys.length,'未选择可处理的锁定孔组')
  return {action:'review-locked-vias',sha256:plan.sha256,sheets:plan.sheets,copyOnly:true,
   acceptPositionChanges:selected.some(t=>t.kind==='shift'),acceptStackRemoval:selected.some(t=>t.kind==='stack'),
+  ...(plan.field?{field:true,acceptTraceReview:selected.some(j=>j.changes.some(c=>c.tracks.length))}:{}),
   reviewed:selected.map(t=>({key:t.key,digest:t.digest}))}
 }
 export function chooseLocked(src,plan,request){
@@ -303,7 +345,8 @@ export function chooseLocked(src,plan,request){
     nearStack([keep,v])
     rows[v.index]=null
    }else{
-    check(job.kind==='shift'&&dist(t.from,t.to)<=5,'移动量超出范围')
+    const field=job.method==='field'
+    check(field===!!plan.field&&job.kind==='shift'&&dist(t.from,t.to)<=(field?fieldLimit(v):5),'移动量超出范围')
     const row=rows[v.index]
     rows[v.index]=row.slice(0,row.indexOf('||')+2)+JSON.stringify({...v.value,centerX:t.to[0],centerY:t.to[1]})+'|'+(row.endsWith('\r')?'\r':'')
    }
@@ -347,7 +390,9 @@ function verifyLockedSites(left,right,jobs){
  const drops=jobs.flatMap(t=>t.drop),stacks=jobs.filter(t=>t.kind==='stack'),removed=new Set(drops.map(c=>c.id))
  const shifted=new Map(jobs.flatMap(j=>j.changes.map(t=>[t.id,t])))
  check(left.vias.length===right.vias.length+removed.size&&removed.size===drops.length,'过孔数量变化不符')
- const solids=lockedSolids(right),regions=planes(right),reverse=spacingScope(right,{allowLocked:true,solids})
+ const field=jobs.some(j=>j.method==='field')
+ check(!field||jobs.every(j=>j.method==='field'&&j.kind==='shift'&&!j.drop.length),'密集孔组应单独核对')
+ const solids=lockedSolids(right),regions=planes(right),reverse=field?fieldScope(right,solids):spacingScope(right,{allowLocked:true,solids})
  let fillLinks=0
  for(const v of left.vias){
   const w=right.b.items.get(v.id),m=shifted.get(v.id)
@@ -358,7 +403,7 @@ function verifyLockedSites(left,right,jobs){
    continue
   }
   check(w.value.locked&&eq(w.value,{...v.value,centerX:m.to[0],centerY:m.to[1]}),'移孔属性不符')
-  check(eq(reverse(w,m.from),{layers:m.layers,extra:m.extra}),'原始和当前实心铜区连接不一致 '+m.id)
+  check(eq(reverse(w,m.from),{layers:m.layers,extra:m.extra,...(field?{tracks:m.tracks}:{})}),'重开后铜区或走线接触变化 '+m.id)
   fillLinks+=m.extra.length
  }
  const overlaps=drillOverlaps(left.vias),after=drillOverlaps(right.vias)
@@ -380,15 +425,17 @@ function verifyLockedSites(left,right,jobs){
   lockedAfter:right.vias.filter(v=>v.value.locked).length,
   removed:drops.length,sites:stacks.length,retained:stacks.map(t=>[t.net,t.keep.id,t.contacts.layers]),
   overlapCounts:[overlaps.length,after.length],fixedFiles:Object.keys(a).length,fillLinks,fixedMarks,
-  warning:'仅在副本中按组试算锁定过孔。保留孔仍锁定。合并会改变钻孔数量，须复核设计意图、回流、时序、过孔工艺和载流，不能直接投产。'}
+  ...(field?{field:true,withTraces:[...shifted.values()].filter(t=>t.tracks.length).length,
+   traceCount:new Set([...shifted.values()].flatMap(t=>t.tracks.map(q=>q.id))).size}:{}),
+  warning:field?'密集孔组仍锁定，未改走线、孔径或孔数。须复核回流、铜区、工艺与载流，不能直接投产。':'仅在副本中按组试算锁定过孔。保留孔仍锁定。合并会改变钻孔数量，须复核设计意图、回流、时序、过孔工艺和载流，不能直接投产。'}
 }
 export function verifyLocked(src,data,sch,request,saved,raw,isolated,last){
  const plan=spacingPlan(src,data,sch)
- const options=lockedOptions(verifiedCopperSnapshot(parseBoard(src),data),plan)
+ const options=(request.field===true?fieldOptions:lockedOptions)(verifiedCopperSnapshot(parseBoard(src),data),plan)
  const selection=chooseLocked(src,options,request)
  return verifyHoleTrial(src,data,sch,plan,selection,saved,raw,isolated,last,verifyLockedSites)
 }
 export function lockedPage(plan,verified){
  const text=JSON.stringify({...plan,verified}).replaceAll('<','\\u003c')
- return readFileSync(new URL('./locked-options.html',import.meta.url),'utf8').replace('/*DATA*/',()=>text)
+ return readFileSync(new URL(plan.field?'./via-field.html':'./locked-options.html',import.meta.url),'utf8').replace('/*DATA*/',()=>text)
 }

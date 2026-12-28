@@ -7,7 +7,7 @@ import {project,workspace,inspectCopy,repourCopy,routeBlankCopy,write,json} from
 import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.mjs';
 import {guideSource,verifyGuide} from './blank-guide.mjs';
 import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
-import {lockedOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
+import {lockedOptions,fieldOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
 import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from './track-ends.mjs';
 import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
 import {repourOpenByte} from './agent-host.mjs';
@@ -138,7 +138,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
  const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,
-  doEnd&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
+  (doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
   save('source/library-formats.json',before);save(tag+'/library-formats.json',after);
@@ -350,11 +350,23 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    if(spacing.jobs.length)report.actions.push({type:'space-stitches',items:spacing.jobs.map(t=>t.key)});
    page('stitch-spacing.html','按网络查看孔距、重合孔与移孔方案',spacingPage(spacing));
    if(spacing.locked&&!doSpace&&!trial){
-    lockedChoices=attempt('锁定孔逐组复核',()=>lockedOptions(verifiedCopperSnapshot(b,data),spacing));
-    if(lockedChoices){
-     const jobs=lockedChoices.jobs;
-     report.lockedChoices={groups:jobs.length,stacks:jobs.filter(j=>j.kind==='stack').length};
-     page('locked-options.html','逐组核对锁定孔、重复钻孔和引线',lockedPage(lockedChoices));
+    const state=attempt('锁定孔铜层检查',()=>verifiedCopperSnapshot(b,data));
+    if(state&&!request?.field){
+     lockedChoices=attempt('锁定孔逐组复核',()=>lockedOptions(state,spacing));
+     if(lockedChoices){
+      const jobs=lockedChoices.jobs;
+      report.lockedChoices={groups:jobs.length,stacks:jobs.filter(j=>j.kind==='stack').length};
+      page('locked-options.html','逐组核对锁定孔、重复钻孔和引线',lockedPage(lockedChoices));
+     }
+    }
+    if(state&&(!request||request.field===true)){
+     log('检查密集孔阵列、固定引线和其他钻孔，搜索多个移动方向');
+     const field=attempt('密集孔组与固定引线',()=>fieldOptions(state,spacing));
+     if(field?.jobs.length){
+      report.viaField={groups:field.jobs.length,pairs:field.jobs.reduce((a,j)=>a+j.pairs.length,0)};
+      page('via-field.html','按层核对密集孔阵列、引线接触和孔距',lockedPage(field));
+      if(doLocked)lockedChoices=field;
+     }
     }
    }
   }
@@ -742,7 +754,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    save('rebuild/repour.json',raw);unchanged();
    const {candidate:isolated}=isolatePours(selection.candidate,saved,raw,true,true,true);
    log('独立重开，逐孔核对孔位、钻孔文件、全部铜层曝光和剩余报错');
-   const last=inspect(join(dir,'poured'),meta,isolated,data.bus.value.lengths.map(t=>t.net),undefined,true,schematic).data;
+   const last=inspect(join(dir,'poured'),meta,isolated,data.bus.value.lengths.map(t=>t.net),undefined,true,
+    doLocked&&request.field?{...schematic,compareNets:true}:schematic).data;
    for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
    const v=(doLocked?verifyLockedTrial:verifySpacing)(src,data,schematic,selection.request,saved,raw,isolated,last);
    if(doLocked)page('locked-checked.html','查看锁定孔复检和保留的接触层',lockedPage(lockedChoices,v));

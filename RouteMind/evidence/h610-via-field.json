@@ -1,0 +1,135 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "sample": "H610, original imported six-layer project, no injected faults",
+  "assumptions": [
+    "Public sample only. All 16 sense contacts intentionally shorted. Third probe points may be removed. Not evidence of user or designer approval.",
+    "Only for a disposable public H610 test copy. Assumed 4 drill stacks redundant and 42 groups eligible for locked-position changes. No claim of designer approval or production readiness.",
+    "Public test copy only. Assumed permission to try one locked endpoint. Separate channel ID control. Trial rejected due to changed copper.",
+    "Disposable public copy only. Modelled explicit acceptance of the exact local positive pour change after the strict rejection. No design or production approval.",
+    "Public test copy only. Assumed review of 26 locked via groups and fixed traces. No electrical, thermal, or manufacturing approval."
+  ],
+  "candidate": "53b6054b321776b27cff8b6981ec0dc23787c11f3ec9f8566b9f43f7baca71f6",
+  "groups": 26,
+  "blocked": 172,
+  "byNet": [
+    {
+      "net": "+3.3VA",
+      "groups": 2,
+      "moved": 2,
+      "cleared": 4
+    },
+    {
+      "net": "+3V3_DUAL",
+      "groups": 4,
+      "moved": 7,
+      "cleared": 10
+    },
+    {
+      "net": "+5V_DUAL",
+      "groups": 5,
+      "moved": 7,
+      "cleared": 10
+    },
+    {
+      "net": "+VCCIN_AUX_CPU",
+      "groups": 1,
+      "moved": 1,
+      "cleared": 2
+    },
+    {
+      "net": "+VCCPRIM_1P8V",
+      "groups": 1,
+      "moved": 1,
+      "cleared": 1
+    },
+    {
+      "net": "+VCCPRIM_P82V",
+      "groups": 1,
+      "moved": 2,
+      "cleared": 3
+    },
+    {
+      "net": "GND",
+      "groups": 1,
+      "moved": 1,
+      "cleared": 1
+    },
+    {
+      "net": "P5V_A",
+      "groups": 1,
+      "moved": 1,
+      "cleared": 2
+    },
+    {
+      "net": "VCC12",
+      "groups": 5,
+      "moved": 16,
+      "cleared": 20
+    },
+    {
+      "net": "VCC3_3",
+      "groups": 3,
+      "moved": 4,
+      "cleared": 3
+    },
+    {
+      "net": "VCC5",
+      "groups": 2,
+      "moved": 2,
+      "cleared": 4
+    }
+  ],
+  "tracks": 32427,
+  "untouched": 6596,
+  "measuredPairs": 156,
+  "measuredNets": 160,
+  "retainedNetDifferences": 1064,
+  "metrics": {
+    "type": "review-locked-vias",
+    "status": "HOLD",
+    "source": "1746be82b66cf99308ed26dde44aa746ba41c6c224166cbc762af4d0cba2cc25",
+    "hash": "3bd7445b37910a24b1a5a6a48c316a6e75cd476ff4cdb52e35cbe2990babd33f",
+    "changed": 44,
+    "holes": [
+      836,
+      776
+    ],
+    "drc": [
+      837,
+      777
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "minimumMil": 11.9521,
+    "ruleMil": 11.8,
+    "maxTravelMil": 8,
+    "overlaps": 0,
+    "fixed": 820,
+    "other": 7,
+    "layers": 6,
+    "drills": 6640,
+    "viaFlashes": 39840,
+    "links": 91,
+    "transient": 203,
+    "pours": 109,
+    "formatErrors": 1380,
+    "warning": "密集孔组仍锁定，未改走线、孔径或孔数。须复核回流、铜区、工艺与载流，不能直接投产。",
+    "lockedBefore": 6354,
+    "lockedAfter": 6354,
+    "removed": 0,
+    "sites": 0,
+    "retained": [],
+    "overlapCounts": [
+      0,
+      0
+    ],
+    "fixedFiles": 12,
+    "fillLinks": 30,
+    "fixedMarks": 7774,
+    "field": true,
+    "withTraces": 15,
+    "traceCount": 21
+  }
+}

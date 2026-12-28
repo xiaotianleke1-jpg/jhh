@@ -418,9 +418,13 @@ if(r.lockedChoices&&!r.failed&&!t){
  const c=r.lockedChoices
  el($('plan'),'p','锁定孔另有 '+c.groups+' 组可核对，其中 '+c.stacks+' 组涉及重合钻孔。普通试修不会处理锁定孔。')
 }
+if(r.viaField&&!r.failed&&!t){
+ el($('plan'),'p','密集孔方案可复核 '+r.viaField.groups+' 组，预计减少 '+r.viaField.pairs+' 项孔距冲突。与普通锁定孔方案独立处理，结果不能叠加。')
+}
 if(t?.type==='review-locked-vias'&&!r.failed){
- $('title').textContent='锁定孔试修已重铺复检'
- $('result').textContent='移动 '+t.changed+' 个孔，合并 '+t.removed+' 条过孔记录。孔距报错 '+t.holes.join(' → ')+'，重叠钻孔 '+t.overlapCounts.join(' → ')+'。'
+ $('title').textContent=t.field?'密集孔阵列已重铺复检':'锁定孔试修已重铺复检'
+ $('result').textContent=t.field?'移动 '+t.changed+' 个孔，保留 '+t.traceCount+' 条接触走线。孔距报错 '+t.holes.join(' → ')+'，PCB 总报错 '+t.drc.join(' → ')+'。':
+  '移动 '+t.changed+' 个孔，合并 '+t.removed+' 条过孔记录。孔距报错 '+t.holes.join(' → ')+'，过孔之间的钻孔重叠 '+t.overlapCounts.join(' → ')+'。'
  $('why').textContent='查看 poured 副本。'+t.warning
 }
 if(t?.type==='review-numbered-links'&&!r.failed){
