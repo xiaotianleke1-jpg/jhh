@@ -1,0 +1,164 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "board": "RA6E2 PCB2, same placed two-layer design in all runs",
+  "source": "b397d46b568a09f6f320fa3c85cfc04f8d581157b8225bfb5b79c50cb2985ba3",
+  "control": {
+    "drc": 11,
+    "opens": 0,
+    "accepted": false,
+    "reason": "Slot Region clearance errors"
+  },
+  "ordinary": {
+    "drc": [
+      172,
+      0
+    ],
+    "opens": [
+      126,
+      0
+    ],
+    "done": 46,
+    "plots": {
+      "layers": 2,
+      "tracks": 1275,
+      "viaFlashes": 190,
+      "drills": 95
+    },
+    "nearestHoleMil": 25.0285,
+    "format": 60,
+    "unresolved": 6,
+    "contacts": [
+      {
+        "ref": "H4",
+        "verified": 3,
+        "recovered": 3,
+        "slots": 0,
+        "inherited": true
+      },
+      {
+        "ref": "USB1",
+        "verified": 16,
+        "recovered": 4,
+        "slots": 4,
+        "inherited": false
+      }
+    ],
+    "measurement": [
+      {
+        "net": "P815_USB_DM",
+        "viaCount": 2,
+        "paths": [
+          {
+            "from": "U1.14",
+            "to": "USB1.5",
+            "mm": 23.194,
+            "vias": 2
+          },
+          {
+            "from": "U1.14",
+            "to": "USB1.7",
+            "mm": 22.594,
+            "vias": 2
+          }
+        ]
+      },
+      {
+        "net": "P814_USB_DP",
+        "viaCount": 7,
+        "paths": [
+          {
+            "from": "U1.15",
+            "to": "USB1.6",
+            "mm": 29.551,
+            "vias": 6
+          },
+          {
+            "from": "U1.15",
+            "to": "USB1.8",
+            "mm": 28.586,
+            "vias": 6
+          }
+        ]
+      }
+    ],
+    "networksWithMeasurablePaths": 42,
+    "status": "HOLD"
+  },
+  "prioritized": {
+    "drc": [
+      172,
+      0
+    ],
+    "opens": [
+      126,
+      0
+    ],
+    "done": 46,
+    "plots": {
+      "layers": 2,
+      "tracks": 1289,
+      "viaFlashes": 224,
+      "drills": 112
+    },
+    "nearestHoleMil": 25.0285,
+    "format": 60,
+    "unresolved": 6,
+    "contacts": [
+      {
+        "ref": "H4",
+        "verified": 3,
+        "recovered": 3,
+        "slots": 0,
+        "inherited": true
+      },
+      {
+        "ref": "USB1",
+        "verified": 16,
+        "recovered": 4,
+        "slots": 4,
+        "inherited": false
+      }
+    ],
+    "measurement": [
+      {
+        "net": "P815_USB_DM",
+        "viaCount": 0,
+        "paths": [
+          {
+            "from": "U1.14",
+            "to": "USB1.5",
+            "mm": 31.659,
+            "vias": 0
+          },
+          {
+            "from": "U1.14",
+            "to": "USB1.7",
+            "mm": 34.182,
+            "vias": 0
+          }
+        ]
+      },
+      {
+        "net": "P814_USB_DP",
+        "viaCount": 4,
+        "paths": [
+          {
+            "from": "U1.15",
+            "to": "USB1.6",
+            "mm": 26.008,
+            "vias": 4
+          },
+          {
+            "from": "U1.15",
+            "to": "USB1.8",
+            "mm": 25.042,
+            "vias": 4
+          }
+        ]
+      }
+    ],
+    "networksWithMeasurablePaths": 40,
+    "status": "HOLD"
+  },
+  "limits": "Planar centerline lengths only. No differential rules declared on this input. No power, signal, timing, or hardware validation."
+}

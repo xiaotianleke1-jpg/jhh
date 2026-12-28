@@ -58,11 +58,11 @@ export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true,sch){
 export function repourCopy(root,meta,src,run=execFileSync,sch){
  return sessionCopy(root,meta,src,undefined,run,false,true,sch);
 }
-export function routeBlankCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSync){
+export function routeBlankCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSync,priority=[]){
  const b=parseBoard(src);
  check(sch&&nets?.length&&nets.every(n=>n.trim()&&b.nets.has(n))&&new Set(nets).size===nets.length&&
   !b.shapes.length&&!b.inventory.LINE&&!b.inventory.ARC&&!b.inventory.VIA,'自动布线需要未布线的离线板图及明确的网络清单');
- return sessionCopy(root,meta,src,nets,run,false,false,sch,{log});
+ return sessionCopy(root,meta,src,nets,run,false,false,sch,{log,priority});
 }
 function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank){
  const b=parseBoard(src);
@@ -109,10 +109,11 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank){
    };
    check(read(file)===src,'布线前板图有变化');
    const skip=[...b.nets.keys()].filter(n=>n&&!nets.includes(n));
-   const job=call('start',{nets,skip});
+   const {priority}=blank;
+   const job=call('start',{nets,skip,priority});
    check(typeof job?.jobId==='string'&&job.jobId,'未获得布线作业编号');
    const {jobId}=job;
-   write(join(dir,'job.json'),{jobId,target:tab,nets});
+   write(join(dir,'job.json'),{jobId,target:tab,nets,priority});
    blank.log('已提交自动布线作业 '+jobId);
    let previous,failures=0;
    for(;;){
@@ -126,7 +127,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank){
     previous=state.progress;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);
    }
-   const result=call('save',{jobId,nets});
+   const result=call('save',{jobId,nets,priority});
    check(result?.state?.jobId===jobId&&result.state.state==='completed'&&!result.state.partial&&
     !result.state.error&&Number.isInteger(result.size)&&result.size>0,'没有可验证的布线结果');
    capture={target:tab,...result};

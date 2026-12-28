@@ -11,6 +11,9 @@ import {hostVias,viaFlashes} from './via-verify.mjs'
 import {matchHoles} from './cam.mjs'
 import {drillFile,readArchive,plotStream} from './cam-files.mjs'
 import {drawnTracks,matchTracks} from './terminal-plots.mjs'
+import {connectorEvidence} from './blank-connectors.mjs'
+import {machineHoles,nearestDrill} from './blank-obstacles.mjs'
+import {routedPaths} from './blank-paths.mjs'
 const check=(v,m)=>{if(!v)throw Error(m)}
 const close=(x,y)=>Math.abs(x-y)<1e-5
 const identity=({projectId,...n})=>n
@@ -27,8 +30,10 @@ function snapshot(b,data){
    '缺少同一图页的原生记录 '+k)
  }
  const {rows,rats}=inspected(data.drc,target)
- check(rows.every(t=>t.errorType==='Connection Error'&&t.net)&&rats.every(r=>r.net&&r.locked===false),
-  '存在非断路问题或锁定飞线')
+ const errors=rows.filter(t=>t.errorType!=='Connection Error'||!t.net)
+ check(!errors.length,'发现 '+errors.length+' 项非断路问题，首项 '+errors[0]?.errorObjType+' · '+
+  (errors[0]?.objs??[]).join(' / ')+'，请检查间距或器件位置')
+ check(rats.every(r=>r.net&&r.locked===false),'飞线缺少网络或处于锁定状态')
  const host=data.pads.value.components
  const pads=host.flatMap(c=>c.pads.map(p=>({...p,label:c.ref+'.'+p.num,ref:c.ref})))
  const map=new Map(pads.map(t=>[t.id,t]))
@@ -41,6 +46,13 @@ function snapshot(b,data){
 export function selectBlank(plan,request){
  const selected=request?.selected??plan.jobs.map(t=>t.net)
  const payload={action:'route-blank',sha256:plan.source,schematic:plan.schematic,selected}
+ if(request&&Object.hasOwn(request,'priority')){
+  const p=request.priority
+  check(Array.isArray(p)&&p.length>0&&p.length<=320&&Array.isArray(selected)&&
+   p.every(n=>typeof n==='string'&&n&&!/[*?]/.test(n)&&!n.startsWith('/')&&selected.includes(n))&&
+   new Set(p).size===p.length,'优先网络必须是所选清单中的唯一明确网名')
+  payload.priority=p
+ }
  check(Array.isArray(selected)&&selected.length&&new Set(selected).size===selected.length&&
   selected.every(n=>plan.jobs.some(t=>t.net===n))&&(!request||equal(request,payload)),'布线清单含未核实的网络或来自其他工程')
  return payload
@@ -53,7 +65,9 @@ export function blankPlan(src,data,sch){
  check(!audit.channels.length&&audit.issues.every(i=>
    (i.kind==='PIN_NET'&&i.schematic===i.pcb&&i.source?.length===0)||
    (i.kind==='PROPERTY'&&i.key==='Footprint'&&i.schematic===i.pcb&&!i.source)),'原理图与 PCB 的逻辑连接或器件不一致')
- const bad=new Set(audit.issues.map(t=>t.ref))
+ const connectors=connectorEvidence(b,data,audit)
+ const bad=new Set(connectors.failed.map(t=>t.ref))
+ const proof=new Map(connectors.ok.flatMap(c=>c.proof.map(p=>[p.id,p])))
  const format=formatData(src,b,data.fmt)
  const groups=new Map()
  for(const r of s.rats){
@@ -65,16 +79,21 @@ export function blankPlan(src,data,sch){
   const pads=s.pads.filter(t=>t.net===net),pins=audit.rows.filter(t=>t.pcb===net||t.schematic===net)
   const errors=s.rows.filter(t=>t.net===net)
   const endpoint=(id,xy)=>{
-   const p=s.map.get(id),center=p&&pins.find(t=>t.label===p.label)?.points[0]?.xy
+   const p=s.map.get(id),center=proof.get(id)?.center??(p&&pins.find(t=>t.label===p.label)?.points[0]?.xy)
    return p?.net===net&&center&&close(center[0],xy.x)&&close(center[1],xy.y)
   }
   const refs=[...new Set(pads.filter(p=>bad.has(p.ref)).map(t=>t.ref))]
   let reason
-  if(refs.length)reason='器件封装待核对 '+refs.join('、')
+  if(refs.length)reason='器件封装待核对 '+refs.map(ref=>ref+' · '+connectors.failed.find(c=>c.ref===ref).reason).join('、')
   else if(!b.nets.has(net)||b.specialNets.has(net))reason='专用网络或工程分组'
-  else if(pads.length<2||pins.length!==pads.length||!pins.every(t=>t.ok&&t.points.length===1)||
-   !pads.every(p=>pins.some(t=>t.label===p.label&&rounded(p.x,t.points[0].xy[0])&&rounded(p.y,t.points[0].xy[1])&&
-    (t.points[0].layer??12)===p.layer)))reason='双网表、层或焊盘位置不一致'
+  else if(pads.length<2||!pins.every(t=>pads.some(p=>p.label===t.label))||!pads.every(p=>{
+   const same=pins.filter(t=>t.label===p.label)
+   if(same.length!==1)return false
+   const t=same[0],resolved=proof.get(p.id)
+   if(resolved)return resolved.label===t.label&&resolved.net===net&&t.schematic===net&&t.pcb===net
+   return t.ok&&t.points.length===1&&pads.filter(q=>q.label===p.label).length===1&&
+    rounded(p.x,t.points[0].xy[0])&&rounded(p.y,t.points[0].xy[1])&&(t.points[0].layer??12)===p.layer
+  }))reason='双网表、层或焊盘位置不一致'
   else if(errors.length!==pads.length||!pads.every(p=>errors.some(t=>equal(t.objs,[p.id])))||
    rats.length!==pads.length-1||!rats.every(r=>endpoint(r.startId,r.start)&&endpoint(r.endId,r.end)&&r.startId!==r.endId))reason='断路记录或飞线端点不完整'
   else{
@@ -84,14 +103,15 @@ export function blankPlan(src,data,sch){
    }
    if(seen.size!==pads.length)reason='飞线无法覆盖全部焊盘'
   }
-  const row={net,count:rats.length,pins:pads.map(p=>p.label)}
+  const row={net,count:rats.length,pins:pads.map(p=>proof.get(p.id)?.barrel?.slot?p.label+' ['+proof.get(p.id).local+']':p.label)}
   if(reason)skipped.push({...row,reason})
   else jobs.push(row)
  }
  check(jobs.length,'没有通过原生端点核对的网络')
  return {source:b.digest,schematic:sch.digest,folder:sch.folder,jobs,skipped,drc:s.rows.length,opens:s.rats.length,
-  format:format.counts.error,unresolved:audit.issues.length,
-  pads:s.pads.map(({label,x,y,net,layer})=>({label,x,y,net,layer})),
+  obstacles:machineHoles(b,data),
+  format:format.counts.error,unresolved:audit.issues.length,connectors:connectors.ok.map(({extra,...c})=>c),
+  pads:s.pads.map(({id,label,x,y,net,layer})=>({label,x,y,net,layer,...(proof.has(id)?{contact:proof.get(id)}:{})})),
   rats:s.rats.map(({net,start,end})=>[net,start.x,start.y,end.x,end.y])}
 }
 
@@ -160,10 +180,14 @@ function blankPlots(b,data){
 }
 
 export function verifyBlank(src,data,sch,request,saved,candidate,after){
- const plan=blankPlan(src,data,sch),{selected}=selectBlank(plan,request)
+ const plan=blankPlan(src,data,sch),{selected,priority}=selectBlank(plan,request)
  check(candidate===adoptTracks(src,saved,selected),'候选板含新增铜线以外的改动')
  const b=parseBoard(src),c=parseBoard(candidate),a=snapshot(b,data),z=snapshot(c,after)
  const before=schematicCheck(src,data,sch),end=schematicCheck(candidate,after,sch)
+ const evidence=connectorEvidence(c,after,end)
+ const required=plan.connectors.filter(q=>q.proof.some(t=>selected.includes(t.net)))
+ check(required.every(q=>evidence.ok.some(({extra,...z})=>equal(q,z))),'复检时连接器焊盘、铜面或钻孔证据变化')
+ const model={...c,features:c.features.concat(evidence.ok.flatMap(t=>t.extra))}
  check(a.target.parentProjectUuid!==z.target.parentProjectUuid&&equal(before.rows,end.rows)&&equal(before.issues,end.issues)&&
   equal(before.channels,end.channels)&&equal(identity(a.pcb),identity(z.pcb))&&
   equal(identity(data.pair.value.schematic),identity(after.pair.value.schematic))&&
@@ -176,8 +200,9 @@ export function verifyBlank(src,data,sch,request,saved,candidate,after){
   return s&&!s.via&&n===s.net&&l===s.layer&&close(w,2*s.r)&&!k&&
    close(s.a[0],x)&&close(s.a[1],y)&&close(s.b[0],X)&&close(s.b[1],Y)
  }),'原生走线与新增记录不符')
- hostVias(c,after,{embedded:[]},new Set(selected.slice(0,320)))
+ hostVias(c,after,{embedded:[]},new Set([...new Set([...(priority??[]),...selected])].slice(0,320)))
  const plots=blankPlots(c,after)
+ check(equal(plan.obstacles,machineHoles(c,after)),'非金属化钻孔变化')
  const counts=rows=>Object.groupBy(rows,t=>t.net)
  const r=counts(z.rats),d=counts(z.rows),old=counts(a.rows),done=[],remaining=[]
  check(z.rats.every(t=>old[t.net])&&z.rows.every(t=>old[t.net])&&z.rats.length<a.rats.length&&z.rows.length<a.rows.length,
@@ -190,20 +215,30 @@ export function verifyBlank(src,data,sch,request,saved,candidate,after){
   }else{
    check(open<=p.count&&errors<=old[n].length,'断路增加 '+n)
    if(open||errors){remaining.push(n);continue}
-   const g=topology(c,n)
+   const g=topology(model,n)
    check(g.parts===1&&!g.ends.length&&g.pads.length===p.pins.length&&g.tracks.length,'原生结果与本地连通性不一致 '+n)
    done.push(n)
   }
  }
  check(done.length,'没有完整布通的所选网络')
+ const metrics=priority?.map(net=>{
+  const tracks=c.shapes.filter(t=>t.net===net)
+  return {net,complete:done.includes(net),vias:tracks.filter(t=>t.via).length,
+   lengthMil:+tracks.reduce((sum,t)=>sum+Math.hypot(t.a[0]-t.b[0],t.a[1]-t.b[1]),0).toFixed(5)}
+ })
  return {status:'HOLD',type:'route-blank',source:b.digest,hash:c.digest,selected,done,remaining,
   drc:[a.rows.length,z.rows.length],opens:[a.rats.length,z.rats.length],ratlines:z.rats.length,
   lines:lines.length,vias:c.shapes.length-lines.length,pins:z.pads.length,unresolved:end.issues.length,plots,
-  warning:'仍须复核未布网络、继承的格式提示、封装和电气性能。不可直接投产。'}
+  ...(priority?{priority:metrics}:{}),
+  ...(required.length?{nearestHoleMil:nearestDrill(c,plan.obstacles),connectors:required.map(t=>({ref:t.ref,verified:t.proof.length,recovered:t.proof.filter(p=>p.recovered).length,
+   slots:t.proof.filter(p=>p.barrel?.slot).length,inherited:t.inherited})),warning:'请复核继承的格式和封装提示。物理连通不代表电源、回流或差分信号合格，不能直接投产。'}:
+   {warning:'仍须复核未布网络、继承的格式提示、封装和电气性能。不可直接投产。'})}
 }
 
 export function blankPage(plan,candidate,verified){
- const tracks=candidate?parseBoard(candidate).shapes.map(t=>[t.net,t.layer,...t.a,...t.b,t.r*2]):[]
- const payload=JSON.stringify({...plan,tracks,verified}).replaceAll('<','\\u003c')
+ const board=candidate?parseBoard(candidate):null
+ const tracks=board?board.shapes.map(t=>[t.net,t.layer,...t.a,...t.b,t.r*2]):[]
+ const paths=board&&verified?routedPaths(board,plan,verified.done):[]
+ const payload=JSON.stringify({...plan,tracks,paths,verified}).replaceAll('<','\\u003c')
  return readFileSync(new URL('./blank.html',import.meta.url),'utf8').replace('/*DATA*/',()=>payload)
 }

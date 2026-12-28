@@ -14,10 +14,16 @@ if(a.action==='start'){
   (await eda.pcb_PrimitiveVia.getAll()).length)throw Error('仅支持没有走线和过孔的副本');
  await active();
  if(!Array.isArray(a.skip)||a.skip.some(n=>typeof n!=='string'||!n||a.nets.includes(n)))throw Error('需重新核对排除清单');
+ const first=a.priority??[];
+ if(!Array.isArray(first)||first.length>320||first.some(n=>!a.nets.includes(n)||/[*?]/.test(n)||n.startsWith('/'))||
+   new Set(first).size!==first.length)throw Error('优先网络范围无效');
+ const classes=[],rest=a.nets.filter(n=>!first.includes(n));
+ if(first.length)classes.push({name:'JHH_PRIORITY',nets:first,priority:20,viaCost:150});
+ if(rest.length)classes.push({name:'JHH_SELECTED',nets:rest});
  const job=await pcb.startAutoRouting({optimization:2,existingPrimitiveMode:'keep',
-  engineConfig:{keepExisting:true,skipNets:a.skip,classes:[{name:'JHH_SELECTED',nets:a.nets}]}});
+  engineConfig:{keepExisting:true,skipNets:a.skip,classes}});
  if(!job?.jobId)throw Error('未收到布线作业');
- globalThis.__jhhEmptySession={tab:a.tab,project:a.project,jobId:job.jobId,nets:JSON.stringify(a.nets)};
+ globalThis.__jhhEmptySession={tab:a.tab,project:a.project,jobId:job.jobId,nets:JSON.stringify(a.nets),priority:JSON.stringify(first)};
  return job;
 }
 if(!a.jobId||typeof a.jobId!=='string')throw Error('缺少布线作业编号');
@@ -27,7 +33,8 @@ await active();
 if(a.action==='status')return state;
 if(a.action==='save'&&state.state==='completed'&&!state.error&&!state.partial){
  const stamp=globalThis.__jhhEmptySession;
- if(!stamp||stamp.tab!==a.tab||stamp.project!==a.project||stamp.jobId!==a.jobId||stamp.nets!==JSON.stringify(a.nets))
+ if(!stamp||stamp.tab!==a.tab||stamp.project!==a.project||stamp.jobId!==a.jobId||stamp.nets!==JSON.stringify(a.nets)||
+    stamp.priority!==JSON.stringify(a.priority??[]))
   throw Error('作业范围与初始空板不一致');
  const outside=t=>!a.nets.includes(t.getState_Net());
  const lines=await eda.pcb_PrimitiveLine.getAll(),vias=await eda.pcb_PrimitiveVia.getAll(),size=lines.length;

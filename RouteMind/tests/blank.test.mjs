@@ -37,6 +37,26 @@ test('only chosen copper records can move out of the independent engine project'
   assert.throws(()=>adoptTracks(src,saved(atom),['SIG']))
  assert.throws(()=>adoptTracks(out,saved(trace),['SIG']))
 })
+test('priority must be explicit, unambiguous and included in this exact job',async()=>{
+ const request=selectBlank(plan)
+ const priority=['SIG']
+ assert.deepEqual(selectBlank(plan,{...request,priority}).priority,priority)
+ for(const p of [['GND'],['SIG','SIG'],[],['*'],null,4,'SIG'])
+  assert.throws(()=>selectBlank(plan,{...request,priority:p}))
+ assert.throws(()=>selectBlank(plan,{...request,priority,selected:['B+']}))
+ const job=script('native-blank-job')
+ const eda={dmt_SelectControl:{getCurrentDocumentInfo:()=>target},
+  pcb_PrimitiveLine:{getAllPrimitiveId:()=>[],getAll:()=>[{getState_Net:()=>'SIG'}]},
+  pcb_PrimitiveVia:{getAll:()=>[]},
+  pcb_Document:{startAutoRouting:p=>({...p,jobId:'priority'}),getAutoJobStatus:jobId=>({state:'completed',jobId}),save:()=>true}}
+ const start={...args,action:'start',nets:['GND','SIG'],priority}
+ const config=await job(eda,{args:start})
+ assert.deepEqual(config.engineConfig.classes,[{name:'JHH_PRIORITY',nets:['SIG'],priority:20,viaCost:150},{name:'JHH_SELECTED',nets:['GND']}])
+ const save={...start,action:'save',jobId:'priority'}
+ await assert.rejects(job(eda,{args:{...save,priority:['GND']}}),/范围/)
+ assert.equal((await job(eda,{args:save})).size,1)
+ await assert.rejects(job(eda,{args:{...start,nets:['*'],priority:['*']}}),/优先/)
+})
 test('a job must be committed on the matching tab and every proposed net checked before save',async()=>{
  const job=script('native-blank-job')
  let calls=0,lines=[],vias=[],state='running',partial=false

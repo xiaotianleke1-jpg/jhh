@@ -32,7 +32,7 @@ function polygon(vertices){
   return {vertices,r:0,a:vertices[0],b:vertices[1]};
 }
 
-function padGeometry(v,center,angle){
+export function padGeometry(v,center,angle){
   const {padType,width:w,height:h,radius}=v.defaultPad||{};
   requireData(valid(w)&&valid(h)&&w>0&&h>0,'无效焊盘尺寸');
   requireData(!v.specialPad?.length&&!v.unusedInnerLayers?.length,'分层焊盘');

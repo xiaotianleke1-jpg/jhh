@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+空板布线支持已验证的器件库封装映射、同号金属化槽孔和机械孔避让。涉及连接器时查看 blank.html 下方实际孔位，用户指定网络优先时通过“优先”导出请求。同一工程显示零飞线时仍须核对是否有新增 PCB 规则违规，失败的试验目录不能作为成果。比较不同方案请在 blank-checked.html 选择相同物理端点，报告平面路径长度、经过的过孔以及整板过孔数。区分没有连续中心线和物理断路。明确报告通用检查遗留问题和未经验证的电气条件。
+
 出现原生孔对孔间距报错时，先看[孔距复核页](../../STITCH-SPACING.md)。可在 stitch-spacing.html 按网名和编号定位孔对，区分原生报错与独立钻孔重叠提示。按用户选择使用 --request jhh-spacing.json --repour。希望自动试移所有合格孔组时用 --space-stitches --repour，不移动锁定过孔。仅在复检通过后展示 poured 工程、stitch-checked.html 和 recheck.json，说明实际消除的孔对、其余报错与电气验证边界。
 
 多板工程请直接选择 pcb 目录中要检查的 .epcb2，按 [多板选图与未布线板试布](../../BLANK.md) 确认关联图纸。检查识别到 route-blank 时，若用户只要求部分网络，请使用 blank.html 导出的 JSON 与 --request。仅在已授权对全部合格网络试布时用 --route-blank。两者均不加 --repour。检查 blank-checked.html、recheck.json 和 trial 副本。报告完整接通数、保留网络、未消除的断路和原图疑点。HOLD 不代表投产许可。原理图对照页提供的原生辅助定位坐标不得代替待补的封装模型。

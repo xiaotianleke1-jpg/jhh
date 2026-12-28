@@ -42,9 +42,14 @@ function run(tag,manual){
  assert.deepEqual(job.nets,choice.selected)
  assert.equal(new Set([job.target,start.data.net.value.target,end.data.net.value.target].map(t=>t.parentProjectUuid)).size,3)
  const plan=blankPlan(start.src,start.data,a.schematic)
- assert.deepEqual([plan.jobs.length,plan.skipped.length,plan.unresolved],[38,8,6])
+ // These two captures predate connector proof. Reproduce the historical
+ // selection under the stricter per-contact checks, never expand that job.
+ assert.deepEqual(report.blank,{jobs:38,skipped:8})
+ assert.deepEqual([plan.jobs.length,plan.skipped.length,plan.unresolved],[46,0,6])
+ const old=plan.jobs.filter(t=>!t.pins.some(p=>p.startsWith('USB1.')||p.startsWith('H4.')))
+ assert.equal(old.length,38)
  if(manual)assert.deepEqual(choice.selected,['P207','P200'])
- else assert.deepEqual(choice,selectBlank(plan))
+ else assert.deepEqual(choice,selectBlank({...plan,jobs:old}))
  const v=verifyBlank(start.src,start.data,a.schematic,choice,raw.src,end.src,end.data)
  assert.deepEqual(v,get('recheck'))
  assert.deepEqual(v,report.trial)
@@ -58,7 +63,7 @@ function run(tag,manual){
  assert.equal(v.plots.viaFlashes,v.vias*2)
  assert.equal(v.pins,175)
  assert.ok(end.b.shapes.every(t=>choice.selected.includes(t.net)))
- assert.throws(()=>selectBlank(plan,{...choice,selected:[plan.skipped[0].net]}))
+ assert.throws(()=>selectBlank(plan,{...choice,selected:['UNKNOWN_NET']}))
  const wrong=structuredClone(end.data)
  wrong.lines.value.shapes[0][3]+=1
  assert.throws(()=>verifyBlank(start.src,start.data,a.schematic,choice,raw.src,end.src,wrong),/走线/)
@@ -68,7 +73,7 @@ function run(tag,manual){
   assert.throws(()=>verifyBlank(start.src,start.data,a.schematic,choice,raw.src,end.src,bad),/孔径/)
  }
  for(const p of [start,raw,end])p.unchanged()
- return {mode:report.mode,source:v.source,trial:v.hash,eligible:plan.jobs.length,skipped:plan.skipped.length,
+ return {mode:report.mode,source:v.source,trial:v.hash,eligible:report.blank.jobs,skipped:report.blank.skipped,
   selected:v.selected.length,connected:v.done.length,drc:v.drc,ratlines:v.opens,lines:v.lines,vias:v.vias,plots:v.plots,
   physicalPads:v.pins,formatErrors:plan.format,unresolved:v.unresolved,status:v.status}
 }
