@@ -374,6 +374,14 @@ if(r.autoNets&&!r.failed){
  $('why').textContent=ok?'查看 poured 副本。'+t.warning:'打开「按完整端点核对自动网名和桥接铜」，逐项检查后再决定是否整批同步。';
  if(ok)el($('plan'),'p','重开后原理图警告 '+t.electrical.warnings+' 条，严格对照 '+t.strict.issues+' 条提示。'+t.files+' 份制版输出一致，飞针清单有 '+t.probeRows+' 行网名变化。');
 }
+if(r.linked&&!r.failed){
+ const c=r.linked,ok=t?.type==='route-linked';
+ $('title').textContent=ok?'两侧差分布线已重铺复检':'可联合规划串联电容两侧走线';
+ $('result').textContent=ok?'PCB 错误 '+t.drc.join(' → ')+'，飞线 '+t.opens.join(' → ')+'，两侧合计新增 '+t.added+' 段。':
+  c.pairs+' 个通道，'+c.pairs*2+' 个串联器件。两外层独立布线，保留原来的网络和引脚。';
+ $('why').textContent=ok?'请检查 poured 副本及串联器件两侧的引脚对应。'+t.warning:'打开联合布线页比较引脚、局部与合计长度差。也可用 --trial --repour 在副本自动试修。';
+ if(ok)el($('plan'),'p','通道最大合计线长差 '+Math.max(...t.channels.map(s=>s.skew))+' mil，不含封装、过孔和器件延时。严格对照 '+t.strict.issues+' 项，原理图警告 '+t.electrical.warnings+' 条。');
+}
 if(r.chains&&!r.failed){
  const c=r.chains,ok=t?.type==='route-chains';
  $('title').textContent=ok?'多焊盘差分布线已重铺复检':'可自动串接 '+c.pairs+' 对差分信号';

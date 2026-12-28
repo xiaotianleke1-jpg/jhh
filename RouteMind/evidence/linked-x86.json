@@ -1,0 +1,299 @@
+{
+  "sample": "X86-PC four-layer derived control",
+  "control": "0678a45846fe0b8dcc094d7036ffba4d06d4246a5f7ea2e89155a74c96cefa72",
+  "source": "79095731fbc47420d9aae64b0a94a1cd99d3111b5f7c2d418d6140df1c24417a",
+  "task": "Eight empty five-pad HDMI nets and eight opposite-layer corner breaks, paired by eight existing capacitors.",
+  "removedTop": 172,
+  "removedBottom": 8,
+  "shortenedBottom": 16,
+  "stages": [
+    "mixed fault",
+    "trial",
+    "reopened after repour"
+  ],
+  "links": 4,
+  "oppositeDeclarationOrder": 3,
+  "capacitors": 8,
+  "changedTopPaths": 6,
+  "range": {
+    "minGapMil": 3,
+    "maxGapMil": 9.5
+  },
+  "controlMetrics": {
+    "channels": [
+      {
+        "name": "DP109",
+        "tail": "DP112",
+        "reversed": true,
+        "skew": 1.348116,
+        "sums": [
+          5418.296485,
+          5416.948369
+        ],
+        "local": [
+          0.456913,
+          0.891203
+        ]
+      },
+      {
+        "name": "DP107",
+        "tail": "DP114",
+        "reversed": false,
+        "skew": 0.629229,
+        "sums": [
+          5370.170673,
+          5369.541444
+        ],
+        "local": [
+          0.26218,
+          0.891409
+        ]
+      },
+      {
+        "name": "DP108",
+        "tail": "DP113",
+        "reversed": true,
+        "skew": 0.641763,
+        "sums": [
+          5194.969171,
+          5194.327408
+        ],
+        "local": [
+          0.249641,
+          0.891404
+        ]
+      },
+      {
+        "name": "DP110",
+        "tail": "DP111",
+        "reversed": true,
+        "skew": 1.360744,
+        "sums": [
+          5361.697478,
+          5360.336734
+        ],
+        "local": [
+          0.469452,
+          0.891292
+        ]
+      }
+    ],
+    "topParallelPercent": 52.947036,
+    "maxLocalMil": 0.891409,
+    "maxCombinedMil": 1.360744
+  },
+  "runs": [
+    {
+      "tag": "separate",
+      "selection": [
+        13,
+        16,
+        16,
+        19
+      ],
+      "corner": 0,
+      "segments": 127,
+      "drc": [
+        60,
+        0,
+        0
+      ],
+      "ratlines": [
+        40,
+        0,
+        0
+      ],
+      "exposures": [
+        {
+          "layer": 1,
+          "width": 4.5,
+          "count": 103
+        },
+        {
+          "layer": 2,
+          "width": 4.5,
+          "count": 24
+        }
+      ],
+      "otherFiles": 15,
+      "pads": 6507,
+      "drills": 5659,
+      "memoryNets": 160,
+      "pairLegs": 234,
+      "pours": 94,
+      "schematicWarnings": 151,
+      "strictIssues": 160,
+      "numberedPinDifferences": 1,
+      "trialSha256": "091893771a462429572d153f95a547ec89a257cc1a8d9b017489d8cc1a36d99d",
+      "pouredSha256": "0d41f1f0295577edfdc204e72f57b538e6149d7cda9d8f451bbae15ba500a869",
+      "topParallelPercent": 34.723353,
+      "channels": [
+        {
+          "name": "DP109",
+          "tail": "DP112",
+          "reversed": true,
+          "skew": 0.293407,
+          "sums": [
+            5365.827916,
+            5366.121323
+          ],
+          "local": [
+            1.184651,
+            0.891244
+          ]
+        },
+        {
+          "name": "DP107",
+          "tail": "DP114",
+          "reversed": false,
+          "skew": 0.884406,
+          "sums": [
+            5296.802435,
+            5295.918029
+          ],
+          "local": [
+            0.006985,
+            0.891391
+          ]
+        },
+        {
+          "name": "DP108",
+          "tail": "DP113",
+          "reversed": true,
+          "skew": 1.239326,
+          "sums": [
+            5170.235242,
+            5168.995916
+          ],
+          "local": [
+            0.34794,
+            0.891386
+          ]
+        },
+        {
+          "name": "DP110",
+          "tail": "DP111",
+          "reversed": true,
+          "skew": 0.9685,
+          "sums": [
+            5313.0456,
+            5312.0771
+          ],
+          "local": [
+            0.077167,
+            0.891333
+          ]
+        }
+      ],
+      "maxLocalMil": 1.184651,
+      "maxCombinedMil": 1.239326
+    },
+    {
+      "tag": "combined",
+      "selection": [
+        29,
+        32,
+        32,
+        32
+      ],
+      "corner": 0,
+      "segments": 127,
+      "drc": [
+        60,
+        0,
+        0
+      ],
+      "ratlines": [
+        40,
+        0,
+        0
+      ],
+      "exposures": [
+        {
+          "layer": 1,
+          "width": 4.5,
+          "count": 103
+        },
+        {
+          "layer": 2,
+          "width": 4.5,
+          "count": 24
+        }
+      ],
+      "otherFiles": 15,
+      "pads": 6507,
+      "drills": 5659,
+      "memoryNets": 160,
+      "pairLegs": 234,
+      "pours": 94,
+      "schematicWarnings": 151,
+      "strictIssues": 160,
+      "numberedPinDifferences": 1,
+      "trialSha256": "ec554d3b85dbab8f186a6b27ba30cd93c5a0a707c7381c859f4e38aac66cda15",
+      "pouredSha256": "76542b96a87983cbb7fc07b5a723c96e0bb0450c5698bfe86d33e27d228c92b0",
+      "topParallelPercent": 34.70879,
+      "channels": [
+        {
+          "name": "DP109",
+          "tail": "DP112",
+          "reversed": true,
+          "skew": 0,
+          "sums": [
+            5365.438555,
+            5365.438555
+          ],
+          "local": [
+            0.891244,
+            0.891244
+          ]
+        },
+        {
+          "name": "DP107",
+          "tail": "DP114",
+          "reversed": false,
+          "skew": 0,
+          "sums": [
+            5296.802435,
+            5296.802435
+          ],
+          "local": [
+            0.891391,
+            0.891391
+          ]
+        },
+        {
+          "name": "DP108",
+          "tail": "DP113",
+          "reversed": true,
+          "skew": 0,
+          "sums": [
+            5168.167489,
+            5168.167489
+          ],
+          "local": [
+            0.891386,
+            0.891386
+          ]
+        },
+        {
+          "name": "DP110",
+          "tail": "DP111",
+          "reversed": true,
+          "skew": 0.000001,
+          "sums": [
+            5312.077101,
+            5312.0771
+          ],
+          "local": [
+            0.891332,
+            0.891333
+          ]
+        }
+      ],
+      "maxLocalMil": 0.891391,
+      "maxCombinedMil": 0.000001
+    }
+  ],
+  "status": "HOLD",
+  "limits": "Geometric copper lengths only. No propagation delay, impedance, return path, polarity or hardware sign-off."
+}

@@ -38,7 +38,7 @@ export function corridor(board,pads,rule){
  return {project,unproject,clear,obstacles,copper,bounds,rule}
 }
 
-function segment(a,b,width){
+export function segment(a,b,width){
  return {a,b,r:width/2,x:Math.min(a[0],b[0]),X:Math.max(a[0],b[0]),y:Math.min(a[1],b[1]),Y:Math.max(a[1],b[1])}
 }
 export function apart(as,bs,d){

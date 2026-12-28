@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+若多个空网络与另一外层的折角断口通过串联电容相连，先按[联合布线说明](../../LINKED.md)在 linked.html 逐通道核对两端的引脚。分清两侧声明顺序和实际极性。已获授权时用 --trial --repour 在独立副本自动试修，人工选路时用导出的 linked.json 和原输入执行 --request 并允许重铺。检查 linked-checked.html、poured 工程和两层新增曝光。分别报告单侧及合计长度差、近距平行占比和图纸问题，保留 HOLD 与 ENDPOINT_REVIEW。几何合计差不能证明信号时序。
+
 整组差分网络没有任何残线，每根有多个已编号焊盘时，按[多焊盘布线说明](../../CHAINS.md)核对对齐方向和串接顺序。检查时打开 chains.html，比较两种偏好、长度差和近距平行占比。用户已授权自动布线时可用 --trial --repour，选择特定候选时用原输入和导出的 chains.json 执行 --request 并允许重铺。复核 poured、chains-checked.html、曝光和引脚提示。请保留 ENDPOINT_REVIEW 并向用户指出飞线不足以证明中间负载和回流设计正确。
 
 出现整组同层差分线转角断路时，先按[差分折角说明](../../CORNERS.md)核对每个线头的飞线、原生错误、线宽和方向。仅预览时打开 corners.html，查看组内长度差和与推荐中心线的偏移。已授权自动试修时用 --trial --repour，按用户指定位置时用当前完整工程及导出的 corners.json 执行 --request 并重铺。只能试修新副本，复核 poured、原生差分长度和新增曝光，分开报告原理图和 PCB 剩余问题。不能把长度差通过当作阻抗或时序通过。

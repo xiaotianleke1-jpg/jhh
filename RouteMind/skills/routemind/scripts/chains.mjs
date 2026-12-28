@@ -92,12 +92,16 @@ function inspectChain(a){
  return {bank,rule:{...direction,rule,layer,width,gap,minGap,limit,track,via,pad:via,guard:other}}
 }
 
+export function chainOptions(evidence){
+ const {bank,rule}=inspectChain(evidence)
+ const pads=bank.flatMap(g=>g.legs.flatMap(t=>t.pads))
+ const env=corridor(evidence.b,pads,rule)
+ return {bank,rule,pads,env,...chainChoices(env,bank)}
+}
+
 export function chainPlan(src,data,sch,request){
  const evidence=cornerEvidence(src,data,sch),{b,p}=evidence
- const {bank,rule}=inspectChain(evidence),{width,layer}=rule
- const pads=bank.flatMap(g=>g.legs.flatMap(t=>t.pads))
- const env=corridor(b,pads,rule)
- const {options,conflicts,defaultSet,shortSet}=chainChoices(env,bank)
+ const {bank,rule,pads,env,options,conflicts,defaultSet,shortSet}=chainOptions(evidence),{width,layer}=rule
  const selection=request?.selection??defaultSet
  check(compatible(options,conflicts,selection),'组合有跨对冲突或超出可选范围')
  const routes=bank.flatMap((q,i)=>options[i][selection[i]].routes)

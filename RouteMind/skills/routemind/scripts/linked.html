@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>跨电容差分布线 · jhh</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f6;color:#1a3641;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1570px;margin:auto;padding:21px}h1,h2,p,figure{margin:0}h1{font-size:24px}h2{font-size:16px}
+.flex,nav,#tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.flex{justify-content:space-between}
+small,.sub,footer{font-size:13px;color:#516874}#state{background:#f9e9cf;color:#795018;border-radius:8px;padding:6px 13px;font-weight:600}
+section{display:grid;grid-template-columns:minmax(0,1fr) minmax(355px,31%);gap:16px}
+aside,article{border:1px solid #d6e2e4;background:white;padding:16px;border-radius:14px;min-width:0}
+button,select{font:inherit;color:inherit;background:white;border:1px solid #bfcfd3;border-radius:8px;padding:6px 10px;cursor:pointer}
+button:hover,button:focus-visible,select:focus-visible{outline:2px solid #2ca48688}
+button[aria-pressed=true]{background:#d8f4eb;color:#12584b;border-color:#238575}
+#tabs{margin:14px 0}#tabs button{text-align:left;border-left:6px solid var(--c);flex:1;min-width:154px}#tabs small{display:block}
+#panels{background:#0a2130;border-radius:14px;overflow:hidden;min-width:0;color:#e6f2f4;display:flex;flex-direction:column}
+nav{padding:12px 14px}nav button{color:#d6e9ed;background:#143748;border-color:#3d5f72;font-size:13px}
+.panes{display:grid;grid-template-columns:62% 38%;flex:1}
+figure{display:flex;flex-direction:column;overflow:hidden;min-width:0;border-top:1px solid #27495b}
+figure+figure{border-left:1px solid #27495b}
+h3{font-size:14px;margin:12px 14px 0;color:#d0e9ee}
+svg{flex:1;display:block;width:100%;height:480px;min-height:340px;cursor:grab;touch-action:none}
+svg:active{cursor:grabbing}
+#caption{padding:12px 15px;color:#bcd2df;font-size:13px}
+#compare{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:5px;margin:11px 0}
+#compare div{padding:7px;border-radius:7px;background:#eff4f5}
+#compare div:last-child{background:#e1f4ef;color:#0d604e}
+#compare strong{display:block;font-size:16px}
+#pins button{overflow-wrap:anywhere;text-align:left;width:100%;margin:5px 0;border-left:4px solid var(--c)}
+#pins small{display:block}#controls{margin:10px 0}#controls button{font-size:13px}
+select{width:100%;margin:4px 0}label{font-size:13px;display:block;margin:7px 0 0}
+#save{background:#006d5c;color:white;border:0;width:100%;padding:11px;margin:9px 0;font-weight:600}
+#actual{background:#e2f3f0;padding:12px;margin-top:12px;border-radius:8px}
+footer{padding:12px 16px;margin-top:14px;background:#e3ebef;border-radius:9px}
+@media(max-width:1050px){section{grid-template-columns:1fr}svg{height:390px}main{padding:12px}h1{font-size:21px}}
+@media(max-width:660px){.panes{grid-template-columns:1fr}svg{height:320px;min-height:250px}#compare strong{font-size:14px}aside{padding:10px}}
+</style>
+<main>
+<header class="flex"><div><h1>跨电容差分布线</h1><p class="sub" id="headline"></p></div><span id="state"></span></header>
+<div id="tabs"></div>
+<section>
+<div id="panels">
+<nav><button id="fit">全部通道</button><button id="focus">当前通道</button><button id="bare">只看断点</button><button id="overlay">对照单侧方案</button></nav>
+<div class="panes">
+<figure><h3 id="first"></h3><svg id="front" role="img" aria-label="多焊盘路径" viewBox="0 0 520 480"></svg></figure>
+<figure><h3 id="second"></h3><svg id="back" role="img" aria-label="转角补线" viewBox="0 0 310 500"></svg></figure>
+</div>
+<p id="caption"></p>
+</div>
+<aside>
+<div class="flex"><h2 id="metric"></h2><small>单位 mil</small></div>
+<div id="compare"></div>
+<div id="pins"></div>
+<p id="mapping" class="sub"></p>
+<div id="controls">
+<div class="flex"><button id="local">分别选路</button><button id="auto">联合补偿</button></div>
+<label for="upper">当前通道的多焊盘路径</label><select id="upper"></select>
+<label for="lower">所有通道的折角位置</label><select id="lower"></select>
+<p class="sub" id="tuning"></p>
+<button id="save">导出两侧完整请求</button>
+<p class="sub">使用同一输入工程试修并允许重铺。只高亮一根线时，导出仍包含所有通道。</p>
+</div>
+<p id="actual" hidden></p>
+</aside>
+</section>
+<footer id="warning"></footer>
+</main>
+<script>
+const d=/*DATA*/,s=d.summary,v=d.verified,links=d.base.links
+const el=id=>document.getElementById(id),txt=(id,t)=>el(id).textContent=t
+const colors=['#65e6c9','#ffbd72','#93c9ff','#ffa5c7','#c7adff','#f9e391','#64d2df','#ff9695']
+const fmt=x=>Number(x).toFixed(6),palette=i=>colors[i%colors.length]
+const layer=t=>t.layer===1?'顶层':'底层',selected=d.selected.slice()
+let corner=d.turn,index=0,side=-1,showAll=true,bare=false,overlay=false
+const pick=i=>d.options[i][selected[i]],turn=()=>d.turns[corner]
+const tail=(i,j)=>turn().routes.find(q=>q.net===links[i].legs[j].tailNet)
+function lengths(i,o=pick(i)){
+ if(v)return v.channels[i]
+ const lens=o.routes.map((t,j)=>t.length+tail(i,j).length)
+ return {sums:lens,skew:Math.abs(lens[0]-lens[1]),local:[o.skew,Math.abs(tail(i,0).length-tail(i,1).length)]}
+}
+function allowed(i,n){
+ const t=selected.slice();t[i]=n
+ return !d.conflicts.some(([a,b,c,f])=>t[a]===b&&t[c]===f)
+}
+txt('headline',links.length+' 个通道 · '+links.length*2+' 颗电容 · '+s.rule+' · 每侧工程长度差上限 '+s.limit+' mil')
+txt('state',v?'已重开 · 仍须复核':'候选方案 · 待原生检查')
+txt('first',layer(s.layers[0])+' · 多焊盘串接')
+txt('second',layer(s.layers[1])+' · 局部折角')
+txt('metric',v?'EDA 回读长度差':'预计长度差')
+txt('warning','按同一颗电容的实物引脚配对，不合并两边的网络。合计长度只计算 PCB 走线，不含器件、过孔和封装延时。两图为独立比例的局部投影，未绘制铺铜及部分障碍。请核对完整走线、极性、回流路径、阻抗与时序。')
+el('controls').hidden=el('overlay').hidden=!!v
+el('actual').hidden=!v
+if(v)txt('actual','PCB 错误 '+v.drc.join(' → ')+'，飞线 '+v.opens.join(' → ')+'。两层分别核对 '+v.geometry.layers.map(t=>t.count).join(' 和 ')+' 段新增曝光。原理图仍有 '+v.electrical.warnings+' 条警告和 '+v.strict.issues+' 项严格对照提示。')
+const panes=[{svg:el('front'),w:520,h:480},{svg:el('back'),w:310,h:500}]
+function routes(i,m){return m?[tail(i,0),tail(i,1)]:pick(i).routes}
+function fit(all){
+ showAll=all;side=-1
+ panes.forEach((pane,m)=>{
+  const ps=links.flatMap((_,i)=>all||i===index?routes(i,m).flatMap(t=>all||!m?t.path:t.path.slice(1,3)):[])
+  const xs=ps.map(t=>t[0]),ys=ps.map(t=>t[1]),x=Math.min(...xs),y=Math.min(...ys)
+  const width=Math.max(...xs)-x,height=Math.max(...ys)-y
+  pane.k=Math.min((pane.w-20)/(width+80),(pane.h-20)/(height+80))
+  pane.x=x+width/2;pane.y=y+height/2
+ })
+}
+function paint(){
+ panes.forEach(({svg,x,y,k,w,h},m)=>{
+  svg.replaceChildren()
+  const group=document.createElementNS('http://www.w3.org/2000/svg','g')
+  group.setAttribute('transform','translate('+w/2+' '+h/2+') scale('+k+' '+(-k)+') translate('+(-x)+' '+(-y)+')')
+  svg.append(group)
+  function add(tag,attrs){
+   const t=document.createElementNS('http://www.w3.org/2000/svg',tag)
+   for(const key in attrs)t.setAttribute(key,attrs[key])
+   group.append(t);return t
+  }
+  function trace(points,c,width,opacity=1,dashed=false){
+   const t=add('polyline',{points:points.join(' '),fill:'none',stroke:c,opacity,'stroke-width':width,'stroke-linecap':'round','stroke-linejoin':'round'})
+   if(dashed)t.setAttribute('stroke-dasharray',5/k+' '+5/k)
+  }
+  for(const [a,b,r,via] of d.boards[m].tracks){
+   if(via)add('circle',{cx:a[0],cy:a[1],r:r*.74,fill:'#082231',stroke:'#52778e','stroke-width':r*.52})
+   else trace([a,b],'#385c70',2*r)
+  }
+  const nets=new Map()
+  links.forEach((t,i)=>routes(i,m).forEach((r,j)=>{
+   const opacity=showAll||i===index&&(side<0||j===side)?1:.18,c=palette(i)
+   const points=bare&&m?[r.path[0],r.path.at(-1)]:bare?r.pads.map(n=>d.boards[m].pads.find(t=>t[6]===n&&t[5]===r.net)[0]):r.path
+   nets.set(r.net,{c,opacity})
+   trace(points,c,bare?1.6/k:s.layers[m].width,opacity,bare)
+   if(m)for(const a of [points[0],points.at(-1)])add('circle',{cx:a[0],cy:a[1],r:Math.max(3,2.1/k),stroke:c,'stroke-width':1.5/k,fill:'#0c212f',opacity})
+  }))
+  for(const [a,W,H,rounded,th,net,name] of d.boards[m].pads){
+   const style=nets.get(net)
+   const pad=add('rect',{x:a[0]-W/2,y:a[1]-H/2,width:W,height:H,rx:rounded?Math.min(W,H)/2:0,fill:style?.c??'#38586b',opacity:style?.opacity??1})
+   const title=document.createElementNS('http://www.w3.org/2000/svg','title')
+   title.textContent=name+' · '+(net||'无网络');pad.append(title)
+   if(th)add('circle',{cx:a[0],cy:a[1],r:.22*Math.min(W,H),fill:'#0c212f'})
+  }
+  if(overlay&&!bare&&!m)for(const q of d.options[index][d.local[index]].routes)trace(q.path,'white',1.5/k,1,true)
+ })
+ el('bare').setAttribute('aria-pressed',String(bare))
+ el('overlay').setAttribute('aria-pressed',String(overlay))
+ txt('bare',bare?'显示布线':'只看断点')
+ txt('caption',bare?'虚线显示原有断点或串接顺序。':overlay?'白色虚线为当前通道未联合补偿时的多焊盘路径。':'同色表示同一通道。点击引脚路径可同时高亮两侧。拖动平移，滚轮缩放。')
+}
+
+function button(box,main,detail,i,active,click){
+ const b=document.createElement('button'),small=document.createElement('small')
+ b.append(main);small.textContent=detail;b.append(small)
+ b.setAttribute('aria-pressed',String(active));b.style.setProperty('--c',palette(i))
+ b.onclick=click;el(box).append(b)
+}
+function render(){
+ const t=links[index],l=lengths(index),current=pick(index)
+ for(const key of ['tabs','compare','pins','upper','lower'])el(key).replaceChildren()
+ links.forEach((p,i)=>button('tabs',p.name+' ↔ '+p.tail,'合计差 '+fmt(lengths(i).skew)+' mil',i,i===index,()=>{
+  index=i;fit(false);render()
+ }))
+ ;['多焊盘侧','折角侧','两侧合计'].forEach((name,i)=>{
+  const a=document.createElement('div'),n=document.createElement('strong')
+  n.textContent=fmt([...l.local,l.skew][i]);a.append(name,n);el('compare').append(a)
+ })
+ t.legs.forEach((q,j)=>button('pins',q.start+' → '+q.ref+'.'+q.inPin+' ↔ '+q.ref+'.'+q.outPin+' → '+q.end,
+  q.net+' / '+q.tailNet+' · '+fmt(l.sums[j])+' mil',index,j===side,()=>{
+   const which=side===j?-1:j;fit(false);side=which;render()
+  }))
+ txt('mapping',t.legs[0].value+' · '+(t.reversed?'两组的声明顺序相反。已按引脚配对，请人工确认极性。':'两组的声明顺序相同。已按引脚配对。'))
+ if(!v){
+  d.options[index].forEach((q,i)=>{
+   const valid=allowed(index,i)
+   const item=new Option((i+1)+(i===d.recommended[index]?' · 推荐':'')+' · 合计差 '+fmt(lengths(index,q).skew)+' · 平行 '+q.parallel.toFixed(1)+'%'+(valid?'':' · 冲突'),i)
+   item.disabled=!valid;el('upper').add(item)
+  })
+  el('upper').value=selected[index]
+  d.turns.map((t,i)=>[i,t.offsets[0]]).sort((a,b)=>a[1]-b[1]).forEach(([i,offset])=>{
+   el('lower').add(new Option('方案 '+(i+1)+' · 首组偏移 '+offset+' mil'+(i===0?' · 推荐':''),i))
+  })
+  el('lower').value=corner
+  txt('tuning','多焊盘侧近距平行占比 '+current.parallel.toFixed(1)+'%。'+(current.change?
+   '折点调整使一根走线'+(current.change>0?'延长':'缩短')+' '+fmt(Math.abs(current.change))+' mil。':'未额外调整折点。'))
+ }
+ paint()
+}
+el('upper').onchange=e=>{selected[index]=Number(e.target.value);render()}
+el('lower').onchange=e=>{corner=Number(e.target.value);render()}
+el('bare').onclick=()=>{bare=!bare;overlay=false;paint()}
+el('overlay').onclick=()=>{overlay=!overlay;bare=false;paint()}
+el('focus').onclick=()=>{fit(false);render()}
+el('fit').onclick=()=>{fit(true);render()}
+for(const [id,ids] of [['local',d.local],['auto',d.recommended]])el(id).onclick=()=>{
+ selected.splice(0,selected.length,...ids);corner=0;bare=false;render()
+}
+for(const pane of panes){
+ const svg=pane.svg
+ let from
+ const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())
+ svg.onpointerdown=e=>{from=point(e);svg.setPointerCapture(e.pointerId)}
+ svg.onlostpointercapture=()=>{from=null}
+ svg.onpointermove=e=>{
+  if(!from||!svg.hasPointerCapture(e.pointerId))return
+  const to=point(e);pane.x-=(to.x-from.x)/pane.k;pane.y+=(to.y-from.y)/pane.k;from=to;paint()
+ }
+ svg.addEventListener('wheel',e=>{
+  e.preventDefault()
+  const pos=point(e),k=Math.max(.005,Math.min(100,pane.k*(e.deltaY>0?.8:1.25)))
+  pane.x+=(pos.x-pane.w/2)*(1/pane.k-1/k)
+  pane.y-=(pos.y-pane.h/2)*(1/pane.k-1/k)
+  pane.k=k;paint()
+ },{passive:false})
+}
+el('save').onclick=()=>{
+ if(v)return
+ const group=(arr,i)=>arr.map(t=>({...t,layer:s.layers[i].layer,width:s.layers[i].width}))
+ const routes=[...group(selected.flatMap((_,i)=>pick(i).routes),0),...group(turn().routes,1)]
+ const data={...d.base,selection:selected,corner,routes}
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+ const a=document.createElement('a');a.href=url;a.download='linked.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+fit(true);render()
+</script>
+</html>

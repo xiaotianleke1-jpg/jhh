@@ -90,10 +90,14 @@ function identify(a){
  return {inputs,rule}
 }
 
+export function cornerOptions(evidence){
+ const {inputs,rule}=identify(evidence)
+ return {...solveCorners(evidence.b,inputs,rule),rule}
+}
+
 export function cornerPlan(src,data,sch,request){
  const evidence=cornerEvidence(src,data,sch),{b,p}=evidence
- const {inputs,rule}=identify(evidence)
- const {bank,plans,env,inter,counts}=solveCorners(b,inputs,rule)
+ const {bank,plans,env,inter,counts,rule}=cornerOptions(evidence)
  const choices=plans.map(t=>({action:'route-corners',sha256:b.digest,schematic:sch.digest,
   offsets:t.offsets,routes:t.routes}))
  const i=request?choices.findIndex(c=>eq(c,request)):0
@@ -115,10 +119,13 @@ export function insertPairLines(p,choice,width,layer,at,domain){
  const {b,idx}=p.state,rows=b.rows.slice(),used=new Set(idx.used),insert=[],ids=[]
  check(Number.isInteger(at)&&at>=0&&at<rows.length,'缺少有效走线插入点')
  const cr=rows[at].endsWith('\r')?'\r':''
- for(const {net,path} of choice.routes){
+ for(const route of choice.routes){
+  const {net,path}=route
+  const lineWidth=width??route.width,lineLayer=layer??route.layer
+  check(Number.isFinite(lineWidth)&&lineWidth>0&&[1,2].includes(lineLayer),'差分线宽或层无效')
   for(let j=1;j<path.length;j++){
    const [[startX,startY],[endX,endY]]=[path[j-1],path[j]]
-   const v={partitionId:'',groupId:0,netName:net,layerId:layer,startX,startY,endX,endY,width,locked:false,zIndex:-1}
+   const v={partitionId:'',groupId:0,netName:net,layerId:lineLayer,startX,startY,endX,endY,width:lineWidth,locked:false,zIndex:-1}
    const id=sha(JSON.stringify([domain,b.digest,insert.length,v])).slice(0,16)
    check(!used.has(id),'新线编号冲突')
    ids.push(id);used.add(id)
