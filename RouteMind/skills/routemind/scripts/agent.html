@@ -274,7 +274,7 @@ if(t?.poured){
  el($('plan'),'p','重铺后重开　'+a.changed+' / '+a.outlines+' 个铜区更新，剩余 '+a.ratlines+' 条飞线、'+a.drc+' 项 DRC。'+(t.localLibrary?'已核对更新本地封装的 poured 副本。':'已核对保留原库的 poured 副本。'));
 }
 if(r.regions?.length)el($('plan'),'small','补线预览使用的间距区规则　'+r.regions.map(g=>g.safeRule+' ≥ '+g.clearanceMil+' mil').join('、'));
-for(const c of r.contacts??[])el($('plan'),'small',c.label+'　接口显示孔径 '+c.apiMil+' mil。已核对顶层铜形与无孔飞针记录，附近钻孔和槽孔距焊盘至少 '+c.marginMil+' mil。');
+for(const c of Array.isArray(r.contacts)?r.contacts:[])el($('plan'),'small',c.label+'　接口显示孔径 '+c.apiMil+' mil。已核对顶层铜形与无孔飞针记录，附近钻孔和槽孔距焊盘至少 '+c.marginMil+' mil。');
 for(const p of r.pages)el($('links'),'a',p.title+' ↗').href=p.file;
 $('links').hidden=!r.pages.length;
 for(const n of [...r.blocked,...r.notes]){
@@ -413,6 +413,20 @@ if(r.spacing&&!r.failed&&(!t||t.type==='space-stitches')){
  $('result').textContent=t?'PCB 报错 '+t.drc.join(' → ')+'，孔距报错 '+t.holes.join(' → ')+'，飞线 '+t.ratlines.join(' → ')+'。':
   '原板 '+s.total+' 项孔距报错，'+s.locked+' 对同网过孔均锁定，'+s.jobs+' 组可试移。'
  $('why').textContent=t?'查看 poured 副本。'+t.warning:'请按网络核对孔组和 '+s.overlaps+' 对独立检出的重叠钻孔。普通试修不会移动这些孔。'
+}
+if(r.lockedChoices&&!r.failed&&!t){
+ const c=r.lockedChoices
+ el($('plan'),'p','锁定孔另有 '+c.groups+' 组可核对，其中 '+c.stacks+' 组涉及重合钻孔。普通试修不会处理锁定孔。')
+}
+if(t?.type==='review-locked-vias'&&!r.failed){
+ $('title').textContent='锁定孔试修已重铺复检'
+ $('result').textContent='移动 '+t.changed+' 个孔，合并 '+t.removed+' 条过孔记录。孔距报错 '+t.holes.join(' → ')+'，重叠钻孔 '+t.overlapCounts.join(' → ')+'。'
+ $('why').textContent='查看 poured 副本。'+t.warning
+}
+if(t?.type==='review-numbered-links'&&!r.failed){
+ $('title').textContent='采样短接已重铺复检'
+ $('result').textContent='保留 '+t.sites+' 处采样短接，移除 '+t.removedProbePads+' 个第三脚飞针点。PCB 报错 '+t.drc.join(' → ')+'。'
+ $('why').textContent='查看 poured 副本。'+t.warning
 }
 $('search').oninput=render;render();
 </script>

@@ -192,7 +192,7 @@ function ranges(b){
 }
 // Conservative bounds include bottom and rotated parts. A polygon pad may
 // have arc segments: enclose each by its full circle about the chord region.
-function padBound(p){
+export function padBound(p){
  const pos=[p.x,p.y], [type,w,h]=p.pad
  check(pos.every(Number.isFinite),'焊盘坐标不完整')
  if(type!=='POLYGON'){
@@ -260,17 +260,23 @@ export function outwardClearance(v,q,polygon){
  if(before<.1||after<4||after<before||along<before-.0001)return
  return {before:r4(before),after:r4(after)}
 }
-function scope(s){
+export function spacingScope(s,{allowLocked=false,solids}={}){
  const {b}=s,within=ranges(b),pads=s.pads.map(padBound)
  const regions=polygons(s)
  let profiles
  return (v,q,edgeCheck)=>{
   const n=b.nets.get(v.net)
-  check(v.value.locked===false&&!v.value.groupId&&!v.value.partitionId&&!v.value.ruleName&&
+  check((v.value.locked===false||allowLocked&&v.value.locked===true)&&!v.value.groupId&&!v.value.partitionId&&!v.value.ruleName&&
    !v.value.unusedInnerLayers?.length&&v.value.viaType==='NORMAL'&&n&&!n.differentialName&&!n.equalLengthGroupName&&
    !b.specialNets.has(v.net),'非普通自由过孔或有专用约束')
   const margin=v.r+4
-  const accepted=new Set(),ignored=new Set()
+  const accepted=new Set(),ignored=new Set(),extra=[]
+  // A solid fill is only a witness for the same net when both via
+  // annuli fit inside its independently checked Gerber contour.
+  if(solids)for(const [guard,t] of solids){
+   if(t.net!==v.net||![v.a,q].every(p=>inside(t,p,v.r+.15)))continue
+   accepted.add(guard);extra.push([guard.id,t.layer])
+  }
   if(edgeCheck){
    profiles??=verifiedProfiles(s)
    for(const [g,t] of profiles){
@@ -295,9 +301,9 @@ function scope(s){
    check(!s.np.some(h=>dist(offset(p,s.origin),h.xy)<h.length/2+margin+8),'靠近非金属化孔')
   }
   const layers=containing(regions,v.a)
-  check(layers.length>=2&&eq(layers,containing(regions,q))&&layers.every(id=>regions.get(id).some(r=>
+  check(new Set([...layers,...extra.map(t=>t[1])]).size>=2&&eq(layers,containing(regions,q))&&layers.every(id=>regions.get(id).some(r=>
    inside(r,v.a,.15)&&inside(r,q,.15))),'新旧位置缺少相同的跨层铜区证据')
-  return layers
+  return solids?{layers,extra}:layers
  }
 }
 // DRC may treat coincident holes on a single net as one object. Audit the
@@ -322,7 +328,7 @@ export function spacingPlan(src,data,sch){
  const {hits,locked,other,protectedIds}=edges(s,rule)
  const overlaps=drillOverlaps(s.vias)
  for(const c of overlaps)for(const id of c.ids)protectedIds.add(id)
- const jobs=[],skipped=[],checkMove=hits.length?scope(s):null
+ const jobs=[],skipped=[],checkMove=hits.length?spacingScope(s):null
  for(const {members,group} of clusters(hits)){
   const ids=members.map(v=>v.id),net=members[0].net,key=ids.join('/'),pairs=group.map(g=>g.key).sort()
   try{
@@ -400,8 +406,14 @@ export function chooseSpacing(src,plan,selection){
 // unrounded clearance data for every finding that should have remained.
 const strip=({projectId,...rest})=>rest
 const byId=xs=>xs.toSorted((a,b)=>a.id.localeCompare(b.id,'en'))
-function verifyDrills(left,right,changes){
+function verifyDrills(left,right,changes,drop){
  const next=left.holes.map(t=>({...t})),used=new Set()
+ for(const v of drop){
+  const old=offset(v.from,left.origin)
+  const i=next.findIndex(q=>!q.slot&&dist(q.xy,old)<.0005&&Math.abs(q.diameter-v.hole)<.001)
+  check(i>=0,'缺少要合并的原始 PTH 记录 '+v.id)
+  next.splice(i,1)
+ }
  for(const t of changes){
   const old=offset(t.from,left.origin),p=next.filter(q=>dist(q.xy,old)<.001)
   check(p.length===1&&!used.has(p[0])&&!p[0].slot&&Math.abs(p[0].diameter-t.hole)<.001,'无法核对 PTH 原孔 '+t.id)
@@ -441,7 +453,7 @@ const staticSections=t=>{
  check(pad?.length===2&&track?.length===2,'走线或焊盘曝光区缺失')
  return [sha(pad[0]),sha(track[0])]
 }
-export function beforeRepour(b,pre,remaining,changes){
+export function beforeRepour(b,pre,remaining,changes,knownLayers){
  const fills=new Set(b.rows.filter(l=>l.startsWith('{"type":"POURED"')).flatMap(l=>
   body(l)?.pourFill?.map(f=>f.id).filter(Boolean)??[]))
  const old=new Set(stableFindings(remaining)),seen=new Set()
@@ -449,8 +461,10 @@ export function beforeRepour(b,pre,remaining,changes){
   if(old.has(stableFindings([e])[0]))return true
   const r=e.explanation?.errData,change=changes.find(q=>q.id===r?.obj2)
   const key=JSON.stringify([e.objs,r?.layerIds])
-  check(change&&e.errorType==='Clearance Error'&&e.errorObjType==='Copper Region(Filled) to Via'&&
-   r.obj1Type==='Copper Region(Filled)'&&fills.has(r.obj1)&&r.obj2Type==='Via'&&eq(e.objs,[r.obj1,r.obj2])&&
+  const hole=knownLayers&&e.errorObjType==='Copper Region(Filled) to Hole'&&r?.obj2Type==='Hole'&&
+   r.layerIds?.length===2&&knownLayers.has(r.layerIds[0])&&r.layerIds[1]===12
+  check(change&&e.errorType==='Clearance Error'&&(hole||e.errorObjType==='Copper Region(Filled) to Via'&&r.obj2Type==='Via')&&
+   r.obj1Type==='Copper Region(Filled)'&&fills.has(r.obj1)&&eq(e.objs,[r.obj1,r.obj2])&&
    r.obj2Suffix==='('+b.items.get(change.id)?.net+'): '+change.id&&r.errorType==='Safe Spacing'&&
    Number.isFinite(r.minDistance)&&Number.isFinite(r.clearance)&&r.minDistance>=0&&r.minDistance<r.clearance&&
    !seen.has(key),'旧铺铜与移动过孔以外的额外变化')
@@ -489,10 +503,43 @@ export function verifyPriorLinks(left,right){
 }
 export function verifySpacing(src,data,sch,request,saved,raw,isolated,last){
  const plan=spacingPlan(src,data,sch)
- const {jobs,candidate}=chooseSpacing(src,plan,request)
+ const selection=chooseSpacing(src,plan,request)
+ return verifyHoleTrial(src,data,sch,plan,selection,saved,raw,isolated,last)
+}
+// Some imported projects show serial labels tied to the position of a
+// VIA record. The persistent ID, rule, geometry and both label fields
+// must match the predicted shift. Never discard labels to compare DRC.
+export function viaSerialRows(rows,b,drop){
+ if(!drop.length)return rows
+ const indexes=drop.map(t=>b.items.get(t.id).index)
+ return rows.map(row=>{
+  const d=row.explanation?.errData
+  if(!d)return row
+  let copy
+  for(const k of ['obj1','obj2']){
+   const v=b.items.get(d[k])
+   if(!v?.via)continue
+   check(!drop.some(t=>t.id===v.id)&&/^e[1-9]\d*$/.test(v.id)&&Number.isSafeInteger(Number(v.id.slice(1))),'无法核实过孔显示编号')
+   const offset=indexes.filter(i=>i<v.index).length
+   const tag='('+v.net+'): ',label=tag+'e'+(Number(v.id.slice(1))-offset)
+   check(row[k]?.suffix===label&&d[k+'Suffix']===label,'孔距报错显示编号变化不符 '+v.id)
+   if(!offset)continue
+   copy??=structuredClone(row)
+   copy[k].suffix=tag+v.id
+   copy.explanation.errData[k+'Suffix']=tag+v.id
+  }
+  return copy??row
+ })
+}
+// The caller reconstructs the proposal from the original host capture.
+// Ordinary spacing and separately acknowledged locked proposals share
+// the same native DRC, connectivity, drill and CAM checks.
+export function verifyHoleTrial(src,data,sch,plan,{jobs,candidate},saved,raw,isolated,last,extraCheck){
  const cache=isolatePours(candidate,saved,raw,true,true,true)
  check(cache.report.changed&&cache.candidate===isolated,'复检副本不是预期移孔和铺铜结果')
  const changes=jobs.flatMap(j=>j.changes)
+ const drop=jobs.flatMap(j=>j.drop??[])
+ check(!drop.length||extraCheck,'未经复核不得合并重叠孔')
  const removed=new Set(jobs.flatMap(j=>j.pairs))
  const left=snapshot(parseBoard(src),data),right=snapshot(parseBoard(isolated),last)
  verifyPriorLinks(left,right)
@@ -510,9 +557,11 @@ export function verifySpacing(src,data,sch,request,saved,raw,isolated,last){
  check(uuids.every(Boolean)&&new Set(uuids).size===3,'原板、重铺和重开必须是独立副本')
  const remaining=left.rows.filter(r=>r.errorObjType!=='Hole to Hole'||!removed.has(nameKey(r.objs)))
  check(remaining.length+removed.size===left.rows.length,'选中孔距数量不符')
- const transient=beforeRepour(left.b,stage(target,before),remaining,changes)
+ const normalize=rows=>viaSerialRows(rows,left.b,drop)
+ const pre=stage(target,before)
+ const transient=beforeRepour(left.b,{...pre,rows:normalize(pre.rows)},remaining,changes,extraCheck&&left.layers)
  for(const s of [stage(target,after),right]){
-  check(!s.rats?.length&&eq(stableFindings(s.rows),stableFindings(remaining)),'未消除全部选定冲突或其他规则检查结果有变化')
+  check(!s.rats?.length&&eq(stableFindings(normalize(s.rows)),stableFindings(remaining)),'未消除全部选定冲突或其他规则检查结果有变化')
  }
  const one=schematicCheck(src,data,sch),two=schematicCheck(isolated,last,sch)
  check(eq(one.rows,two.rows)&&eq(one.summary,two.summary)&&eq(one.issues,two.issues)&&
@@ -520,7 +569,13 @@ export function verifySpacing(src,data,sch,request,saved,raw,isolated,last){
   eq(strip(data.pair.value.pcb),strip(last.pair.value.pcb))&&
   eq(strip(data.net.value.netlist),strip(last.net.value.netlist)),'逻辑网表或原理图检查结果变化')
  const format=(s,b,f)=>formatData(s,b,f).problems.map(({offset,...p})=>p)
- const fmt=format(src,left.b,data.fmt)
+ const removedRows=drop.map(t=>left.b.items.get(t.id).index)
+ const fmt=format(src,left.b,data.fmt).map(p=>{
+  if(!removedRows.length)return p
+  const n=removedRows.filter(i=>i<p.fileLine-1).length
+  check(!removedRows.includes(p.fileLine-1)&&Number.isInteger(p.recordIndex),'合并涉及格式问题或行号不完整')
+  return {...p,fileLine:p.fileLine-n,recordIndex:p.recordIndex-n}
+ })
  check(eq(fmt,format(isolated,right.b,last.fmt)),'原有格式问题发生变化')
  check(sameTab(data.lines?.value?.target,data.net.value.target)&&sameTab(last.lines?.value?.target,last.net.value.target)&&
   data.lines.ok&&last.lines.ok&&data.lines.value.source===left.b.digest&&last.lines.value.source===right.b.digest&&
@@ -528,16 +583,17 @@ export function verifySpacing(src,data,sch,request,saved,raw,isolated,last){
   eq(byId(left.pads),byId(right.pads))&&eq(left.origin,right.origin),'原生焊盘、走线或原点有变化')
  const keys=[...left.layers.keys()]
  check(eq(keys,[...right.layers.keys()])&&keys.every(k=>eq(staticSections(left.layers.get(k)),staticSections(right.layers.get(k)))),'铜层走线或焊盘曝光有变化')
- verifyDrills(left,right,changes)
+ verifyDrills(left,right,changes,drop)
  const links=verifyPlanes(left,right,changes)
  const count=right.vias.length
- const min=Math.min(...jobs.flatMap(j=>j.details.map(d=>d.after)))
+ const min=changes.length?Math.min(...jobs.flatMap(j=>j.details?.map(d=>d.after)??[])):null
+ const additional=extraCheck?.(left,right,jobs)
  return {type:'space-stitches',status:'HOLD',source:plan.sha256,hash:right.b.digest,items:jobs.map(j=>j.key),changed:changes.length,
   holes:[plan.total,plan.total-removed.size],drc:[left.rows.length,right.rows.length],ratlines:[0,0],minimumMil:min,ruleMil:plan.rule.gap,
-  maxTravelMil:r4(Math.max(...changes.map(t=>dist(t.from,t.to)))),overlaps:plan.overlaps.length,
+  maxTravelMil:r4(Math.max(0,...changes.map(t=>dist(t.from,t.to)))),overlaps:plan.overlaps.length,
   fixed:plan.locked,other:plan.other,layers:keys.length,drills:count,viaFlashes:count*keys.length,links,
   transient,pours:cache.report.outlines,formatErrors:fmt.filter(p=>p.severity==='error').length,
-  warning:'只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。'}
+  warning:'只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。',...additional}
 }
 
 export function spacingPage(plan,verified){

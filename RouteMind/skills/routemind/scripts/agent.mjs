@@ -6,7 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {project,workspace,inspectCopy,repourCopy,routeBlankCopy,write,json} from './agent-host.mjs';
 import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.mjs';
 import {guideSource,verifyGuide} from './blank-guide.mjs';
-import {spacingPlan,chooseSpacing,verifySpacing,spacingPage} from './stitch-spacing.mjs';
+import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
+import {lockedOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
 import {guardedInput} from './blank-obstacles.mjs';
 import {runDraft,chooseStep,holeState} from './draft.mjs';
 import {isolatePours} from './pair-pours.mjs';
@@ -74,6 +75,9 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.request?.action==='review-locked-vias')check(options.repour&&!options.draft&&!options.trial&&
+  !options.spaceStitches&&!options.routeBlank&&!options.constraints&&!options.connectOnly&&
+  options.request.copyOnly===true&&options.request.reviewed?.length,'锁定孔请求需逐组核对，只允许在副本中单独配合 --repour 运行');
  if(options.spaceStitches)check(options.repour&&!options.draft&&!options.request&&!options.trial&&
   !options.constraints&&!options.routeBlank,'--space-stitches 需要单独配合 --repour');
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
@@ -297,6 +301,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  }
  const doBlank=routeBlank||request?.action==='route-blank';
  const doSpace=spaceStitches||request?.action==='space-stitches';
+ const doLocked=request?.action==='review-locked-vias';
  const doContacts=request?.action==='review-numbered-links';
  let contacts;
  if(!draftStep&&original&&!report.ratlines&&(!request||doContacts)&&report.errors.some(e=>e.kind==='SMD Pad to SMD Pad')&&
@@ -309,13 +314,21 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    page('contacts.html','核实电感采样短接、第三焊盘和飞针点',contactPage(p));
   }
  }
- let spacing;
- if(!draftStep&&original&&!report.ratlines&&(!request||doSpace)&&report.errors.some(e=>e.kind==='Hole to Hole')){
+ let spacing,lockedChoices;
+ if(!draftStep&&original&&!report.ratlines&&(!request||doSpace||doLocked)&&report.errors.some(e=>e.kind==='Hole to Hole')){
   spacing=attempt('同网过孔间距',()=>spacingPlan(src,data,schematic));
   if(spacing){
    report.spacing={total:spacing.total,jobs:spacing.jobs.length,locked:spacing.locked,overlaps:spacing.overlaps.length};
    if(spacing.jobs.length)report.actions.push({type:'space-stitches',items:spacing.jobs.map(t=>t.key)});
    page('stitch-spacing.html','按网络查看孔距、重合孔与移孔方案',spacingPage(spacing));
+   if(spacing.locked&&!doSpace&&!trial){
+    lockedChoices=attempt('锁定孔逐组复核',()=>lockedOptions(verifiedCopperSnapshot(b,data),spacing));
+    if(lockedChoices){
+     const jobs=lockedChoices.jobs;
+     report.lockedChoices={groups:jobs.length,stacks:jobs.filter(j=>j.kind==='stack').length};
+     page('locked-options.html','逐组核对锁定孔、重复钻孔和引线',lockedPage(lockedChoices));
+    }
+   }
   }
  }
  let blank;
@@ -619,21 +632,23 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   }catch(e){
    failure=e;report.failed=true;report.notes.push({title:'采样封装复检未通过，请勿使用中间副本',reason:message(e)});
   }
- }else if(doSpace){
+ }else if(doSpace||doLocked){
   report.mode=spaceStitches?'space-stitches':'request';
   try{
    check(spacing&&repour&&!draftStep,'请选择可复核的过孔组并允许 --repour 重铺');
-   const selection=chooseSpacing(src,spacing,request);
+   if(doLocked)check(lockedChoices&&!spaceStitches&&!trial&&!constraints,'须单独复核锁定过孔请求');
+   const selection=doLocked?chooseLocked(src,lockedChoices,request):chooseSpacing(src,spacing,request);
    save('selected.json',selection.request);unchanged();
-   log('试移 '+selection.jobs.length+' 组过孔并重建铺铜');
+   log((doLocked?'在副本上试算已选锁定孔组 ':'试移过孔组 ')+selection.jobs.length+' 组并重建铺铜');
    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,selection.candidate,undefined,schematic);
    save('rebuild/repour.json',raw);unchanged();
    const {candidate:isolated}=isolatePours(selection.candidate,saved,raw,true,true,true);
    log('独立重开，逐孔核对孔位、钻孔文件、全部铜层曝光和剩余报错');
    const last=inspect(join(dir,'poured'),meta,isolated,data.bus.value.lengths.map(t=>t.net),undefined,true,schematic).data;
    for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
-   const v=verifySpacing(src,data,schematic,selection.request,saved,raw,isolated,last);
-   page('stitch-checked.html','查看孔距修复与剩余报错',spacingPage(spacing,v));
+   const v=(doLocked?verifyLockedTrial:verifySpacing)(src,data,schematic,selection.request,saved,raw,isolated,last);
+   if(doLocked)page('locked-checked.html','查看锁定孔复检和保留的接触层',lockedPage(lockedChoices,v));
+   else page('stitch-checked.html','查看孔距修复与剩余报错',spacingPage(spacing,v));
    save('recheck.json',v);report.trial=v;
   }catch(e){
    failure=e;report.failed=true;report.notes.push({title:'孔距试修未通过，请勿使用中间副本',reason:message(e)});

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<title>jhh · 锁定孔复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f6;color:#162f40;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main{max-width:1190px;margin:auto;padding:clamp(10px,3vw,32px)}
+header,article,aside,footer,details{padding:20px;border-radius:12px;border:1px solid #d7e2e6;background:white}
+header{color:#eaf6ff;background:#103248;border:0}small{font-size:13px;letter-spacing:.06em;color:#6be2c6}
+h1{font-size:clamp(22px,3vw,29px);margin:.25em 0}h2{font-size:19px;margin:0 0 8px}p{margin:8px 0}
+#summary{font-size:16px}#detail{color:#465f71}strong{color:#945c1a}p,h2,li,label,button{overflow-wrap:anywhere}
+.grid{display:grid;gap:16px;grid-template-columns:minmax(275px,33%) minmax(0,1fr);margin:16px 0}
+input,select,button{font:inherit;padding:8px;border-radius:6px;border:1px solid #b5c9d5;background:white;color:#183849}
+input[type=search],select{display:block;margin-bottom:8px;width:100%}#list{max-height:560px;overflow:auto}
+#list button{display:block;text-align:left;width:100%;margin-top:6px;padding:10px 12px}
+#list button[aria-current=true]{background:#e1f7f0;border-color:#147766;box-shadow:inset 4px 0 #147766}
+button,label,select,summary{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+input[type=checkbox]{width:19px;height:19px;vertical-align:middle;accent-color:#007361;margin:6px}
+svg{background:#102c40;display:block;width:100%;border-radius:8px;max-height:340px}svg text{font-size:16px;fill:white;paint-order:stroke;stroke:#102c40;stroke-width:4px;font-weight:bold}
+#legend{font-size:14px}table{width:100%;font-size:14px;font-variant-numeric:tabular-nums;border-collapse:collapse}
+th,td{text-align:left;padding:8px;white-space:nowrap;border-bottom:1px solid #d7e2e6}div.scroll{overflow:auto}
+footer{margin-bottom:16px}#save{background:#006c62;color:white;margin-top:12px;padding:9px 18px}
+#row,label{display:block;margin-top:9px}#row{background:#eef7f5;border-radius:6px;padding:8px}
+[hidden]{display:none!important}
+@media(max-width:740px){.grid{display:block}#list{max-height:200px}article{margin-top:12px}article,aside,header,footer,details{padding:14px}}
+</style>
+<main><header><small>jhh　/　PCB　 ·　HOLD</small>
+<h1 id="title">锁定过孔逐组复核</h1><div id="summary"></div>
+<p id="warning">仅在独立副本中试算。原设计包含锁定位置，请先确认设计意图和修改权限。保留孔仍锁定。</p></header>
+<div class="grid"><aside>
+<input type="search" id="search" placeholder="网络、孔号或走线编号" aria-label="查找网络或孔号">
+<select id="type" aria-label="筛选孔组"><option value="">全部候选</option><option value="stack">重合或接近重合</option><option value="shift">调整孔距</option><option value="selected">已核对</option></select>
+<div id="counts"></div><div id="list"></div></aside>
+<article><h2 id="net"></h2><p id="detail"></p>
+<svg id="map" viewBox="0 0 620 310" role="img" aria-label="原孔、新孔与保留孔局部示意图"></svg>
+<p id="legend"></p><div class="scroll"><table><thead><tr><th>孔号</th><th>原位置 · mil</th><th>方案</th><th>中心偏移 · mil</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="layers"></p><p id="proof"></p>
+<label id="row"><input type="checkbox" id="confirm"><span id="phrase"></span></label></article></div>
+<footer id="actions">
+<h2 id="status"></h2><p><strong>导出前核实锁定原因。</strong> 局部图只表示孔位。合并会减少钻孔记录，可能影响盘中孔工艺、阻抗、载流和回流。需要结合原图和板厂要求判断。</p>
+<label><input type="checkbox" id="accept">已核对所选孔组，允许在副本中处理这些锁定对象。</label>
+<label id="merge"><input type="checkbox" id="acceptMerge">允许删除所列冗余孔记录，保留指定的跨层孔。</label>
+<button id="save" disabled>导出已核对的方案</button>
+<button id="reset">清空选择</button>
+<p>将 JSON 文件拖到 jhh.cmd，选择同一原板，允许重铺。须以独立重开后的结果为准。</p></footer>
+<details><summary id="blocked"></summary><ul id="reasons"></ul></details>
+</main>
+<script>
+const plan=/*DATA*/,v=plan.verified,$=id=>document.getElementById(id)
+const chosen=new Set(v?.items||[]),jobs=plan.jobs.filter(t=>!v||chosen.has(t.key))
+let focus=jobs[0]
+const label=j=>j.kind==='stack'?'合并重叠孔':'调整孔距'
+const txt=(id,s)=>$(id).textContent=s
+const fmt=n=>String(+n.toFixed(4)),xy=p=>p.map(fmt).join(', ')
+const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]))
+const visual=(tag,props)=>{
+ const e=document.createElementNS('http://www.w3.org/2000/svg',tag)
+ for(const k in props)e.setAttribute(k,props[k])
+ $('map').append(e);return e
+}
+function render(j){
+ const stack=j.kind==='stack',points=stack?[{id:j.keep.id,p:j.keep.xy},...j.drop.map(t=>({id:t.id,p:t.from,q:j.keep.xy}))]:
+ [...j.changes.map(t=>({id:t.id,p:t.from,q:t.to})),...j.anchors.map(t=>({id:t.id,p:t.xy}))]
+ const all=points.flatMap(t=>[t.p,t.q||t.p]),xs=all.map(p=>p[0]),ys=all.map(p=>p[1])
+ const mid=a=>(Math.max(...a)+Math.min(...a))/2,span=a=>Math.max(...a)-Math.min(...a)
+ const minSpan=stack ? .05 : 12
+ const scale=Math.min(470/Math.max(minSpan,span(xs)),205/Math.max(minSpan,span(ys)))
+ const X=p=>310+(p[0]-mid(xs))*scale,Y=p=>155-(p[1]-mid(ys))*scale
+ txt('net',j.net+' · '+label(j))
+ txt('detail',stack?'保留 '+j.keep.id+'，合并 '+j.drop.length+' 条重复记录。最大孔心距离 '+fmt(j.maxOffset)+' mil。':
+ '孔边间距最小值 '+fmt(Math.min(...j.details.map(t=>t.before)))+' → '+fmt(Math.min(...j.details.map(t=>t.after)))+' mil。规则要求 '+plan.rule.gap+' mil。')
+ txt('legend',stack?'绿色为保留孔心，橙色为待合并孔心。孔心距离放大显示，图标不代表孔径。同心记录叠在一起。':'橙色为原孔心，绿色为目标，白色为固定孔。按原始坐标显示，图标不代表孔径。')
+ $('map').replaceChildren();$('rows').replaceChildren()
+ for(const t of points){
+  const row=$('rows').insertRow()
+  for(const cell of [t.id,xy(t.p),!t.q?'保留原位':stack?'并入 '+j.keep.id:xy(t.q),t.q?fmt(dist(t.p,t.q)):'0'])row.insertCell().textContent=cell
+  if(t.q){
+   visual('line',{x1:X(t.p),y1:Y(t.p),x2:X(t.q),y2:Y(t.q),stroke:'#d6eeef','stroke-width':2})
+   visual('circle',{cx:X(t.p),cy:Y(t.p),r:11,fill:'none',stroke:'#ffb76a','stroke-width':2})
+  }
+ }
+ const sites=new Map()
+ for(const t of points){
+  const p=t.q&&!stack?t.q:t.p,key=xy(p)
+  const color=t.q?(stack?'#ffc17d':'#36e7bc'):stack?'#36e7bc':'#fff'
+  if(!sites.has(key))sites.set(key,{p,ids:[],color})
+  sites.get(key).ids.push(t.id)
+ }
+ for(const {p,ids,color} of sites.values()){
+  visual('circle',{cx:X(p),cy:Y(p),r:6,fill:color})
+  visual('text',{x:X(p),y:Y(p)-17,'text-anchor':'middle'}).textContent=ids[0]+(ids.length>1?' ×'+ids.length:'')
+ }
+ txt('layers',stack?'接触层号 '+j.contacts.layers.join('、')+'。关联走线 '+j.contacts.tracks.map(t=>t[0]+' (L'+t[1]+')').join('、')+'。'+(j.contacts.pads.length?'关联焊盘 '+j.contacts.pads.map(t=>t[0]).join('、')+'。':''):
+ j.changes.map(t=>t.id+' 覆铜层 '+(t.layers.join('、')||'无')+(t.extra.length?'，实心铜区 '+t.extra.map(([id,l])=>id+' (L'+l+')').join('、'):'')).join('。'))
+ txt('proof',(v?'复核已消除 ':'预计减少 ')+j.pairs.length+' 项孔距报错。'+(j.remaining?'本组另有 '+j.remaining+' 项保留原状。':'')+'仍需复核电气性能与工艺。')
+ $('row').hidden=!!v;$('confirm').checked=chosen.has(j.key)
+ txt('phrase',stack?'已核实本组为同一实体钻孔，保留 '+j.keep.id+' 并合并列出的其余记录。':'已核实本组允许改变锁定孔的位置。')
+}
+function redraw(){
+ const term=$('search').value.toLowerCase().trim(),mode=$('type').value
+ const rows=jobs.filter(j=>(j.net+' '+j.key+' '+(j.contacts?.tracks.flat().join(' ')||'')).toLowerCase().includes(term)&&
+  (!mode||(mode==='selected'?chosen.has(j.key):j.kind===mode)))
+ txt('counts','显示 '+rows.length+' / '+jobs.length+' 组')
+ $('list').replaceChildren()
+ if(!rows.includes(focus))focus=rows[0]
+ document.querySelector('article').hidden=!focus
+ for(const j of rows){
+  const e=document.createElement('button')
+  e.setAttribute('aria-current',String(j===focus))
+  e.textContent=(chosen.has(j.key)?'✓ ':'')+j.net+' · '+label(j)+' · '+j.pairs.length+' 项'
+  e.onclick=()=>{focus=j;redraw()};$('list').append(e)
+ }
+ if(focus)render(focus)
+ update()
+}
+function selected(){return jobs.filter(j=>chosen.has(j.key))}
+function update(){
+ const a=selected(),n=a.flatMap(t=>t.drop).length,m=a.flatMap(t=>t.changes).length
+ txt('status','已核对 '+a.length+' 组，移动 '+m+' 个孔，合并 '+n+' 条记录')
+ $('merge').hidden=!n
+ $('save').disabled=!!v||!a.length||!$('accept').checked||!!n&&!$('acceptMerge').checked
+}
+function invalidate(){$('accept').checked=false;$('acceptMerge').checked=false;redraw()}
+$('confirm').onchange=e=>{
+ if(!focus||v)return
+ if(e.target.checked)chosen.add(focus.key);else chosen.delete(focus.key)
+ invalidate()
+}
+$('reset').onclick=()=>{chosen.clear();invalidate()}
+$('accept').onchange=$('acceptMerge').onchange=update
+$('save').onclick=()=>{
+ update()
+ if($('save').disabled)return
+ const a=selected(),request={action:'review-locked-vias',sha256:plan.sha256,sheets:plan.sheets,copyOnly:true,
+ acceptPositionChanges:a.some(t=>t.kind==='shift'),acceptStackRemoval:a.some(t=>t.kind==='stack'),reviewed:a.map(t=>({key:t.key,digest:t.digest}))}
+ const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}))
+ link.href=url;link.download='jhh-locked-vias.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+$('search').oninput=$('type').onchange=redraw
+txt('blocked','暂不处理的孔组 · '+plan.blocked.length)
+for(const j of plan.blocked){const li=document.createElement('li');li.textContent=j.net+' · '+j.reason+' · '+j.ids.join('、');$('reasons').append(li)}
+$('actions').hidden=!!v
+if(v){
+ txt('title','锁定孔试修复检')
+ txt('summary','PCB 报错 '+v.drc.join(' → ')+'，钻孔重叠 '+v.overlapCounts.join(' → ')+'，飞线 '+v.ratlines.join(' → ')+'。移动 '+v.changed+' 个过孔，合并 '+v.removed+' 条记录。')
+ txt('warning',v.warning)
+}else txt('summary',plan.locked+' 对锁定孔冲突，发现 '+plan.overlapCount+' 对钻孔重叠。可逐项核对 '+jobs.length+' 组候选。')
+redraw()
+</script></html>

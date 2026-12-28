@@ -1,0 +1,157 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "sample": "H610, original imported six-layer project, no injected faults",
+  "prior": "87b9cffb97740242d2ddfe9d5e406075d117f6c89f485aaf5a16a956c9045064",
+  "priorAssumption": "Public sample only. All 16 sense contacts intentionally shorted. Third probe points may be removed. Not evidence of user or designer approval.",
+  "assumption": "Only for a disposable public H610 test copy. Assumed 4 drill stacks redundant and 42 groups eligible for locked-position changes. No claim of designer approval or production readiness.",
+  "result": {
+    "type": "review-locked-vias",
+    "status": "HOLD",
+    "source": "87b9cffb97740242d2ddfe9d5e406075d117f6c89f485aaf5a16a956c9045064",
+    "hash": "365163852f3c6427500b530756375a151b711fdd58bddf7753e7f97b1878c20a",
+    "items": [
+      "shift/e13196/e13199",
+      "shift/e11642/e11644/e11645/e11648/e11660/e11667/e11699/e11701/e11725/e22120/e22121/e22122/e22123/e22124/e22125",
+      "shift/e54831/e54832/e54833/e54834/e54835/e54836",
+      "shift/e161087/e161088/e161089/e161090/e161091/e161092/e161093/e161094/e161095/e161096/e161097/e161098/e161099/e161100/e161101/e53039",
+      "shift/e161142/e161143/e161144/e161145/e161146/e5214/e5225/e5230/e5252/e5255/e5258/e5269/e5273/e5277/e5278/e5305/e5310/e5312/e5321/e5322/e5323/e5357",
+      "shift/e1891/e1894/e287/e311/e495/e601/e609/e614/e642/e644/e661/e671",
+      "shift/e34277/e34279/e34280/e34281/e34282/e34283/e34284/e34287/e34288/e34318/e34319/e34320/e34324/e34325/e34326/e34327/e34328/e34329",
+      "shift/e39105/e39109/e39113/e39120",
+      "shift/e39106/e39110/e39114",
+      "shift/e39124/e39125/e39126",
+      "shift/e39211/e39212/e39213/e51661/e51664/e51665/e51668",
+      "shift/e48896/e48903",
+      "shift/e48897/e48902",
+      "shift/e48898/e48899",
+      "shift/e48905/e48912",
+      "shift/e48906/e48911",
+      "shift/e48907/e48908",
+      "shift/e51653/e51654/e51655/e51656/e51657/e51658/e51659/e51660",
+      "shift/e51662/e51663/e51666/e51667",
+      "shift/e599/e628/e662",
+      "shift/e43499/e45592",
+      "shift/e1100/e1114/e1134/e1151/e3738/e3740",
+      "shift/e11988/e11989/e11990/e11991/e11992/e11994/e11995/e11996/e11997/e11998/e12000/e12002/e12007/e12008/e21616/e21617/e21618/e21619/e21620/e21621/e21623/e22562/e22563/e22564/e22566/e22567/e22568",
+      "shift/e21624/e21626/e21634/e21635/e340/e364/e376",
+      "shift/e21636/e32/e65/e74",
+      "shift/e23196/e23204/e23205/e23206/e23207/e23208",
+      "shift/e23197/e23201/e23202/e23203",
+      "shift/e23224/e23225/e23228/e23229/e23230/e23231/e23232/e23233/e23234/e23235",
+      "shift/e3431/e3433/e3439/e3440/e3448/e3450/e3458/e3460/e3463/e3480/e3483/e3502/e5648/e5658/e5671/e5672/e5678/e5681/e5688/e5725/e5733",
+      "shift/e4444/e4448/e4449/e4450/e4451/e4452/e4455/e4456/e4457/e4458/e4459/e4460",
+      "shift/e4461/e4466/e4470/e4471/e4473/e4477/e4478/e4481/e4483/e4486/e4487/e4488",
+      "shift/e4497/e4507/e4543/e4564/e4565/e4566/e4568/e4569/e4572/e4579/e4580/e4581/e4582/e4583/e4593/e4595/e4611/e5735/e5744/e5748/e5752/e5786/e5795",
+      "shift/e54031/e54032/e54033/e54034/e54035/e54036/e54047/e54048/e54049/e54050/e54051/e54053",
+      "shift/e54043/e54045/e54046/e54054/e54055/e54056",
+      "shift/e54057/e54067",
+      "shift/e54058/e54059/e54065/e54066",
+      "shift/e54069/e54072",
+      "shift/e54085/e80223",
+      "shift/e80221/e80222/e80225/e80226",
+      "shift/e80233/e80234",
+      "shift/e80237/e80238",
+      "shift/e51692/e51693/e51701/e51703/e51704/e51705/e51706/e51707/e51708/e51709/e51710/e51711/e51712/e51713/e51714",
+      "stack/e69383/e69386",
+      "stack/e38804/e39856",
+      "stack/e25958/e28005",
+      "stack/e13217/e15705/e16331/e3229"
+    ],
+    "changed": 110,
+    "holes": [
+      991,
+      836
+    ],
+    "drc": [
+      993,
+      838
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "minimumMil": 12,
+    "ruleMil": 11.8,
+    "maxTravelMil": 4.9523,
+    "overlaps": 9,
+    "fixed": 975,
+    "other": 7,
+    "layers": 6,
+    "drills": 6640,
+    "viaFlashes": 39840,
+    "links": 273,
+    "transient": 383,
+    "pours": 109,
+    "formatErrors": 1380,
+    "warning": "仅在副本中按组试算锁定过孔。保留孔仍锁定。合并会改变钻孔数量，须复核设计意图、回流、时序、过孔工艺和载流，不能直接投产。",
+    "lockedBefore": 6360,
+    "lockedAfter": 6354,
+    "removed": 6,
+    "sites": 4,
+    "retained": [
+      [
+        "+3.3VA",
+        "e69383",
+        [
+          1,
+          15,
+          17
+        ]
+      ],
+      [
+        "GND",
+        "e38804",
+        [
+          1,
+          2,
+          15,
+          16,
+          17,
+          18
+        ]
+      ],
+      [
+        "M_DATA_B59",
+        "e25958",
+        [
+          1,
+          17
+        ]
+      ],
+      [
+        "USB3_TXP4",
+        "e13217",
+        [
+          1,
+          2
+        ]
+      ]
+    ],
+    "overlapCounts": [
+      9,
+      0
+    ],
+    "fixedFiles": 12,
+    "fillLinks": 37,
+    "fixedMarks": 7708
+  },
+  "unchangedTracks": 32427,
+  "unchangedVias": 6530,
+  "groups": {
+    "stacks": 4,
+    "shifts": 42,
+    "partial": 22,
+    "stackFindings": 10,
+    "shiftFindings": 145
+  },
+  "remaining": {
+    "locked": 820,
+    "other": 7,
+    "unlocked": 9,
+    "clusters": 198,
+    "nonHole": [
+      "Netlist Error",
+      "SMD Pad to Track"
+    ]
+  }
+}
