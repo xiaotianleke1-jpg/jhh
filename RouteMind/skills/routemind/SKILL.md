@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+对于器件已布局、带行列阵列和铺铜轮廓、完全无走线和过孔的多层工程，读[整板阵列试布](../../MATRIX-BOARD.md)。优先预览 matrix-board.html，可用 --route-blank 执行默认方案，或 --request 读取 jhh-matrix-board.json 执行已选孔位和优先网络。程序会自动重铺。只在报告复检通过后使用 poured 副本。检查较细走线、机械孔净距和原理图警告，可加载同源 recheck.json 比较逐网指标。区分保留布局后的布线与从零设计，明确未完成电气与实物验证。
+
 当单页工程无飞线，只剩一条网表错误且存在纯丝印无引脚标记时，读[丝印标记关联](../../MARKER.md)。仅在单独的标记关联流程中使用核实后的 jhh-marker.json 和 --request，不重铺。先在 probe 副本读出原理图真实通道，检查 linked 副本的原生报告、制版输出和图页。说明 BOM 影响、保留的原理图警告及槽孔证据，禁止将此例外扩展到普通电气器件。
 
 同层贴片焊盘成排断路时，先读[阵列补线](../../PAD-ARRAY.md)。在 pad-array.html 展示端点、备选绕行和保留的网表问题。使用设计者核实后导出的 jhh-pad-array.json 配合 --request 和 --repour。对照只重铺组和布线组重开后的记录，若飞线或任何保留问题不符则停止。用 array-checked.html 和 poured 副本报告几何验证结果。阵列补线保留无引脚板上对象的原标识，不在其他流程跳过原有身份检查。

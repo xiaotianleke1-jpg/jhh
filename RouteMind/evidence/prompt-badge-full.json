@@ -1,0 +1,144 @@
+{
+  "sample": "Prompt Badge rev3-4layer, linked U6",
+  "input": "d7c9e5069655e2eed2d667d7c47adca3a67e895592d38d0e57d95e16354ee95a",
+  "schematic": "78b4baec70f0c193b5801d621efec82d12cc29bd66322524a235d89b6625c048",
+  "sourceLayout": "96bc68fd98f70c6194f5918bce3695bbc595dd8a07eed0e630b5b586f30a6195",
+  "removed": {
+    "lines": 1725,
+    "vias": 379,
+    "fillCaches": 4
+  },
+  "retained": "Placement, schematic, rules, outline and four pour boundaries",
+  "independentAgentSessions": 8,
+  "components": 295,
+  "physicalPads": 719,
+  "connectedTerminals": 693,
+  "networks": 74,
+  "groups": 48,
+  "alternatives": 12,
+  "boardHoles": 2,
+  "baselineWithoutGuidesOrKeepouts": {
+    "drc": 3,
+    "slotErrors": 3,
+    "ratlines": 0,
+    "lines": 2333,
+    "vias": 309,
+    "drillGapMil": -16.0173
+  },
+  "guide": {
+    "lines": 732,
+    "vias": 192
+  },
+  "automatic": {
+    "tracks": 1837,
+    "viaCount": 326,
+    "totalMil": 125384.5661,
+    "byLayer": [
+      {
+        "layer": 1,
+        "tracks": 1411
+      },
+      {
+        "layer": 2,
+        "tracks": 244
+      },
+      {
+        "layer": 15,
+        "tracks": 77
+      },
+      {
+        "layer": 16,
+        "tracks": 105
+      }
+    ],
+    "plots": {
+      "layers": 4,
+      "tracks": 1837,
+      "viaFlashes": 1304,
+      "drills": 326
+    },
+    "drillGap": 23.9393,
+    "drc": [
+      695,
+      0
+    ],
+    "ratlines": [
+      621,
+      0
+    ],
+    "pours": 4
+  },
+  "manual": {
+    "tracks": 1794,
+    "viaCount": 331,
+    "totalMil": 125488.021,
+    "byLayer": [
+      {
+        "layer": 1,
+        "tracks": 1369
+      },
+      {
+        "layer": 2,
+        "tracks": 255
+      },
+      {
+        "layer": 15,
+        "tracks": 88
+      },
+      {
+        "layer": 16,
+        "tracks": 82
+      }
+    ],
+    "plots": {
+      "layers": 4,
+      "tracks": 1794,
+      "viaFlashes": 1324,
+      "drills": 331
+    },
+    "drillGap": 20.0324,
+    "drc": [
+      695,
+      0
+    ],
+    "ratlines": [
+      621,
+      0
+    ],
+    "pours": 4
+  },
+  "choices": [
+    {
+      "net": "LROW4",
+      "mode": "negative"
+    },
+    {
+      "net": "RROW5",
+      "mode": "negative"
+    }
+  ],
+  "priorities": [
+    "USB_DM",
+    "USB_DP"
+  ],
+  "changedNetMetrics": 18,
+  "repeatedOutputsPerMode": 17,
+  "cleanup": {
+    "stubs": 1,
+    "mil": 0.05020458146418314,
+    "stableFiles": 17
+  },
+  "schematicWarnings": [
+    [
+      "ATTRMATCHCODE",
+      1
+    ],
+    [
+      "CHECKFLOATPIN",
+      24
+    ]
+  ],
+  "status": "HOLD",
+  "electricalSignoff": false,
+  "hardwareTested": false
+}

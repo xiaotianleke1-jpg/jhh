@@ -3,7 +3,8 @@ import {existsSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {project,workspace,inspectCopy,repourCopy,routeBlankCopy,write,json} from './agent-host.mjs';
+import {project,workspace,inspectCopy,repourCopy,routeBlankCopy,routeMatrixCopy,write,json} from './agent-host.mjs';
+import {fullPlan,fullPage,adoptMatrix,verifyFull} from './matrix-board.mjs';
 import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.mjs';
 import {guideSource,verifyGuide} from './blank-guide.mjs';
 import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
@@ -85,6 +86,9 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.request?.action==='route-matrix-board')check(!options.draft&&!options.trial&&!options.spaceStitches&&
+  !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.copyOnly===true&&
+  options.request.confirmPlacement===true&&options.request.reviewPower===true,'整板试布须单独确认布局与供电复核，仅修改副本');
  if(options.request?.action==='link-marker')check(!options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.copyOnly===true&&options.request.confirmMarker===true&&
   options.request.confirmBOM===true&&options.request.confirmFormat===true,'标记关联须单独确认图符、BOM 和格式，仅可在副本上执行且不要重铺');
@@ -116,7 +120,7 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy,matrixRouter=routeMatrixCopy}={},draftStep=false){
  check(!routeBlank||!draftStep&&!trial&&!request&&!constraints&&!repour,'--route-blank 需单独使用');
  check(!repour||trial||request||draftStep||spaceStitches,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
@@ -147,6 +151,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const checkUnnumbered=request?.action==='repair-identifiers'&&request.confirmUnnumbered===true;
  const doEnd=request?.action==='review-track-end';
  const doMarker=request?.action==='link-marker';
+ const fullRequest=request?.action==='route-matrix-board';
+ const mayFull=schematic&&!draftStep&&!trial&&!constraints&&(!request||fullRequest)&&b.nets.size<=321&&
+  !b.inventory.LINE&&!b.inventory.VIA&&!b.inventory.POURED&&b.inventory.POUR&&b.inventory.COMPONENT>=17&&
+  [...b.layers.values()].some(t=>t==='SIGNAL'||t==='INTERNAL');
+ if(fullRequest)check(mayFull,'整板阵列试布需要未布线的多层工程与同板图纸');
+ const fullSheet=mayFull?{...schematic,checkPins:true,compareNets:true}:undefined;
  const mayMark=!draftStep&&!trial&&(!request||doMarker)&&markerCandidate(b,schematic)&&b.nets.size<=321;
  if(doMarker)check(mayMark,'找不到符合条件的标记或原理图');
  const markNets=mayMark?[...b.nets.keys()].filter(Boolean):undefined;
@@ -156,8 +166,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,markNets??arrayNets??(map?laneNets(map):witness),undefined,true,
-  mayMark?markerSheet(schematic):
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,mayFull?[...b.nets.keys()].filter(Boolean):markNets??arrayNets??(map?laneNets(map):witness),undefined,true,
+  mayFull?fullSheet:mayMark?markerSheet(schematic):
   (doArray||doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
@@ -170,7 +180,19 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  for(const [key,value] of Object.entries(data))save('source/host-'+key+'.json',JSON.stringify(value));
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
  let original,channels,padPreview,trees,copper,stitch,signals,packages,lock,series,chip,escapes;
- if(schematic){
+ const full=mayFull&&attempt('整板阵列与引脚复核',()=>fullPlan(src,data,schematic,request));
+ if(full){
+  const {parts,nets,groups,holes,count}=full.report;
+  const scan=pinlessCheck(src,data,schematic),review=pinReview(scan,data);
+  report.nets=nets.length;
+  report.schematic=scan.summary;
+  report.pinReview=review.counts;
+  report.matrixBoard={parts,nets:nets.length,groups:groups.length,holes:holes.length,pads:count,
+   logical:full.a.logical.terminals,slots:full.a.retained.slots.map(t=>({label:t.label,count:t.slots.length}))};
+  report.actions.push({type:'route-matrix-board',items:nets});
+  page('matrix-board.html','整板布线 · 选择阵列孔位与优先网络',fullPage(full));
+  page('pinless.html','核对图纸与实体焊盘的初始映射',schematicPage(scan,undefined,review));
+ }else if(schematic){
   log('核对原理图页、器件标识、逻辑引脚和 PCB 焊盘');
   original=attempt('原理图与 PCB 对照',()=>schematicCheck(src,data,schematic));
   if(original){
@@ -428,7 +450,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   }
  }
  let blank;
- if(!draftStep&&!b.inventory.LINE&&!b.inventory.VIA&&original&&report.ratlines&&(!request||doBlank)){
+ if(!full&&!draftStep&&!b.inventory.LINE&&!b.inventory.VIA&&original&&report.ratlines&&(!request||doBlank)){
   blank=attempt('空板自动布线',()=>blankPlan(src,data,schematic));
   if(blank){
    report.blank={jobs:blank.jobs.length,skipped:blank.skipped.length};
@@ -443,10 +465,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  // A footprint VIA is not a physical pin. Keep the legacy repair
  // pipeline closed and use the verified footprint-aware report instead.
  const embedded=!!(copper?.report.embedded||packages?.view.summary.embedded||viaProbeNets(b));
- const cam=embedded||chip||!data.cam?undefined:attempt('钻孔与制版文件',()=>camAudit(src,data));
+ const cam=full||embedded||chip||!data.cam?undefined:attempt('钻孔与制版文件',()=>camAudit(src,data));
  const targets=new Set(data.drc.value.before.ratlines.flatMap(t=>[t.startId,t.endId]));
  const plots=cam&&targets.size?attempt('补线制版证据',()=>plotEvidence(src,data,targets,cam)):undefined;
- const plan=embedded||chip?undefined:attempt('差分线头',()=>suggestTerminals(src,data,plots));
+ const plan=full||embedded||chip?undefined:attempt('差分线头',()=>suggestTerminals(src,data,plots));
  if(embedded&&report.pairs)report.notes.push({title:'差分线头未试修',reason:'封装含过孔，通用差分补线未覆盖此封装。请人工核对。'});
  if(plan){
   const {counts,loose}=plan.report;
@@ -718,7 +740,34 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(doMarker){
+ if(fullRequest||routeBlank&&full){
+  report.mode=fullRequest?'request':'route-blank';
+  try{
+   check(full,'整板布线请求未通过复核，详见首页');
+   save('selected.json',full.ticket);unchanged();
+   log('预布 '+full.report.groups.length+' 条阵列主线，为 '+full.report.holes.length+' 个机械孔避让，调用嘉立创完成整板布线');
+   const engine=matrixRouter(join(dir,'engine'),meta,full.input,full.a.nets,schematic,log,undefined,full.ticket.priority);
+   save('engine/result.json',engine.raw);
+   const job=json(join(dir,'engine','job.json'));
+   unchanged();
+   const {candidate}=adoptMatrix(src,full.seed,engine.saved,full.a.nets);
+   log('核对阵列引导线，恢复原板规则，在独立副本中重铺');
+   const {saved,raw}=rebuild(join(dir,'rebuild'),meta,candidate,undefined,schematic);
+   save('rebuild/repour.json',raw);unchanged();
+   const isolated=isolatePours(candidate,saved,raw,true,true,true).candidate;
+   log('独立重开，逐网复核焊盘、孔位、走线和各层制版记录');
+   const last=inspect(join(dir,'poured'),meta,isolated,full.a.nets,undefined,true,fullSheet).data;
+   for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
+   const copy=project(join(dir,'poured'));
+   check(copy.src===isolated&&copy.schematic?.digest===schematic.digest,'最终副本与重铺工程不符');
+   const v=verifyFull(src,data,schematic,full.ticket,{...engine,job},{saved,raw,isolated,last});
+   unchanged();
+   page('matrix-board-checked.html','查看整板布线结果与各层复检',fullPage(full,v,isolated));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   failure=e;report.failed=true;report.notes.push({title:'整板试布未通过，请保留原板',reason:message(e)});
+  }
+ }else if(doMarker){
   report.mode='request';
   try{
    check(marker,'标记复核未通过，详见首页');

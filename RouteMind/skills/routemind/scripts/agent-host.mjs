@@ -73,6 +73,16 @@ export function repourOpenArray(root,meta,src,rats,sch,run=execFileSync){
  check(sameOpenArray(rats,rats),'阵列对照缺少完整飞线');
  return sessionCopy(root,meta,src,undefined,run,false,true,sch,undefined,{array:rats});
 }
+// Matrix trunks and drive pins share the same nets. Keep the complete ID
+// list inside the owned CLI session (it can exceed Windows argv limits).
+export function routeMatrixCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSync,priority=[]){
+ const b=parseBoard(src),lines=b.inventory.LINE,vias=b.inventory.VIA
+ check(sch&&lines>0&&vias>0&&lines+vias===b.shapes.length&&lines+vias<=10000&&!b.inventory.ARC&&
+  !b.inventory.POURED&&b.inventory.POUR&&nets.length<=320&&nets.length===new Set(nets).size&&
+  nets.every(n=>n.trim()&&b.nets.has(n))&&b.shapes.every(t=>nets.includes(t.net)&&t.value.locked===true)&&
+  [...b.nets.keys()].every(n=>!n||nets.includes(n)),'整板引导线或网络范围不匹配')
+ return sessionCopy(root,meta,src,nets,run,false,false,sch,{log,priority,seed:[],matrix:{lines,vias}})
+}
 export function repourOpenByte(root,meta,src,rats,sch,run=execFileSync){
  check(sameOpenByte(rats,rats),'对照组需要所有已选字节组的原始飞线');
  return sessionCopy(root,meta,src,undefined,run,false,true,sch,undefined,rats);
@@ -122,11 +132,11 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank,control){
    };
    check(read(file)===src,'布线前板图有变化');
    const skip=[...b.nets.keys()].filter(n=>n&&!nets.includes(n));
-   const {priority,seed}=blank;
-   const job=call('start',{nets,skip,priority,seed});
+   const {priority,seed,matrix}=blank;
+   const job=call('start',{nets,skip,priority,seed,matrix});
    check(typeof job?.jobId==='string'&&job.jobId,'未获得布线作业编号');
    const {jobId}=job;
-   write(join(dir,'job.json'),{jobId,target:tab,nets,priority,...(seed.length?{seed}:{})});
+   write(join(dir,'job.json'),{jobId,target:tab,nets,priority,matrix,...(seed.length?{seed}:{})});
    blank.log('已提交自动布线作业 '+jobId);
    let previous,failures=0;
    for(;;){
@@ -140,7 +150,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank,control){
     previous=state.progress;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);
    }
-   const result=call('save',{jobId,nets,priority,seed});
+   const result=call('save',{jobId,nets,priority,seed,matrix});
    check(result?.state?.jobId===jobId&&result.state.state==='completed'&&!result.state.partial&&
     !result.state.error&&Number.isInteger(result.size)&&result.size>0,'没有可验证的布线结果');
    capture={target:tab,...result};

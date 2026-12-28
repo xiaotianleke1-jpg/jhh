@@ -14,7 +14,7 @@ const pairs=ps=>ps.slice(1).map((p,i)=>[ps[i],p])
 const lines=(layer,path)=>pairs(path).filter(([a,b])=>dist(a,b)>1e-5).map(([a,b])=>[layer,a,b])
 const mil=ss=>ss.reduce((total,[,a,b])=>total+dist(a,b),0)
 const route=(mode,segments,vias=[])=>({mode,segments,vias,mil:rnd(mil(segments))})
-export function matrixProfile(b,groups,rules){
+export function matrixProfile(b,groups,rules,blank=false){
  const {layer,widthMil}=groups[0],gap=Math.max(...rules.map(t=>t.gap))
  check(rules.length===2&&rules.every(t=>t.max>=widthMil&&t.min<=widthMil&&t.gap===gap)&&
   groups.every(t=>t.feed&&t.widthMil===widthMil&&t.layer===layer),'两面线宽、间距或固定引线不一致')
@@ -35,9 +35,10 @@ export function matrixProfile(b,groups,rules){
   return values[0][1].ruleContext
  }
  const limit=read('RADIUS'),holeGap=read('OTHER').holeClearance
- check(sizes[0]?.length>=2&&sizes[0].length>(sizes[1]?.length??0),'保留板上没有明确的通孔规格')
- const first=sizes[0][0],hole=first.value.holeDiameter,diameter=2*first.r
- check(limit.minRadius<=first.r&&first.r<=limit.maxRadius&&limit.minInner<=hole/2&&hole/2<=limit.maxInner&&
+ if(blank)check(!b.shapes.length&&!b.inventory.ARC,'整板试布需要未布线板')
+ else check(sizes[0]?.length>=2&&sizes[0].length>(sizes[1]?.length??0),'保留板上没有明确的通孔规格')
+ const first=sizes[0]?.[0],hole=blank?2*limit.defInner:first.value.holeDiameter,diameter=blank?2*limit.defRadius:2*first.r
+ check(limit.minRadius<=diameter/2&&diameter/2<=limit.maxRadius&&limit.minInner<=hole/2&&hole/2<=limit.maxInner&&
   diameter>hole&&hole>0&&Number.isFinite(holeGap)&&holeGap>0,'原始贯通过孔不在板级规则内')
  return {layer,other:3-layer,widthMil,gap,diameter,hole,holeGap,sites:sites.size}
 }
@@ -220,8 +221,8 @@ function attempt(groups,first,p,blockers,outline){
  }
  return out.sort((a,b)=>a.net.localeCompare(b.net,'en',{numeric:true}))
 }
-export function matrixPlanGeometry(s,groups,rules){
- const p=matrixProfile(s.b,groups,rules),fixed=fixedShapes(s,rules)
+export function matrixPlanGeometry(s,groups,rules,blank=false){
+ const p=matrixProfile(s.b,groups,rules,blank),fixed=fixedShapes(s,rules)
  const failed=[]
  const firstCount=groups.filter(t=>t.axis===1).length
  // Favor the axis with more groups, to reduce transverse rail count.
@@ -254,6 +255,14 @@ export function matrixPlan(s,scan,sch,groups,rules,request){
   fingerprint:sha(JSON.stringify([result,scan.issues,rules]))}
  const ticket=matrixTicket(report,request?.overrides)
  check(!request||eq(request,ticket),'请重新确认阵列、跨层过孔和固定引线')
+ return placeMatrix(s,rules,report,ticket,false)
+}
+export function guideMatrix(s,groups,rules,overrides=[]){
+ const result=matrixPlanGeometry(s,groups,rules,true)
+ return placeMatrix(s,rules,result,matrixTicket(result,overrides),true)
+}
+function placeMatrix(s,rules,report,ticket,blank){
+ const {b}=s,p=report.profile
  const index=clearanceIndex(fixedShapes(s,rules),p,rules[0].outline)
  const created=[],ids=new Set(),jobs=[]
  const cr=b.rows[b.routeIndex].endsWith('\r')?'\r':''
@@ -289,7 +298,13 @@ export function matrixPlan(s,scan,sch,groups,rules,request){
   '行列布线产生了额外的更改')
  for(const job of jobs){
   const graph=topology(done,job.net)
-  check(graph.parts===1&&!graph.ends.length,'仍有孤立引脚或悬空线 '+job.net)
+  if(blank){
+   const g=report.groups.find(t=>t.net===job.net)
+   const drive=graph.pads.find(t=>t.label===g.feed.pin)
+   check(graph.parts===2&&!graph.ends.length&&drive&&graph.pads.length===g.pads.length+1&&
+    graph.tracks.length&&graph.tracks.every(t=>!graph.connected(t,drive)&&graph.connected(t,graph.tracks[0])),
+    '阵列预布后须仅留下独立的驱动端 '+job.net)
+  }else check(graph.parts===1&&!graph.ends.length,'仍有孤立引脚或悬空线 '+job.net)
  }
  check(jobs.some(t=>t.vias.length),'未检测到需要过孔的跨层阵列')
  report.context=b.shapes.map(t=>[t.a,t.b,t.layer,t.r,t.via])

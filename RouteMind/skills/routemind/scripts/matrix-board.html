@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jhh · 整板阵列布线</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f3;color:#192e39;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1560px;margin:auto;padding:24px 3%}header,nav,.line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+a{color:#12665c}b{color:#087267}h1{font-size:clamp(22px,3vw,32px);margin:8px 0 0}h2{font-size:17px;margin:0 0 10px}
+p{margin:6px 0}small,.muted{color:#536878;font-size:13px}.state{background:#ffebbe;color:#744207;font-weight:bold;border-radius:5px;padding:4px 9px}
+#counts{margin:12px 0 18px;display:flex;flex-wrap:wrap;gap:8px 24px}
+#counts span{white-space:nowrap}strong{font:600 21px "Segoe UI",sans-serif;margin-right:5px}
+section,aside{min-width:0;border:1px solid #d6dfe0;background:white;border-radius:12px;padding:16px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 321px;gap:16px;align-items:start}
+canvas{display:block;width:100%;height:clamp(310px,55vh,720px);background:#0b1d2c;border-radius:7px;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}button,select,input{font:inherit;accent-color:#017969}button,select,input[type=search]{border:1px solid #b4c6ce;padding:6px 10px;border-radius:6px;background:#fff;color:inherit;min-width:0;max-width:100%}
+select,input[type=search]{width:100%}button{cursor:pointer}button:hover{background:#edf9f6}button:disabled{opacity:.45;cursor:default}
+nav{gap:6px;margin-bottom:10px}nav select{width:auto;margin-right:auto}button.main{display:block;width:100%;margin-top:12px;background:#006e63;color:white;padding:10px;border:0;font-weight:bold}
+label{display:block;margin:9px 0}label:has(input[type=checkbox]){display:flex;align-items:baseline;gap:5px}
+label input[type=checkbox]{flex:none}hr{border:0;border-top:1px solid #dce4e7;margin:14px 0}
+#legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:13px}i{display:inline-block;vertical-align:middle;width:10px;height:10px;margin-right:5px;border-radius:2px}
+#point{min-height:24px;color:#05665d;font-weight:bold}.notice{background:#fff5e1;padding:12px 14px;border-radius:7px;color:#68431c;font-size:14px;margin-top:14px}
+#stats,#selection,#results,.muted,p,label{overflow-wrap:anywhere}#stats{background:#eef7f5;padding:10px;border-radius:6px;margin-top:10px}
+#results{line-height:1.95}#results button{margin:2px}#totals{margin-top:10px}
+[hidden]{display:none!important}@media(max-width:920px){.layout{grid-template-columns:100%}main{padding:14px 3%}section,aside{padding:12px}canvas{height:42vh}#counts{gap:5px 12px}strong{font-size:18px}}
+#compare{margin-top:18px;border-top:1px solid #dce4e7;padding-top:12px}
+#reference{max-width:100%;font-size:13px}#differences{max-height:286px;overflow:auto}
+#differences button{display:grid;grid-template-columns:1.2fr 1fr .6fr .6fr;gap:5px;width:100%;border:0;border-bottom:1px solid #eef2f3;text-align:right;font-size:14px}
+#differences button span:first-child{overflow-wrap:anywhere;text-align:left;font-weight:600}
+#differences button[aria-current=true]{color:#005d54;background:#dcf3ef}
+#widths{background:#f3f6f9;margin-top:12px;border-radius:8px;padding:10px 12px}
+#widths label{margin:0;font-weight:600}#widths input{accent-color:#bd3368}
+#widths select{width:auto;max-width:100%}#widths button{padding:4px 9px}#spot{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<header><div><b>jhh　 /　 RouteMind</b>　<a href="index.html">返回检查报告</a></div><span class="state">HOLD　待人工复核</span></header>
+<h1 id="title">整板布线 · 阵列预览</h1>
+<div id="counts"></div>
+<div class="layout">
+<section>
+<nav><select id="layer" aria-label="查看铜层"><option value="0">全部铜层</option></select>
+<button id="fit">全板</button><button id="focus">定位网络</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button></nav>
+<canvas id="board" aria-label="PCB 平面示意，可拖动、缩放和点选焊盘"></canvas>
+<div id="legend"></div>
+<div id="widths" hidden>
+<label><input id="mark" type="checkbox"><span id="widthLabel"></span></label>
+<div class="line"><select id="widthNet" aria-label="按网络筛选较细走线"></select>
+<button id="backTrack">上一段</button><button id="forwardTrack">下一段</button></div>
+<p id="spot"></p>
+<p class="muted">粉色表示小于板级默认线宽的线段，白圈标出选中位置。默认值不等同于最小允许值。请结合局部引出、并联铜面、载流和回流需求判断。</p>
+</div>
+<p id="point"></p><p class="muted" id="caption"></p><p class="muted">滚轮缩放，拖动平移，点击焊盘选网。图中省略铺铜和封装轮廓，焊盘仅示意。尺寸以工程为准。</p>
+<div id="totals"></div><div class="notice" id="notice"></div>
+<div id="compare" hidden>
+<h2>与另一份试布结果对比</h2>
+<label>选择同一原板的另一份 recheck.json　<input id="reference" type="file" accept=".json,application/json"></label>
+<p id="summary" aria-live="polite"></p>
+<p class="muted">差值为本页减去参照方案。按平面线长变化的绝对值排序，点击可定位网络。仅在本地比较汇总数据，不验证所选文件的工程或制版包。</p>
+<div id="differences"></div></div>
+</section>
+<aside>
+<h2>查看网络</h2>
+<input type="search" id="find" placeholder="搜索网络或焊盘，如 LED231.1" aria-label="搜索网络或焊盘">
+<label>当前网络<select id="net"></select></label>
+<div id="stats" aria-live="polite"></div>
+<div id="controls">
+<label>本组孔位<select id="mode"></select></label>
+<button id="next">下一组可调孔位</button>
+<label><input type="checkbox" id="priority">交给布线器时优先处理此网络</label>
+</div>
+<hr>
+<h2 id="conditions">本次选择</h2><p id="selection"></p>
+<div id="results" hidden></div>
+<div id="confirm"><hr>
+<label><input type="checkbox" id="placement">已核对现有布局，允许在副本中布线并重铺。</label>
+<label><input type="checkbox" id="power">我会另行复核供电、回流和差分走线。</label>
+<button id="export" class="main" disabled>导出试布请求</button>
+<p class="muted">将 JSON 拖到 jhh.cmd，选择相同的未布线工程。程序会自动重铺，不修改原板。</p></div>
+</aside>
+</div>
+</main>
+<script>
+'use strict'
+const {report:r,ticket,verified:v,shapes,reference}=/*DATA*/
+const $=id=>document.getElementById(id),board=$('board'),c=board.getContext('2d')
+const choices=new Map(ticket.overrides.map(x=>[x.net,x.mode])),first=new Set(ticket.priority)
+const chosen=g=>g.options.find(o=>o.mode===choices.get(g.net))||g.options[0]
+const narrow=shapes.filter(t=>!t[5]&&2*t[4]<r.profile.widthMil-1e-6)
+let thin=narrow,spot=-1
+const adjustable=r.groups.filter(g=>g.options.length>1),layers=v?v.byLayer.map(l=>l.layer):[1,2]
+const colors={1:'#fc9279',2:'#6eb7fa',15:'#5fdfbd',16:'#bf9fff'}
+const label=id=>id===1?'顶层':id===2?'底层':'内层 '+(id-14)
+let current=ticket.overrides[0]?.net||adjustable[0]?.net||r.nets[0],x=0,y=0,k=1,all=true,w,h,drag
+const put=(id,str)=>$(id).textContent=str
+const stat=(n,name)=>{
+ const span=document.createElement('span'),num=document.createElement('strong')
+ num.textContent=n;span.append(num,name);$('counts').append(span)
+}
+stat(r.parts,'个器件');stat(r.nets.length,'条网络');stat(r.sites,'个阵列单元')
+stat(v?v.ratlines.join(' → '):r.rats,'条飞线');stat(v?v.drc.join(' → '):r.errors,'项 PCB 报错')
+if(v){
+ put('title','整板布线 · 重开复检')
+ $('confirm').hidden=$('controls').hidden=true;$('results').hidden=false
+ put('conditions','已执行的布线条件')
+ put('caption','显示重开后的走线和通孔。切换铜层核对局部路径，金色表示当前网络。')
+ put('totals',v.tracks+' 段线 · '+v.viaCount+' 个过孔 · 总平面线长 '+v.totalMil.toFixed(1)+' mil · '+v.pours+' 处重铺。'+
+  (v.drillGap!=null?'走线或过孔到机械孔的最小间距为 '+v.drillGap+' mil。':''))
+ put('results','核实了 '+v.logical+' 个网表端子、'+r.count+' 个实体焊盘和 '+v.plots.viaFlashes+' 处过孔铜层曝光。')
+ for(const q of v.byLayer){
+  const btn=document.createElement('button')
+  btn.textContent=label(q.layer)+' · '+q.tracks+' 段'
+  btn.onclick=()=>{$('layer').value=q.layer;draw()};$('results').append(btn)
+ }
+ if(v.dropped.length)$('results').append(document.createElement('hr'),'已剔除完全位于焊盘中的新增短线。'+v.dropped.map(t=>t.label+' '+t.mil.toFixed(4)+' mil').join('、'))
+}else{
+ put('caption','只预览阵列内的预布线。虚线标记驱动端方向，尚未连接。其余网络由嘉立创自动布线。')
+ put('totals',r.groups.length+' 条阵列网络，'+adjustable.length+' 组有备选孔位，'+r.holes.length+' 个机械孔需避让。')
+}
+put('notice',(v?v.warning:'试布保留原布局。优先处理只影响布线顺序与代价，不保证差分配对、阻抗、等长或载流能力。')+
+ (r.warnings.length?' 原理图警告包括 '+r.warnings.map(([k,n])=>k+' × '+n).join('，')+'。':''))
+for(const id of layers)$('layer').add(new Option(label(id),id))
+for(const [color,name] of [...layers.map(n=>[colors[n]||'#ccc',label(n)]),['#ffd364','当前网络'],['#fff','通孔'],['#ff6388','机械孔']]){
+ const item=document.createElement('span'),dot=document.createElement('i')
+ dot.style.background=color;item.append(dot,name);$('legend').append(item)
+}
+function view(a,b,d,e){
+ x=(a+d)/2;y=(b+e)/2;k=Math.min((w-32)/Math.max(80,d-a),(h-32)/Math.max(80,e-b))
+}
+function fit(){
+ const a=r.outline;all=true;view(a.x,a.y-a.height,a.x+a.width,a.y);draw()
+}
+function focus(){
+ const pads=r.pads.filter(p=>p[5]===current),xs=pads.map(p=>p[0]),ys=pads.map(p=>p[1])
+ for(const [n,,a,b] of shapes)if(n===current){xs.push(a[0],b[0]);ys.push(a[1],b[1])}
+ all=false;view(Math.min(...xs)-58,Math.min(...ys)-58,Math.max(...xs)+58,Math.max(...ys)+58);draw()
+}
+function draw(){
+ if(!w)return
+ const l=Number($('layer').value),a=r.outline,f=r.profile
+ c.setTransform(board.width/w,0,0,board.height/h,0,0);c.clearRect(0,0,w,h)
+ c.translate(w/2,h/2);c.scale(k,-k);c.translate(-x,-y)
+ c.strokeStyle='#547084';c.lineWidth=1/k;c.strokeRect(a.x,a.y-a.height,a.width,a.height)
+ function wire(net,layer,p,q,radius,via){
+  if(l&&layer!==l&&!via)return
+  c.strokeStyle=net===current?'#ffd364':via?'#fff':colors[layer]||'#ddd'
+  c.lineWidth=Math.max(.9/k,via?Math.min(radius,.35*radius+1/k):radius*2)
+  c.lineCap='round';c.beginPath()
+  if(via)c.arc(...p,radius*.72,0,Math.PI*2)
+  else{c.moveTo(...p);c.lineTo(...q)}
+  c.stroke()
+ }
+ for(const selected of [false,true]){
+  c.globalAlpha=selected?1:.41
+  if(v){
+   for(const t of shapes)if((t[0]===current)===selected)wire(...t)
+  }else for(const g of r.groups){
+   if((g.net===current)!==selected)continue
+   const t=chosen(g)
+   for(const [layer,p,q] of t.segments)wire(g.net,layer,p,q,f.widthMil/2,false)
+   for(const pt of t.vias)wire(g.net,null,pt,pt,f.diameter/2,true)
+   if(selected&&(!l||l===1)){
+    const pt=g.feed.xy,near=g.pads.map(t=>t.xy).sort((a,b)=>Math.hypot(a[0]-pt[0],a[1]-pt[1])-Math.hypot(b[0]-pt[0],b[1]-pt[1]))[0]
+    c.setLineDash([5/k,6/k]);wire(g.net,1,pt,near,.75/k,false);c.setLineDash([])
+   }
+  }
+  for(const [px,py,b,d,deg,net,,layer] of r.pads){
+   if((net===current)!==selected||l&&layers.includes(layer)&&layer!==l)continue
+   c.fillStyle=selected?'#ffebac':'#98adbd'
+   c.save();c.translate(px,py);c.rotate(deg*Math.PI/180);c.fillRect(-b/2,-d/2,b,d);c.restore()
+  }
+ }
+ c.lineWidth=1.5/k;c.globalAlpha=1;c.strokeStyle='#ff6388'
+ for(const hole of r.holes){
+  const [x,y]=hole.center,[u,v]=hole.half
+  c.strokeRect(x-u,y-v,u*2,v*2)
+  c.beginPath();c.arc(x,y,hole.diameter/2,0,Math.PI*2);c.stroke()
+ }
+ if($('mark').checked){
+  for(const t of thin){
+   if(l&&l!==t[1])continue
+   c.strokeStyle='#ff5490';c.lineWidth=Math.max(3/k,t[4]*2)
+   c.beginPath();c.moveTo(...t[2]);c.lineTo(...t[3]);c.stroke()
+  }
+  const t=thin[spot]
+  if(t&&(!l||l===t[1])){
+   c.strokeStyle='white';c.lineWidth=2/k
+   c.beginPath();c.arc((t[2][0]+t[3][0])/2,(t[2][1]+t[3][1])/2,Math.max(12/k,t[4]*2),0,Math.PI*2);c.stroke()
+  }
+ }
+}
+function ticketForView(){
+ return {...ticket,priority:r.nets.filter(n=>first.has(n)),overrides:r.groups.filter(g=>choices.has(g.net)).map(g=>({net:g.net,mode:choices.get(g.net)}))}
+}
+function ready(){
+ $('export').disabled=!!v||!$('placement').checked||!$('power').checked
+}
+function refresh(change=false){
+ for(const row of $('differences').querySelectorAll('button'))row.setAttribute('aria-current',String(current===row.dataset.net))
+ const g=r.groups.find(g=>g.net===current),q=v?.metrics.find(t=>t.net===current)
+ const p=ticketForView()
+ put('selection','人工改孔 '+(p.overrides.map(t=>t.net).join('、')||'无')+'。优先网络 '+(p.priority.join('、')||'无')+'。')
+ put('point',current+'　'+(g?'驱动端 '+g.feed.pin:'非阵列网络'))
+ put('stats',q?q.pads+' 个焊盘 · '+q.lines+' 段线 · '+q.vias+' 个过孔 · '+q.mil.toFixed(2)+' mil':
+  g?g.pads.length+' 个阵列焊盘 · '+chosen(g).vias.length+' 个预布过孔 · '+chosen(g).mil.toFixed(1)+' mil':'此网络由嘉立创布线，可以选择优先处理。')
+ $('mode').replaceChildren()
+ if(g)for(const t of g.options)$('mode').add(new Option(t.mode==='auto'?'推荐方案':t.mode==='straight'?'同层直连':(g.axis===0?'纵向':'横向')+(t.mode==='negative'?'负向':'正向'),t.mode))
+ if(!g)$('mode').add(new Option('不涉及阵列',''))
+ else $('mode').value=chosen(g).mode
+ $('mode').disabled=!g||g.options.length===1
+ $('next').disabled=!adjustable.length
+ $('priority').checked=first.has(current)
+ $('priority').disabled=current.startsWith('/')||/[*?]/.test(current)
+ if(change)$('placement').checked=$('power').checked=false
+ ready();draw()
+}
+function list(reset=false){
+ if(reset)$('find').value=''
+ const word=$('find').value.trim().toLowerCase(),nets=r.nets.filter(n=>n.toLowerCase().includes(word)||
+  r.pads.some(p=>p[5]===n&&p[6].toLowerCase().includes(word)))
+ $('net').replaceChildren(...nets.map(n=>new Option(n,n)))
+ if(nets.length&&!nets.includes(current))current=nets[0]
+ $('net').value=current
+ refresh()
+ if(!nets.length){put('point','无匹配网络，仍显示 '+current);$('mode').disabled=$('priority').disabled=true}
+}
+function jump(n){current=n;list(true)}
+if(narrow.length){
+ $('widths').hidden=false
+ put('widthLabel','标出低于 '+r.profile.widthMil+' mil 的走线，共 '+narrow.length+' 段')
+ const lengths=t=>Math.hypot(t[3][0]-t[2][0],t[3][1]-t[2][1])
+ const picker=$('widthNet'),nets=[...new Set(narrow.map(t=>t[0]))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
+ picker.add(new Option('所有网络',''))
+ for(const n of nets)picker.add(new Option(n+' · '+narrow.filter(t=>t[0]===n).length+' 段',n))
+ function reset(){
+  spot=-1;thin=narrow.filter(t=>!picker.value||t[0]===picker.value)
+  put('spot','共 '+thin.length+' 段，平面总长 '+thin.reduce((s,t)=>s+lengths(t),0).toFixed(2)+' mil。')
+ }
+ function visit(step){
+  spot=(spot<0?(step>0?0:thin.length-1):(spot+step+thin.length)%thin.length)
+  const t=thin[spot],[net,layer,a,b,radius]=t
+  $('mark').checked=true;$('layer').value=layer;jump(net)
+  all=false;view(Math.min(a[0],b[0])-60,Math.min(a[1],b[1])-60,Math.max(a[0],b[0])+60,Math.max(a[1],b[1])+60);draw()
+  put('spot',(spot+1)+' / '+thin.length+'　'+net+' · '+label(layer)+' · 宽 '+(2*radius)+' mil · 长 '+lengths(t).toFixed(3)+' mil')
+ }
+ picker.onchange=()=>{reset();$('mark').checked=true;$('layer').value='0';if(picker.value){jump(picker.value);focus()}else fit()}
+ $('mark').onchange=draw;$('backTrack').onclick=()=>visit(-1);$('forwardTrack').onclick=()=>visit(1)
+ reset()
+}
+$('net').onchange=()=>{current=$('net').value;refresh()}
+$('find').oninput=()=>list()
+$('next').onclick=()=>jump(adjustable[(adjustable.findIndex(g=>g.net===current)+1)%adjustable.length].net)
+$('mode').onchange=()=>{if($('mode').value==='auto')choices.delete(current);else choices.set(current,$('mode').value);refresh(true)}
+$('priority').onchange=()=>{if($('priority').checked)first.add(current);else first.delete(current);refresh(true)}
+$('placement').onchange=$('power').onchange=ready
+$('export').onclick=()=>{
+ if(v||!$('power').checked||!$('placement').checked)return
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(ticketForView(),null,2)],{type:'application/json'}))
+ a.download='jhh-matrix-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function zoom(f,u=w/2,t=h/2){
+ all=false
+ const next=Math.max(.015,Math.min(40,k*f))
+ x+=(u-w/2)*(1/k-1/next);y-=(t-h/2)*(1/k-1/next);k=next;draw()
+}
+$('layer').onchange=draw;$('focus').onclick=focus;$('fit').onclick=fit
+$('minus').onclick=()=>zoom(.7);$('plus').onclick=()=>zoom(1.45)
+board.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.2:1/1.2,e.offsetX,e.offsetY)}
+board.onpointerdown=e=>{board.setPointerCapture(e.pointerId);drag=[e.offsetX,e.offsetY,x,y]}
+board.onpointermove=e=>{
+ if(!drag)return
+ x=drag[2]-(e.offsetX-drag[0])/k;y=drag[3]+(e.offsetY-drag[1])/k;all=false;draw()
+}
+board.onpointercancel=()=>{drag=null}
+board.onpointerup=e=>{
+ if(drag&&Math.hypot(e.offsetX-drag[0],e.offsetY-drag[1])<4){
+  const u=x+(e.offsetX-w/2)/k,t=y-(e.offsetY-h/2)/k
+  const l=Number($('layer').value),near=p=>Math.hypot(p[0]-u,p[1]-t)
+  const p=r.pads.filter(p=>p[5]&&(!l||!layers.includes(p[7])||p[7]===l)).sort((a,b)=>near(a)-near(b))[0]
+  if(p&&near(p)<Math.max(10/k,p[2]/2,p[3]/2)){jump(p[5]);put('point',p[6]+'　'+p[5])}
+ }
+ drag=null
+}
+function resize(){
+ w=board.clientWidth;h=board.clientHeight
+ board.width=Math.round(w*devicePixelRatio);board.height=Math.round(h*devicePixelRatio)
+ if(all)fit();else draw()
+}
+function compare(peer){
+ const table=$('differences')
+ table.replaceChildren()
+ const fail=()=>{put('summary','请使用另一份同源整板复检文件，检查工程、方案和各网络计数。');return false}
+ if(!peer||peer.source!==v.source||peer.proof!==v.proof||peer.hash===v.hash||!/^[a-f0-9]{64}$/.test(peer.hash)||
+  peer.type!==v.type||peer.status!=='HOLD'||!Array.isArray(peer.metrics)||peer.metrics.length!==v.metrics.length||
+  !Number.isFinite(peer.totalMil)||peer.drc?.[1]!==0||peer.ratlines?.[1]!==0)return fail()
+ const rows=[]
+ let length=0,lines=0,vias=0
+ for(const [i,a] of v.metrics.entries()){
+  const b=peer.metrics[i]
+  if(!b||b.net!==a.net||a.pads!==b.pads||![b.lines,b.vias].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000)||
+   !Number.isFinite(b.mil)||b.mil<0||b.mil>1e9)return fail()
+  length+=b.mil;lines+=b.lines;vias+=b.vias
+  const delta=+(a.mil-b.mil).toFixed(6)
+  if(delta||a.lines!==b.lines||a.vias!==b.vias)rows.push([a.net,delta,a.lines-b.lines,a.vias-b.vias])
+ }
+ if(Math.abs(length-peer.totalMil)>.0001||lines!==peer.tracks||vias!==peer.viaCount)return fail()
+ const fmt=(n,f=0)=>{const val=Number(n.toFixed(f));return (val>0?'+':'')+val}
+ put('summary','参照 '+peer.hash.slice(0,10)+' · '+rows.length+' 条网络指标不同 · 线长 '+fmt(v.totalMil-length,3)+' mil · 走线 '+fmt(v.tracks-lines)+' 段 · 过孔 '+fmt(v.viaCount-vias)+' 个')
+ for(const [net,m,l,z] of rows.sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))){
+  const btn=document.createElement('button')
+  btn.dataset.net=net;btn.setAttribute('aria-current',String(net===current));btn.onclick=()=>{jump(net);$('layer').value='0';focus()}
+  for(const value of [net,fmt(m,4)+' mil',fmt(l)+' 段',fmt(z)+' 孔']){
+   const s=document.createElement('span');s.textContent=value;btn.append(s)
+  }
+  table.append(btn)
+ }
+ return true
+}
+if(v){
+ $('compare').hidden=false
+ let sequence=0
+ $('reference').onchange=async e=>{
+  const id=++sequence,file=e.target.files[0]
+  try{
+   if(!file||file.size>3000000)return compare(null)
+   const peer=JSON.parse(await file.text())
+   if(id===sequence)compare(peer)
+  }catch{if(id===sequence)compare(null)}
+ }
+ if(reference)compare(reference)
+}
+list();resize();new ResizeObserver(resize).observe(board)
+</script>
+</body>
+</html>

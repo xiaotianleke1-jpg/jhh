@@ -2,6 +2,11 @@
 // document and job across invocations. Never restart a job during polling.
 const a=__CLI__.args,pcb=eda.pcb_Document;
 const seed=a.seed??[];
+const matrixIDs=(lines,vias)=>[...lines.map(t=>[t,false]),...vias.map(t=>[t,true])].map(([t,v])=>{
+ const n=t.getState_Net(),id=t.getState_PrimitiveId();
+ if(!id||!a.nets.includes(n))throw Error('引导布线中有未选网络或缺失编号');
+ return JSON.stringify([id,n,v]);
+});
 function preserved(lines,vias){
  const ids=[...lines.map(t=>[t,false]),...vias.map(t=>[t,true])].filter(([t])=>!a.nets.includes(t.getState_Net()))
   .map(([t,v])=>[t.getState_PrimitiveId(),t.getState_Net(),v]);
@@ -18,7 +23,14 @@ if(a.action==='start'){
  if(!Array.isArray(a.nets)||!a.nets.length||a.nets.some(n=>typeof n!=='string'||!n.trim())||
   new Set(a.nets).size!==a.nets.length||a.jobId)throw Error('布线范围无效');
  if(!Array.isArray(seed)||seed.length>60)throw Error('未经核对的引导线');
- if(seed.length){
+ let matrixIDsBefore;
+ if(a.matrix){
+  const lines=await eda.pcb_PrimitiveLine.getAll(),vias=await eda.pcb_PrimitiveVia.getAll();
+  if(seed.length||a.skip?.length||!lines.length||!vias.length||lines.length+vias.length>10000||
+    lines.length!==a.matrix.lines||vias.length!==a.matrix.vias)throw Error('阵列引导线数量不符');
+  matrixIDsBefore=matrixIDs(lines,vias);
+  if(new Set(matrixIDsBefore).size!==matrixIDsBefore.length)throw Error('阵列引导线编号重复');
+ }else if(seed.length){
   const lines=await eda.pcb_PrimitiveLine.getAll(),vias=await eda.pcb_PrimitiveVia.getAll();
   if(seed.length!==lines.length+vias.length||!seed.every(t=>a.skip?.includes(t[1]))||
    !preserved(lines,vias))throw Error('仅允许核准的引导线');
@@ -35,7 +47,7 @@ if(a.action==='start'){
  const job=await pcb.startAutoRouting({optimization:2,existingPrimitiveMode:'keep',
   engineConfig:{keepExisting:true,skipNets:a.skip,classes}});
  if(!job?.jobId)throw Error('未收到布线作业');
- globalThis.__jhhEmptySession={tab:a.tab,project:a.project,jobId:job.jobId,nets:JSON.stringify(a.nets),priority:JSON.stringify(first),seed:JSON.stringify(seed)};
+ globalThis.__jhhEmptySession={tab:a.tab,project:a.project,jobId:job.jobId,nets:JSON.stringify(a.nets),priority:JSON.stringify(first),seed:JSON.stringify(seed),matrixIDsBefore};
  return job;
 }
 if(!a.jobId||typeof a.jobId!=='string')throw Error('缺少布线作业编号');
@@ -49,12 +61,21 @@ if(a.action==='save'&&state.state==='completed'&&!state.error&&!state.partial){
     stamp.priority!==JSON.stringify(a.priority??[])||stamp.seed!==JSON.stringify(seed))
   throw Error('作业范围与初始空板不一致');
  const lines=await eda.pcb_PrimitiveLine.getAll(),vias=await eda.pcb_PrimitiveVia.getAll(),size=lines.length;
+ if(!!stamp.matrixIDsBefore!==!!a.matrix)throw Error('阵列作业类型不符');
+ let changedIDs;
+ if(a.matrix){
+  const now=new Set(matrixIDs(lines,vias));
+  if(now.size!==lines.length+vias.length)throw Error('阵列记录重复');
+  // The host can split a locked rail at a new junction. Preserve this
+  // scratch result for interval-by-interval validation on disk.
+  changedIDs=stamp.matrixIDsBefore.filter(k=>!now.has(k)).length;
+ }
  if(!preserved(lines,vias))throw Error('仍含未选网络或引导线已改变，停止保存');
  if(!lines.some(t=>a.nets.includes(t.getState_Net())))throw Error('作业完成但没有生成走线');
  await active();
  if(await pcb.save()!==true)throw Error('布线副本未保存');
  await active();
  delete globalThis.__jhhEmptySession;
- return {state,size};
+ return {state,size,...(a.matrix?{changedIDs}:{})};
 }
 throw Error('作业未完整结束或命令不匹配');

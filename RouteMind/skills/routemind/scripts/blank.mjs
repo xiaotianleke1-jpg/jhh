@@ -149,7 +149,7 @@ export function adoptTracks(src,saved,selection){
 
 // Diameter readouts can be rounded by the editor. Verify physical dimensions
 // independently using every copper layer and the plated through-via drill.
-function blankPlots(b,data){
+export function blankPlots(b,data){
  const files=readArchive(data.cam,data.net.value.target)
  let active=false,origin
  for(const row of b.rows){

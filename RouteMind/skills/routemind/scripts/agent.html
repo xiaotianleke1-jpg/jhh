@@ -60,7 +60,14 @@ $('result').textContent=r.failed?'保留原板，按下方提示核对异常。'
 $('why').textContent=[r.cam?'已核对 '+r.cam.holes+' 处钻孔，'+r.cam.cases+' 组局部间距待复核。':'',
  r.memory?.outliers.length?'内存组 '+r.memory.outliers.join('、')+' 与同通道偏差较大，请对照时序要求。':'',
  t?.poured?'请复核 poured 副本，trial 是重铺前的中间文件。':t?'试验目录 trial，详见 recheck.json。':''].join(' ');
-if(r.schematic||r.schematicUnavailable){
+if(r.matrixBoard){
+ const m=r.matrixBoard;
+ if(t&&!r.failed)$('pourstate').textContent='已重铺 '+t.pours+' 个铜区并独立重开，';
+ $('scope').textContent='已核对原理图与 PCB 网表，未验证时序与电气性能。';
+ if(m.logical)el($('plan'),'p','双网表核对 '+m.logical+' 个有效端子，原生读取 '+m.pads+' 个实体焊盘。');
+ if(m.slots?.length)el($('plan'),'p','初始映射页中的偏移槽孔已按钻孔和各层铜面核实。'+m.slots.map(s=>s.label+' × '+s.count).join('、'));
+ if(t&&!r.failed)el($('plan'),'p','已核对 '+t.plots.tracks+' 段走线和 '+t.plots.viaFlashes+' 处过孔铜层曝光。原理图警告请见整板复检页。');
+}else if(r.schematic||r.schematicUnavailable){
  const s=r.schematic;
  if(s){
   $('scope').textContent='已核对原理图与 PCB 网表，未验证电路功能、时序与电气性能。';
@@ -208,7 +215,7 @@ if(r.escape&&!r.failed&&(!t||t.escape)){
   el($('plan'),'small','DRC '+v.drc.join(' → ')+'　飞线 '+v.ratlines.join(' → ')+'。第二阶段为旧铺铜与改动图元的间距提示。');
  }
 }
-if(t?.plots){
+if(t?.plots&&t.type!=='route-matrix-board'){
  const p=t.plots;
  el($('plan'),'p','制版复检　顶层新增 '+p.top+' 段，底层新增 '+p.bottom+' 段。原有外层走线曝光、'+p.drills+' 处钻孔和 '+p.probePads+' 个焊盘的飞针记录保持不变。');
 }
@@ -436,6 +443,12 @@ if(r.trackEnds&&!r.failed&&(!t||t.type==='review-track-end')){
  $('title').textContent=t?'差分线端已重铺复检':'差分线端间距复核'
  $('result').textContent=t?t.ref+' 的线端间距 '+t.before+' → '+t.after+' mil。PCB 报错 '+t.drc.join(' → ')+'，飞线 '+t.ratlines.join(' → ')+'。':'可在交互图中复核 '+r.trackEnds.count+' 处线端。'
  $('why').textContent=t?(t.repeat?'第二次重铺后核对 '+t.repeat.files+' 份制版文件，结果稳定。查看 reopened 副本。':'查看 poured 副本。')+t.warning:'请核实锁定原因、过孔和差分极性标志。普通试修不调整这些线端。'
+}
+if(r.matrixBoard&&!r.failed&&(!t||t.type==='route-matrix-board')){
+ const q=r.matrixBoard
+ $('title').textContent=t?'整板布线已复检，等待人工核对':'可预布阵列并完成整板走线'
+ $('result').textContent=q.parts+' 个器件 · '+q.nets+' 条网络 · '+q.groups+' 条阵列主线'+(t?' · '+t.tracks+' 段走线 · '+t.viaCount+' 个过孔':'')
+ $('why').textContent=t?'查看 poured 副本和逐层复核页。'+t.warning:'打开整板布线页，选择孔位和优先网络。程序会自动重铺、独立重开并逐层复检。'
 }
 if(r.marker&&!r.failed&&(!t||t.type==='link-marker')){
  $('title').textContent=t?'丝印标记已关联，等待人工复核':'发现仅位于板上的无引脚标记'

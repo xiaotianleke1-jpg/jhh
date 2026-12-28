@@ -54,7 +54,7 @@ export function offsetSlot(v,p,instance,zero,origin,holes,flashes){
   const t=one(items.filter(q=>near(q.xy,xy)),'槽孔焊盘曝光不唯一 '+layer)
   check(t.shape==='O'&&Math.abs(t.width-width)<.001&&Math.abs(t.height-height)<.001,'槽孔铜面形状不符 '+layer)
  }
- return {id:p.id,center,offset:[dx,dy],diameter:d,length:l,exposures:flashes.size}
+ return {id:p.id,center,offset:[dx,dy],diameter:d,length:l,exposures:flashes.size,width:w,height:h,angle}
 }
 export function slotEvidence(s,data,scan){
  const issues=scan.issues.filter(t=>t.kind==='PIN_NET')
