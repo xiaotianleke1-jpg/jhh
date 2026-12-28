@@ -1,4 +1,4 @@
-// Rebuild the missing inner layer of a data byte on a populated board.
+// Rebuild missing inner routes of complete data bytes on a populated board.
 // Fanout, vias, pin assignments, clocks, strobes and all existing copper
 // primitives remain fixed. The timing proxy is strictly planar length.
 import {isDeepStrictEqual as eq} from 'node:util'
@@ -111,7 +111,14 @@ function endpoints(s,data,scan,net,items){
  const cpu=pins.find(t=>t.layer===1&&!t.hole),pad=pins.find(t=>t.layer===12&&t.plated&&t.hole?.[0]==='ROUND')
  check(pins.length===2&&cpu&&pad&&cpu.ref!==pad.ref&&vias.length===1&&path.length&&
   path.every(t=>t.layer===1)&&!drill.value.unusedInnerLayers?.length&&drill.value.viaType==='NORMAL'&&
-  !rat.locked&&ex.length===2&&eq([rat.startId,rat.endId].sort(),[drill.id,pad.id].sort()),'需验证从保留过孔到通孔焊盘的唯一飞线 '+net)
+  !rat.locked&&ex.length===2,'需验证从保留过孔到通孔焊盘的唯一飞线 '+net)
+ // Native rats point to either end of the connected component. A CPU pad
+ // is admissible only with its own exact DRC record and a unique intact
+ // top-layer chain to the single via, proven below.
+ const ids=[rat.startId,rat.endId].sort(),viaEnd=ids.includes(drill.id)
+ check(eq(ids,[viaEnd?drill.id:cpu.id,pad.id].sort())&&
+  !s.rows.some(q=>q.errorType!=='Connection Error'&&[drill,cpu].some(t=>q.objs?.includes(t.id))),
+  '飞线未对应已核实的扇出和通孔焊盘 '+net)
  const locate=(t,type)=>{
   const e=ex.find(e=>e.errorObjType===type&&eq(e.objs,[t.id])),d=e?.explanation?.errData
   check(d?.obj1===t.id&&d.obj1Type===type&&d.net===net&&d.errorType==='No Connection'&&
@@ -119,8 +126,9 @@ function endpoints(s,data,scan,net,items){
   const p=rat.startId===t.id?rat.start:rat.end
   return fixed([p.x,p.y])
  }
- const at=locate(drill,'Via'),end=locate(pad,'TH Pad')
- check(dist(at,drill.a)<1e-6&&dist(end,[pad.x,pad.y])<.075,'飞线和物理端点不符')
+ const start=viaEnd?locate(drill,'Via'):locate(cpu,'SMD Pad'),end=locate(pad,'TH Pad')
+ const at=viaEnd?start:fixed(drill.a)
+ check(dist(at,drill.a)<1e-6&&(viaEnd||dist(start,[cpu.x,cpu.y])<.075)&&dist(end,[pad.x,pad.y])<.075,'飞线和物理端点不符')
  const refs=scan.rows.filter(t=>t.pcb===net||t.schematic===net)
  check(refs.length===2&&pins.every(t=>refs.some(q=>q.label===t.ref+'.'+t.num&&q.pcb===net&&q.schematic===net&&
   q.ok&&q.pages.length&&q.points.length===1&&q.points[0].mapped&&dist(q.points[0].xy,[t.x,t.y])<.075)),'图纸引脚或网名不符 '+net)
@@ -134,20 +142,26 @@ function endpoints(s,data,scan,net,items){
   rest.splice(rest.indexOf(t),1);if(!head.length)head.push(start?t.a:t.b)
   head.push(start?t.b:t.a)
  }
- check(dist(head.at(-1),at)+Math.max(...path.map(t=>t.r))<drill.r,'既有扇出末端未被过孔外径覆盖 '+net)
+ check((viaEnd||dist(head[0],start)<.075)&&dist(head.at(-1),at)+Math.max(...path.map(t=>t.r))<drill.r,'既有扇出与保留过孔不符 '+net)
  return {net,at,drill,pad:{id:pad.id,center:end,a:end,b:end,r:pad.pad[1]/2},path:head,
   from:cpu.ref,to:pad.ref,source:cpu.ref+'.'+cpu.num,dest:pad.ref+'.'+pad.num,channel:refs.some(t=>t.channel)}
 }
 
-// On this workflow the only permitted missing traces are an entire byte
-// between eight pre-existing escape vias and eight connector holes.
+export function innerGroups(map,names){
+ const missing=new Set(names),lanes=map.lanes.filter(t=>t.data.some(n=>missing.has(n)))
+ check(lanes.length>=1&&lanes.length<=4&&names.length===lanes.length*8&&missing.size===names.length&&
+  eq(lanes.flatMap(t=>t.data).sort(),names.toSorted()),'飞线不对应完整的数据字节组')
+ return lanes
+}
 function study(src,data,sch){
  const b=parseBoard(src),map=laneMap(src),names=inspected(data.drc,data.net.value.target).rats.map(t=>t.net).sort()
- const lane=map.lanes.find(t=>eq(t.data.toSorted(),names))
- check(lane&&names.length===8,'飞线不对应一个完整的数据字节')
+ const lanes=innerGroups(map,names)
  const s=openCopperSnapshot(b,data,names),scan=schematicCheck(src,data,sch)
  const {all,lens}=byNet(b,data,map),nl=data.net.value.netlist
- check(s.rows.filter(e=>e.errorType==='Connection Error').length===16,'不能混入其他断路')
+ check(s.rows.filter(e=>e.errorType==='Connection Error').length===names.length*2,'不能混入其他断路')
+ return lanes.map(lane=>studyLane({s,map,scan,all,lens,nl,data,b},lane))
+}
+function studyLane({s,map,scan,all,lens,nl,data,b},lane){
  const links=lane.data.map(n=>endpoints(s,data,scan,n,all[n]))
  const {from,to}=links[0],pins=Object.groupBy(data.pads.value.components.flatMap(c=>c.pads.map(t=>({...t,ref:c.ref}))),t=>t.net)
  const netInfo=n=>b.nets.get(n)
@@ -167,7 +181,8 @@ function study(src,data,sch){
  check(timing.targetMil-5>=rules.min&&timing.targetMil+5<=rules.max,'推算目标超出工程长度规则')
  const risk={channel:links.some(t=>t.channel),reversedStrobe:strobe.positiveNet!==p,
   locked:links.some(t=>all[t.net].some(q=>q.value.locked))}
- return {s,map,scan,links,lens,lane,from,to,layer,rules,timing,risk,strobe}
+ const connector=data.pads.value.components.find(t=>t.ref===to)
+ return {s,map,scan,links,lens,lane,from,to,layer,rules,timing,risk,strobe,connector}
 }
 // Require an auditable rectangular board, no unresolved obstruction on the
 // routing layer, and matching through pads from physical and plotted copper.
@@ -202,13 +217,14 @@ function corridor(plan,r,avoid){
   if(p.layer!==12)continue
   const a=[p.x,p.y],radius=Math.max(...(p.pad??[]).slice(1,3).filter(Number.isFinite),p.hole?.[1]??0,p.hole?.[2]??0)/2
   if(!nearby(a,Math.max(60,radius+12)))continue
-  const hits=flashes.filter(t=>dist(a,t.xy)<.075),f=hits[0]
+  const hits=flashes.filter(t=>dist(a,t.xy)<.075),f=hits[0],target=links.find(t=>t.pad.id===p.id)
   check(hits.length===1&&p.pad[0]==='ELLIPSE'&&p.pad[1]===p.pad[2]&&p.plated&&p.hole?.[0]==='ROUND'&&!p.dx&&!p.dy&&
-    !f.matched&&f.kind==='ELLIPSE'&&near(f.w,f.h)&&near(f.w,2*radius,.001),'内层焊盘形状或光绘无法核实 '+p.id)
+    !f.matched&&f.kind==='ELLIPSE'&&near(f.w,f.h)&&
+    (near(f.w,2*radius,.001)||!target&&near(Math.round(f.w*10)/10,2*radius)),'内层焊盘形状或光绘无法核实 '+p.id)
   f.matched=true
-  const target=links.find(t=>t.pad.id===p.id)
   if(target)check(dist(target.pad.center,f.xy)<.001&&names.has(p.net)&&target.net===p.net,'通孔目标与光绘不符')
-  else features.push({a,b:a,r:radius,layer:null})
+  // For rounded obstacle dimensions, enclose both physical and plotted disks.
+  else features.push({a,b:a,r:near(f.w,2*radius,.001)?radius:Math.max(radius,f.w/2+dist(a,f.xy)),layer:null})
   contacts.push({id:p.id,a:f.xy,b:f.xy,r:f.w/2,net:p.net})
  }
  check(flashes.length===contacts.length&&links.every(t=>contacts.some(f=>f.id===t.pad.id)),'内层焊盘覆盖不完整')
@@ -216,7 +232,7 @@ function corridor(plan,r,avoid){
  for(const rect of avoid){
   check(Array.isArray(rect)&&rect.length===4&&rect.every(Number.isFinite),'避让框坐标不完整')
   const [left,low,right,high]=rect
-  check(left>=x0&&right<=x1&&low>=y0&&high<=y1&&left<right&&low<high,'避让框超出布线窗口')
+  check(left<right&&low<high,'避让框尺寸无效')
   guards.push({left,low,right,high,vertices:true,layer:r.layer,manual:true,track:true,kind:'KEEP_OUT'})
  }
  const holes=[...s.holes,...s.np].map(t=>({a:absolute(t.xy),b:absolute(t.xy),r:t.length/2})).filter(t=>nearby(t.a,t.r+16))
@@ -247,7 +263,8 @@ export function innerClearance(tracks,layer,r,scope){
  let toOther=Infinity,between=Infinity
  for(const t of tracks){
   const {path,net,link}=t
-  check(eq(path[0],link.at)&&eq(path.at(-1),link.pad.center)&&Math.abs(total(t)-r.targetMil)<=r.toleranceMil,'线端或长度未达要求 '+net)
+  const target=r.targets?r.targets.get(net):r.targetMil
+  check(eq(path[0],link.at)&&eq(path.at(-1),link.pad.center)&&Math.abs(total(t)-target)<=r.toleranceMil,'线端或长度未达要求 '+net)
   for(let i=1;i<path.length;i++){
    const a=path[i-1],b=path[i],dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1])
    check(dist(a,b)>.1&&(!dx||!dy||near(dx,dy))&&[a,b].every(([x,y])=>x>=x0&&x<=x1&&y>=y0&&y<=y1),'走线角度或范围不符')
@@ -301,14 +318,51 @@ export function innerOrders(links){
  const a=variants(upper),b=variants(lower)
  return [[0,0],[1,0],[0,1],[1,1],[2,0],[0,2],[3,0],[0,3],[2,2],[3,3]].map(([i,j])=>[...a[i],...b[j]])
 }
-function solve(plan,r,scope){
+// Reserve the gap between two rows of escape vias and the corresponding
+// rows of connector pads. No guide becomes copper. A finished lower group
+// replaces its temporary guide with real obstacles before routing the next.
+const range=(links,point)=>[Math.min(...links.map(point)),Math.max(...links.map(point))]
+const byHeight=links=>links.toSorted((a,b)=>b.pad.center[1]-a.pad.center[1])
+export function innerPartition(lower,upper,r,box,bend=0){
+ const sorted=byHeight(lower.links),[first,second,third]=sorted
+ const viaY=t=>t.at[1],padY=t=>t.pad.center[1]
+ const top=range(lower.links,viaY)[1],bottom=range(upper.links,viaY)[0]
+ const far=range(upper.links,padY)[0],near=first.pad.center[1]
+ const all=lower.links.concat(upper.links)
+ const x=Math.min(...all.map(t=>t.pad.center[0]),...lower.connector.pads.filter(t=>t.layer===12&&t.plated&&
+  Math.abs(t.y-second.pad.center[1])<100&&t.pad[1]<50).map(t=>t.x))
+ const p=r.pitchMil,y=(second.pad.center[1]+third.pad.center[1])/2
+ const gap=(top+bottom)/2,launch=Math.max(...all.map(t=>t.at[0]))+20
+ if(!(top<bottom&&near<far&&launch+4*p<x))return
+ const a=[launch,gap+2*p],b=[x-2.5*p,(near+far)/2+2]
+ const points=[[box[0],a[1]],a,b,[box[2],b[1]]]
+ if(bend)points.splice(2,0,[(a[0]+b[0])/2,(a[1]+b[1])/2+bend])
+ const reserve=points.slice(1).map((b,i)=>({a:points[i],b,r:0,layer:r.layer}))
+ const guard=(left,right,low,high)=>({left,right,low,high,layer:r.layer,vertices:true,kind:'KEEP_OUT',track:true})
+ // Near and far pads alternate on staggered connectors. Keep a passage
+ // to the next pad free while seeding the outermost traces.
+ const gates=new Map()
+ if(first.pad.center[0]<second.pad.center[0]&&third.pad.center[0]<second.pad.center[0]){
+  for(const link of [first,second,third]){
+   const entry=[guard(x-4,x+4,box[1],link===second?y+11:link.pad.center[1]-3)]
+   if(link===first&&first.at[0]+p<second.at[0])entry.push(guard(second.at[0]-1.5,second.at[0]+1.5,box[1],gap-2))
+   gates.set(link,entry)
+  }
+ }
+ return {reserve,gates}
+}
+class NoInnerPath extends Error {}
+function solve(plan,r,scope,partition){
  const {links,layer}=plan
- const grid=channelGrid(scope.db,links,r)
+ const db=partition?{...scope.db,shapes:scope.db.shapes.concat(partition.reserve)}:scope.db
+ const grid=channelGrid(db,links,r)
  let best=0,issue=''
  for(const order of innerOrders(links)){
   const paths=[]
   for(const [i,link] of order.entries()){
-   const s=grid.solve(link,paths,{side:i<4?-.001:.001,bias:.54,bend:0})
+   const gate=partition?.gates.get(link)
+   const seed=gate?channelGrid({...db,guards:db.guards.concat(gate)},links,r):grid
+   const s=seed.solve(link,paths,{side:i<4?-.001:.001,bias:.54,bend:0})
    if(!s.path)break
    paths.push({...s,link})
   }
@@ -339,32 +393,149 @@ function solve(plan,r,scope){
    }
   }
  }
- throw Error('最多找到 '+best+' 条路径，未形成可复查整组。'+issue)
+ throw new NoInnerPath(plan.lane.channel+'/'+plan.lane.index+' 最多找到 '+best+' 条路径，未形成可复查整组。'+issue)
+}
+// A legal first byte can still crowd out the next one's length tuning.
+// Restart the complete bundle with a bent separator, keeping launch and
+// landing fixed. Never relax the physical checks, lengths or user zones.
+function solveBundle(regions,r){
+ const movable=regions.some(({plan,above,scope})=>above&&innerPartition(plan,above,r,scope.box))
+ const attempts=movable?[0,-4,4,-2,2]:[0]
+ let last
+ for(const steps of attempts){
+  const tracks=[],occupied=[]
+  try{
+   for(const {plan,above,scope,local} of regions){
+    const partition=above&&innerPartition(plan,above,local,scope.box,steps*r.pitchMil)
+    const db={...scope.db,shapes:scope.db.shapes.concat(occupied)}
+    const result=solve(plan,local,{...scope,db},partition)
+    for(const wire of result.tracks){
+     tracks.push(wire)
+     wire.path.slice(1).forEach((b,k)=>occupied.push({a:wire.path[k],b,r:r.widthMil/2,layer:r.layer,net:wire.net}))
+    }
+   }
+   return {tracks,shiftMil:steps*r.pitchMil}
+  }catch(e){
+   if(!(e instanceof NoInnerPath))throw e
+   last=e
+  }
+ }
+ throw last
+}
+// Locate each pair of groups' closest new copper for manual inspection.
+// Paths have already passed exact segment clearance, so closest points
+// include at least one segment end (also true of parallel segments).
+export function innerBoundaries(groups,jobs,width){
+ const edges=groups.map(g=>jobs.filter(t=>g.nets.includes(t.net)).flatMap(t=>t.path.slice(1)
+  .map((b,i)=>({a:t.path[i],b,net:t.net,part:i}))))
+ const project=(p,{a,b})=>{
+  const x=b[0]-a[0],y=b[1]-a[1]
+  const k=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y)))
+  return [a[0]+x*k,a[1]+y*k]
+ }
+ const result=[]
+ for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++){
+  let best=Infinity,left,right
+  for(const a of edges[i])for(const b of edges[j]){
+   const d=lineDistance(a.a,a.b,b.a,b.b)
+   if(d<best){best=d;left=a;right=b}
+  }
+  check(Number.isFinite(best)&&best-width>=4-1e-6,'组间走线间距不符')
+  const pairs=[left.a,left.b].map(p=>[p,project(p,right)]).concat([right.a,right.b].map(p=>[project(p,left),p]))
+  const points=pairs.find(([a,b])=>near(dist(a,b),best))
+  check(points,'未定位到组间最小净距')
+  result.push({groups:[groups[i].group,groups[j].group],nets:[left.net,right.net],parts:[left.part,right.part],
+   points:points.map(fixed),gapMil:round(best-width)})
+ }
+ return result
+}
+// Shared by the preview and the independent import check. Fixed anchors
+// cannot move during rerouting, and new copper must reach their centres.
+export function blockedAnchors(anchors,zones,widthMil){
+ const radius=12+widthMil/2
+ return anchors.filter(({ends})=>ends.some(([x,y])=>zones.some(([a,b,c,d])=>
+  Math.hypot(Math.max(a-x,x-c,0),Math.max(b-y,y-d,0))<radius-1e-6))).map(t=>t.net)
+}
+// Compare against a second solve on the very same missing-line board.
+// This never consults removed routing or a previous design file.
+export function zoneReview(jobs,baseline,avoid,widthMil){
+ const old=new Map(baseline.map(t=>[t.net,t.path]))
+ check(old.size===jobs.length&&jobs.every(t=>old.has(t.net)),'避让对照缺少原始网络')
+ const previous=jobs.filter(t=>!eq(t.path,old.get(t.net))).map(t=>({net:t.net,path:old.get(t.net)}))
+ const zones=avoid.map(([x,y,X,Y])=>{
+  const corners=[[x,y],[X,y],[X,Y],[x,Y]]
+  let best=Infinity,net,part
+  for(const t of jobs)for(let k=0;k<t.path.length-1;k++){
+   const a=t.path[k],b=t.path[k+1]
+   check(![a,b].some(([u,v])=>u>=x&&u<=X&&v>=y&&v<=Y),'避让区内有新线')
+   for(const [i,c] of corners.entries()){
+    const gap=lineDistance(a,b,c,corners[(i+1)%4])-widthMil/2
+    if(gap<best){best=gap;net=t.net;part=k}
+   }
+  }
+  check(Number.isFinite(best)&&best>=12-1e-6,'避让净距不足')
+  return {net,part,gapMil:round(best)}
+ })
+ return {previous,zones}
 }
 export function innerPlan(src,data,sch,avoid=[]){
  check(Array.isArray(avoid)&&avoid.length<=4,'最多四个避让区')
- const plan=study(src,data,sch)
- const {s,links,lane,timing,rules,risk,from,to,strobe,layer}=plan
- const r={stepMil:1,widthMil:rules.width,layer,marginMil:170,padGapMil:4.15,clearanceMil:4.05,edgeMil:12,
-  targetMil:timing.targetMil,toleranceMil:5,pitchMil:12}
- const scope=corridor(plan,r,avoid),{tracks,gaps}=solve(plan,r,scope)
+ const plans=study(src,data,sch),plan=plans[0],multi=plans.length>1
+ const {s,lane,rules,from,to,layer}=plan
+ check(plans.every(t=>t.layer===layer&&t.rules.width===rules.width&&t.rules.family===rules.family&&
+  t.lane.channel===lane.channel&&t.from===from&&t.to===to),'联合布线需要相同通道、器件、内层、线宽和等长分组')
+ const r={stepMil:1,widthMil:rules.width,layer,marginMil:multi?240:170,padGapMil:4.15,clearanceMil:4.05,edgeMil:12,
+  toleranceMil:5,pitchMil:12}
+ const all=plans.flatMap(t=>t.links)
+ const scope=corridor({s,links:all},r,avoid),[x,y,X,Y]=scope.box
+ check(avoid.every(([a,b,c,d])=>a>=x&&b>=y&&c<=X&&d<=Y),'避让框超出布线窗口')
+ const blocked=blockedAnchors(all.map(t=>({net:t.net,ends:[t.at,t.pad.center]})),avoid,r.widthMil)
+ check(!blocked.length,'避让框过于靠近固定端点，请调整后重试 '+blocked.join('、'))
+ const ordered=plans.toSorted((a,b)=>mid(a.links.map(t=>t.pad.center[1]))-mid(b.links.map(t=>t.pad.center[1])))
+ const targets=new Map()
+ const regions=ordered.map((t,i)=>{
+  const above=ordered[i+1],local={...r,targetMil:t.timing.targetMil,marginMil:above?240:170}
+  for(const link of t.links)targets.set(link.net,t.timing.targetMil)
+  return {plan:t,above,local,scope:multi?corridor(t,local,avoid):scope}
+ })
+ const {tracks,shiftMil}=solveBundle(regions,r)
+ const gaps=innerClearance(tracks,layer,{...r,targets},scope)
  const {candidate,jobs,hash}=insert(s.b,r,tracks)
  for(const j of jobs){
   const t=tracks.find(t=>t.net===j.net),a=t.link
   Object.assign(j,{source:a.source,dest:a.dest,via:a.drill.id,viaDiameter:a.drill.r*2,padDiameter:a.pad.r*2,
    beforeMil:round(length(a.path)),lengthMil:round(total(t)),jogs:t.jogs,fanout:a.path})
  }
- const lengths=jobs.map(t=>t.lengthMil)
+ const groups=plans.map(({lane,strobe,timing,risk,rules})=>{
+  const members=jobs.filter(t=>lane.data.includes(t.net)),lengths=members.map(t=>t.lengthMil)
+  return {group:lane.channel+'/'+lane.index,nets:lane.data,strobe,timing,risk,rules,
+   lines:members.reduce((n,t)=>n+t.added.length,0),spreadMil:round(Math.max(...lengths)-Math.min(...lengths))}
+ })
+ const risk=Object.fromEntries(Object.keys(plan.risk).map(k=>[k,plans.some(t=>t.risk[k])]))
  const report={type:'route-inner-bank',status:'HOLD',source:s.b.digest,sheets:sch.digest,hash,avoid,
-  box:scope.box,group:lane.channel+'/'+lane.index,from,to,layer,widthMil:r.widthMil,strobe,
-  timing,risk,toleranceMil:r.toleranceMil,rules,gaps,spreadMil:round(Math.max(...lengths)-Math.min(...lengths)),
+  box:scope.box,group:groups.map(t=>t.group).join(' + '),from,to,layer,widthMil:r.widthMil,
+  ...(multi?{groups,...(shiftMil?{shiftMil}:{}),boundaries:innerBoundaries(groups,jobs,r.widthMil)}:{strobe:plan.strobe,timing:plan.timing,rules}),risk,toleranceMil:r.toleranceMil,
+  gaps,spreadMil:Math.max(...groups.map(t=>t.spreadMil)),
   lines:jobs.reduce((v,j)=>v+j.added.length,0),vias:0,jobs}
- const [x,y,X,Y]=scope.box
  const visible=q=>Math.max(q.a[0],q.b[0])+q.r>=x&&Math.min(q.a[0],q.b[0])-q.r<=X&&
   Math.max(q.a[1],q.b[1])+q.r>=y&&Math.min(q.a[1],q.b[1])-q.r<=Y
  const context=scope.db.shapes.filter(q=>q.via||q.layer===layer).concat(scope.contacts).filter(visible)
-  .map(q=>[...q.a,...q.b,2*q.r,lane.strobe.includes(q.net)])
- return {report,candidate,context}
+  .map(q=>[...q.a,...q.b,2*q.r,plans.some(t=>t.lane.strobe.includes(q.net))])
+ let review
+ if(avoid.length){
+  // Keep all original editor restrictions. Strip only appended manual
+  // rectangles, and never let a comparison path enter the actual candidate.
+  const withoutZones=area=>({...area,db:{...area.db,guards:s.b.guards.slice()}})
+  try{
+   const base=solveBundle(regions.map(t=>({...t,scope:withoutZones(t.scope)})),r)
+   innerClearance(base.tracks,layer,{...r,targets},withoutZones(scope))
+   review=zoneReview(jobs,base.tracks,avoid,r.widthMil)
+  }catch(e){
+   if(!(e instanceof NoInnerPath))throw e
+   review={unavailable:true}
+  }
+ }
+ return {report,candidate,context,review}
 }
 
 export function innerTicket(report){
@@ -456,7 +627,18 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  const controlFindings=stableFindings(a.rows)
  for(const stage of [...stages(control.raw),ref])check(eq(controlFindings,stableFindings(stage.rows)),'只重铺对照组报错变化')
  const expected=a.rows.filter(e=>e.errorType!=='Connection Error')
- check(a.rats.length===8&&a.rows.length===expected.length+16&&v.jobs.length===8,'输入不是完整的八位组断路')
+ const lanes=innerGroups(map,nets)
+ check(a.rats.length===nets.length&&a.rows.length===expected.length+2*nets.length&&
+  v.group===lanes.map(t=>t.channel+'/'+t.index).join(' + '),'输入不是完整的数据组断路')
+ if(lanes.length>1){
+  check(eq(v.groups?.map(g=>g.nets),lanes.map(l=>l.data))&&
+   eq(v.boundaries,innerBoundaries(v.groups,v.jobs,v.widthMil)),'组间边界与复检走线不符')
+  for(const [i,g] of v.groups.entries()){
+   const l=lanes[i],members=v.jobs.filter(t=>g.nets.includes(t.net))
+   check(g.group===l.channel+'/'+l.index&&members.length===8&&
+    members.every(t=>Math.abs(t.lengthMil-g.timing.targetMil)<=v.toleranceMil+1e-6),'组内长度与复检目标不符')
+  }
+ }
  const lines=last.lines.value.shapes,positions=new Map(lines.map(([id],i)=>[id,i]))
  const change=new Map(data.lines.value.shapes.map(([id],i)=>[id,positions.get(id)-i]))
  check([...change.values()].every(n=>n>=0&&n<=add.length)&&eq(data.lines.value.shapes,lines.filter(t=>!seen.has(t[0]))),'原有走线被改动')
@@ -486,13 +668,14 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  }
  const only=plots(a,ref,ref.b,[],v.layer,false)
  const pair=plots(ref,z,z.b,add,v.layer,true)
- return {...v,isolatedSha256:z.b.digest,controlSha256:ref.b.digest,ratlines:[8,pre.rats.length,post.rats.length,z.rats.length],
+ return {...v,isolatedSha256:z.b.digest,controlSha256:ref.b.digest,ratlines:[a.rats.length,pre.rats.length,post.rats.length,z.rats.length],
   drc:[a.rows.length,pre.rows.length,post.rows.length,z.rows.length],formatErrors:base.filter(t=>t.severity==='error').length,
   rebuilt:final.report.outlines,controlChanged:only.changed,routeChanged:pair.changed,plots:pair.counts,
   stale:pre.rows.filter(stale).length,tracksBefore:b.inventory.LINE,viasBefore:a.vias.length,pads:a.pads.length,
   files:a.files.size,netsChecked:lens.size,unchanged:lens.size-v.jobs.length}
 }
-export function innerPage(report,context){
- const value=JSON.stringify({...report,context}).replaceAll('<','\\u003c')
- return readFileSync(new URL('./inner-bank.html',import.meta.url),'utf8').replace('/*DATA*/',()=>value)
+export function innerPage(report,context,review){
+ const value=JSON.stringify({...report,context,review}).replaceAll('<','\\u003c')
+ return readFileSync(new URL('./inner-bank.html',import.meta.url),'utf8')
+  .replace('/*ANCHORS*/',()=>blockedAnchors.toString()).replace('/*DATA*/',()=>value)
 }

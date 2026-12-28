@@ -598,14 +598,14 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  }
  const innerRequest=request?.action==='route-inner-bank';
  let inner;
- if(!draftStep&&map&&schematic&&!trial&&!constraints&&(innerRequest||!request&&report.ratlines===8&&
-    report.opens.every(r=>[r.from,r.to].some(id=>b.items.get(id)?.via)))){
+ if(!draftStep&&map&&schematic&&!trial&&!constraints&&(innerRequest||!request&&[8,16,24,32].includes(report.ratlines)&&
+    report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&b.shapes.some(t=>t.net===r.net&&t.via)))){
   inner=attempt('保留过孔的内存整组布线',()=>{
-   log('核对八条飞线的过孔、插槽、专用规则和选通长度，搜索内层路径');
+   log('核对 '+report.ratlines+' 条飞线的扇出、过孔和插槽，按各组选通长度搜索内层路径');
    const next=innerPlan(src,data,schematic,request?.avoid);
    if(request)checkInnerTicket(request,next.report);
    const v=next.report;
-   page('inner-bank.html','查看内存整组路径、补长和避让区',innerPage(v,next.context));
+   page('inner-bank.html','查看内存整组路径、补长和避让区',innerPage(v,next.context,next.review));
    report.inner={group:v.group,layer:v.layer,count:v.jobs.length,lines:v.lines,spread:v.spreadMil};
    return next;
   });
@@ -665,12 +665,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     for(const [k,d] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(d));
     unchanged();return {saved,raw,isolated,last};
    };
-   log('先在未布线的独立副本中只重铺，确认八条飞线和其他报错未变化');
+   log('先在未布线的独立副本中只重铺，确认 '+rats.length+' 条飞线和其他报错未变化');
    const control=processStage('control','reference',src,controlRebuild(join(dir,'control'),meta,src,rats,schematic),true);
    log('保留原有扇出和过孔，重铺自动布线副本，独立重开并比较两份制版输出');
    const trialData=processStage('rebuild','poured',inner.candidate,rebuild(join(dir,'rebuild'),meta,inner.candidate,undefined,schematic),false);
    const v=verifyInner(src,data,schematic,inner,control,trialData);
-   page('inner-checked.html','查看八条内存线的内层布线复检',innerPage(v,inner.context));
+   page('inner-checked.html','查看 '+v.jobs.length+' 条内存线的内层布线复检',innerPage(v,inner.context,inner.review));
    save('recheck.json',v);report.trial=v;
   }catch(e){
    failure=e;report.failed=true;report.notes.push({title:'内存整组布线未通过，请保留原输入',reason:message(e)});

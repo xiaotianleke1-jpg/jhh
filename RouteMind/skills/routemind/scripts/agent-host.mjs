@@ -70,7 +70,7 @@ export function routeBlankCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSyn
  return sessionCopy(root,meta,src,nets,run,false,false,sch,{log,priority,seed});
 }
 export function repourOpenByte(root,meta,src,rats,sch,run=execFileSync){
- check(sameOpenByte(rats,rats),'对照组需要八条不同网络的原始飞线');
+ check(sameOpenByte(rats,rats),'对照组需要所有已选字节组的原始飞线');
  return sessionCopy(root,meta,src,undefined,run,false,true,sch,undefined,rats);
 }
 function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank,control){

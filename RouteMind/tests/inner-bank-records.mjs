@@ -1,5 +1,5 @@
 // Replay native evidence without opening any editor sessions. Only the
-// explicit public H610 sample with a reproducibly removed byte is accepted.
+// explicit public H610 sample with reproducibly removed groups is accepted.
 import assert from 'node:assert/strict'
 import {basename,join} from 'node:path'
 import {mkdirSync,readdirSync,existsSync,readFileSync} from 'node:fs'
@@ -10,17 +10,19 @@ import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
 import {sameOpenByte} from '../skills/routemind/scripts/pair-pours.mjs'
 const [original,root,summary,out,variant]=process.argv.slice(2)
-assert.ok(original&&root&&summary&&(!variant||variant==='manual'))
-const avoid=variant?[[8388,-10718,8396,-10710]]:[]
-const actual=variant?join(root,'manual'):root
+assert.ok(original&&root&&summary&&(!variant||['manual','multi','multi-manual'].includes(variant)))
+const multi=variant?.startsWith('multi'),manual=variant?.endsWith('manual')
+const avoid=manual?[multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
+const actual=manual?join(root,'manual'):root
 const previous=json(new URL('../evidence/blank-boards.json',import.meta.url))
 const old=project(original)
 assert.equal(old.b.digest,previous.h610.source)
 const mapping=laneMap(old.src)
-const names=mapping.lanes.find(t=>t.channel==='A'&&t.index===2).data
+const names=mapping.lanes.filter(t=>t.channel==='A'&&(t.index===2||multi&&t.index===3)).flatMap(t=>t.data)
+assert.equal(names.length,multi?16:8)
 const removed=old.b.shapes.filter(t=>names.includes(t.net)&&t.type==='LINE'&&t.layer===15)
 const skip=new Set(removed.map(t=>t.index))
-assert.equal(skip.size,1072)
+assert.equal(skip.size,multi?1799:1072)
 assert.ok(removed.every(t=>t.value.locked))
 function capture(dir){
  const p=project(dir)
@@ -66,29 +68,62 @@ if(out){
 assert.equal(report.status,'HOLD')
 assert.equal(report.source,sha(src))
 assert.equal(report.isolatedSha256,sha(final.isolated))
-assert.equal(report.jobs.length,8)
-assert.equal(report.lines,variant?563:557)
+assert.deepEqual(report.jobs.map(t=>t.net).sort(),names.toSorted())
+assert.equal(report.lines,multi?(manual?958:948):(manual?563:557))
 assert.equal(report.vias,0)
 assert.equal(report.tracksBefore+skip.size,old.b.inventory.LINE)
 assert.equal(report.viasBefore,old.b.inventory.VIA)
-assert.deepEqual(report.ratlines,[8,0,0,0])
-assert.equal(report.drc[0],1080)
+assert.deepEqual(report.ratlines,[names.length,0,0,0])
+assert.equal(report.drc[0],1064+names.length*2)
 assert.deepEqual(report.drc.slice(-2),[1064,1064])
 assert.deepEqual(report.routeChanged,[15])
 assert.equal(report.netsChecked,160)
 assert.equal(report.formatErrors,1380)
-assert.ok(report.jobs.every(q=>Math.abs(q.lengthMil-report.timing.targetMil)<=report.toleranceMil))
-if(variant){
- const oldJobs=json(join(root,'planned.json')).jobs,point=[8392,-10714]
+assert.equal(report.unchanged,160-names.length)
+assert.ok(report.gaps.toExistingMil>=4&&report.gaps.betweenMil>=4)
+if(multi){
+ assert.deepEqual(report.groups.map(g=>g.group),['A/2','A/3'])
+ assert.deepEqual(report.groups.map(g=>g.timing.peers.length),[6,6])
+ assert.deepEqual(report.groups.flatMap(g=>g.nets).sort(),names.toSorted())
+ assert.equal(report.groups.reduce((n,g)=>n+g.lines,0),report.lines)
+ assert.equal(report.boundaries.length,1)
+ assert.deepEqual(report.boundaries[0].nets,['M_DATA_A22','M_DATA_A24'])
+ assert.equal(report.boundaries[0].gapMil,report.gaps.betweenMil)
+ const smd=first.data.drc.value.before.ratlines.find(t=>t.net==='M_DATA_A30')
+ const route=report.jobs.find(t=>t.net===smd.net)
+ assert.ok(![smd.startId,smd.endId].includes(route.via))
+ assert.deepEqual(route.path[0],old.b.items.get(route.via).a)
+}
+for(const g of report.groups??[report]){
+ const members=report.jobs.filter(t=>!g.nets||g.nets.includes(t.net))
+ assert.equal(members.length,8)
+ assert.ok(members.every(q=>Math.abs(q.lengthMil-g.timing.targetMil)<=report.toleranceMil))
+ assert.ok(g.timing.peers.every(t=>!report.group.split(' + ').includes(t.group)))
+ const lengths=members.map(t=>t.lengthMil)
+ assert.ok(Math.abs(Math.max(...lengths)-Math.min(...lengths)-g.spreadMil)<1e-6)
+}
+if(manual){
+ const oldJobs=json(join(root,'planned.json')).jobs,point=multi?[8535,-11223]:[8392,-10714]
+ assert.deepEqual(plan.review.previous,report.jobs.flatMap(t=>{
+  const before=oldJobs.find(q=>q.net===t.net)
+  return JSON.stringify(before.path)===JSON.stringify(t.path)?[]:[{net:t.net,path:before.path}]
+ }))
  const distance=(jobs,u=point,v=point)=>Math.min(...jobs.flatMap(t=>t.path.slice(1).map((p,i)=>lineDistance(t.path[i],p,u,v))))
  assert.ok(distance(oldJobs)<1&&distance(report.jobs)>18)
  const [x,y,X,Y]=avoid[0],corners=[[x,y],[x,Y],[X,Y],[X,y]]
  const gaps=corners.map((p,i)=>distance(report.jobs,p,corners[(i+1)%4])-report.widthMil/2)
- assert.ok(Math.abs(Math.min(...gaps)-13.9)<1e-6)
+ assert.ok(Math.abs(Math.min(...gaps)-(multi?14.9:13.9))<1e-6)
+ assert.equal(plan.review.zones[0].gapMil,multi?14.9:13.9)
+ if(multi){
+  assert.equal(report.shiftMil,-48)
+  const changed=report.jobs.filter(t=>JSON.stringify(t.path)!==JSON.stringify(oldJobs.find(q=>q.net===t.net).path))
+  assert.deepEqual(changed.map(t=>t.net),names.slice(4,12))
+ }
 }
-const {jobs,box,...metrics}=report
+const {jobs,box,boundaries,...metrics}=report
+if(boundaries)metrics.boundaries=boundaries.map(({points,...stats})=>stats)
 const record={upstream:previous.upstream,original:old.b.digest,removed:skip.size,
- condition:'Controlled H610 copy only. Removed all inner traces of byte A/2. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
+ condition:'Controlled H610 copy only. Removed all inner traces of '+(multi?'bytes A/2 and A/3':'byte A/2')+'. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
  variant:variant||'automatic',metrics,paths:jobs.map(({net,source,dest,beforeMil,lengthMil,jogs,added})=>({net,source,dest,beforeMil,lengthMil,jogs,segments:added.length}))}
 if(existsSync(summary))assert.deepEqual(json(summary),record)
 else write(summary,record)

@@ -55,23 +55,35 @@ export function mirroredSymbol(type,old,now){
 // Keep the normal candidate path strict even if callers supply extra arguments.
 export function sameOpenByte(rats,expected){
   const indexed=rs=>rs.toSorted((a,b)=>a.net.localeCompare(b.net,'en'));
-  return Array.isArray(expected)&&expected.length===8&&new Set(expected.map(t=>t.net)).size===8&&
+  if(!Array.isArray(expected)||![8,16,24,32].includes(expected.length))return false;
+  // Larger controls must be unions of *complete* data byte groups. The
+  // caller additionally checks these against the board's physical lanes.
+  if(expected.length>8){
+    const groups=new Set();
+    for(const t of expected){
+      const m=/^M_DATA_([A-Z]+)(0|[1-9]\d?)$/.exec(t.net);
+      if(!m)return false;
+      groups.add(m[1]+'/'+Math.floor(+m[2]/8));
+    }
+    if(groups.size*8!==expected.length)return false;
+  }
+  return new Set(expected.map(t=>t.net)).size===expected.length&&
     expected.every(t=>t.net&&t.startId&&t.endId&&t.start&&t.end&&!t.locked)&&
-    Array.isArray(rats)&&rats.length===8&&same(indexed(rats),indexed(expected));
+    Array.isArray(rats)&&rats.length===expected.length&&same(indexed(rats),indexed(expected));
 }
 export function isolateOpenByte(original,saved,raw,expected){
   check(sameOpenByte(raw?.value?.before?.ratlines,expected)&&sameOpenByte(raw?.value?.after?.ratlines,expected),
     '未布对照组的飞线发生变化');
-  return isolate(original,saved,raw,true,true,true,true);
+  return isolate(original,saved,raw,true,true,true,expected.length);
 }
 export function isolatePours(original,saved,raw,preserveUnused=false,restoreCopyTitle=false,allowSymbolUpgrade=false){
-  return isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolUpgrade,false);
+  return isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolUpgrade,0);
 }
-function isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolUpgrade,control){
+function isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolUpgrade,openCount){
   const a=index(original),b=index(saved),v=raw?.value;
   check(a.pcb===b.pcb&&raw?.ok===true&&v?.action==='repour-copy'&&v.target?.documentType===3&&
     'PCB/'+v.target.uuid===a.pcb&&v.pours?.outlines===a.outlines.size&&v.pours.rebuilt===a.outlines.size&&
-    v.before?.active==='active'&&v.after?.active==='active'&&v.after?.ratlines?.length===(control?8:0),'重铺证据不完整或仍有飞线');
+    v.before?.active==='active'&&v.after?.active==='active'&&v.after?.ratlines?.length===openCount,'重铺证据不完整或仍有飞线');
   const preservedSelectors=[],seen=new Set();
   let restoredTitle=false;
   const restored=new Set();
