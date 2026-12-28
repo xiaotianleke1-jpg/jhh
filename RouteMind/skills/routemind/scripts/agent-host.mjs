@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {captureEvidence} from './terminal-capture.mjs';
 import {parseBoard,sha} from './copper.mjs';
 import {inspected} from './legacy.mjs';
-import {sameOpenByte} from './pair-pours.mjs';
+import {sameOpenByte,sameOpenArray} from './pair-pours.mjs';
 import {schematicSource,copySchematic} from './schematic-source.mjs';
 
 const check=(v,m)=>{if(!v)throw Error(m)};
@@ -68,6 +68,10 @@ export function routeBlankCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSyn
  check(sch&&nets?.length&&nets.every(n=>n.trim()&&b.nets.has(n))&&new Set(nets).size===nets.length&&
   (b.inventory.LINE??0)+(b.inventory.VIA??0)===seed.length&&!b.inventory.ARC,'自动布线需要未布线的离线板图及明确的网络清单');
  return sessionCopy(root,meta,src,nets,run,false,false,sch,{log,priority,seed});
+}
+export function repourOpenArray(root,meta,src,rats,sch,run=execFileSync){
+ check(sameOpenArray(rats,rats),'阵列对照缺少完整飞线');
+ return sessionCopy(root,meta,src,undefined,run,false,true,sch,undefined,{array:rats});
 }
 export function repourOpenByte(root,meta,src,rats,sch,run=execFileSync){
  check(sameOpenByte(rats,rats),'对照组需要所有已选字节组的原始飞线');
@@ -153,7 +157,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank,control){
     v.target.parentProjectUuid===tab.parentProjectUuid&&v.pours?.outlines>0&&v.pours.rebuilt===v.pours.outlines,'重铺会话或轮廓数不符');
    for(const before of [v.before,v.after]){
     const stage=inspected({ok:true,value:{action:'inspect',target:v.target,before}},tab);
-    if(control)check(sameOpenByte(stage.rats,control),'未布对照组的飞线改变');
+    if(control)check(control.array?sameOpenArray(stage.rats,control.array):sameOpenByte(stage.rats,control),'未布对照组的飞线改变');
     else if(stage.rats.length){
      const r=stage.rats[0],at=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?[p.x,p.y].join(', '):'?';
      throw Error((before===v.before?'重铺前':'重铺后')+'仍有 '+stage.rats.length+' 条飞线 · '+r.net+

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 焊盘阵列</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f4;color:#152f3d;font:15px/1.55 "Microsoft YaHei",sans-serif}
+main{max-width:1210px;margin:auto;padding:20px}header,article,section{border:1px solid #d6e0e4;border-radius:14px;background:white;padding:18px;min-width:0;overflow-wrap:anywhere}
+header{background:#0b3144;color:#f0fafb}h1{font-size:clamp(21px,4vw,28px);margin:6px 0}h2{font-size:17px;margin:0 0 8px}
+p{margin:6px 0}small{font-size:14px;color:#527080}header small{color:#8ce2c9;letter-spacing:1px}
+section,.grid{margin-top:14px}.grid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(240px,1.3fr) minmax(280px,1.2fr);gap:14px}
+button,input,select{font:inherit;border:1px solid #abc0ca;background:white;color:inherit;border-radius:7px;padding:7px;max-width:100%}
+button,select{cursor:pointer}button[aria-pressed=true],#save{background:#036d64;color:white;border-color:#036d64}button:disabled{cursor:default;opacity:.45}
+select,input[type=search]{width:100%;margin-bottom:10px}input[type=checkbox]{vertical-align:middle;width:18px;height:18px;accent-color:#036d64}
+svg{background:#0b2638;border-radius:9px;width:100%;display:block;margin:8px 0}
+#list{max-height:390px;overflow:auto}#list button{width:100%;text-align:left;margin:3px 0;display:block}
+#options{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}#measure{background:#e4f6ef;border-radius:7px;padding:10px}
+#review{background:#fff8e9;border-left:5px solid #c58624}#save{padding:10px 18px;margin-top:10px}
+#total{font-weight:600;font-size:17px;color:#0a705f}#changes button{font-size:14px;margin:3px}
+[hidden]{display:none!important}@media(max-width:845px){main{padding:9px}.grid{grid-template-columns:1fr}#list{max-height:155px}article,section{padding:12px}#detail{max-height:370px}}
+</style>
+<main>
+<header><small>jhh　/　焊盘阵列　·　HOLD</small><h1 id="title"></h1><p id="summary"></p><p id="checks"></p></header>
+<section><h2>阵列全图</h2>
+<svg id="overview" viewBox="0 0 1000 262" role="img" aria-label="焊盘阵列总览，点击路径切换断点"></svg>
+<small>点击任一段查看端点。浅蓝为自动选路，橙色为人工调整，白色为当前段。</small></section>
+<div class="grid">
+<article><h2>选择断点</h2><input type="search" id="find" aria-label="查找网名或引脚" placeholder="搜索网名或引脚">
+<select id="net" aria-label="目标网络"></select><div id="list"></div><small id="count"></small></article>
+<article><h2 id="pair"></h2><svg id="detail" viewBox="0 0 320 340" role="img" aria-label="当前段及周边固定走线"></svg>
+<small>绿色为所选走线，橙色虚线为原始飞线，灰蓝为已有走线和过孔。矩形为焊盘，其他焊盘用外接圆表示。局部图省略铺铜和禁布区。</small></article>
+<article><h2 id="optionsTitle">逐段调整</h2><p id="direction"></p><div id="options"></div><p id="measure"></p>
+<p id="hint"></p><small>每段先试直连。其余选项沿垂直于本段的方向偏移，转角为 45°。预览通过几何筛选，仍需重铺复检。</small></article></div>
+<section><h2>整板方案</h2><p id="total"></p><div id="changes"></div><button id="reset">恢复全部自动选择</button></section>
+<section id="review"><h2>保留的原始问题</h2><div id="issues"></div>
+<p>需核实原理图差异、格式提示、用电需求和散热条件。此结果仅供复核，不能据此投产。</p></section>
+<section id="actions"><label><input type="checkbox" id="consent">我已核对端点、走线和保留的问题，同意在副本中补线和重铺。</label><br>
+<button id="save" disabled>导出整板选路</button><p>将 JSON 拖到 jhh.cmd，选回同一份缺线工程并允许重铺。导出的是整组断点的方案。</p></section>
+</main>
+<script>
+const {report:r,ticket,verified:v}=/*DATA*/
+const $=id=>document.getElementById(id),put=(id,text)=>$(id).textContent=text
+const all=r.groups.flatMap(g=>g.spans.map((s,i)=>({g,s,i}))),manual=new Map()
+let active=all[0]
+const fmt=x=>String(+x.toFixed(4)),name=t=>t.s.from+' → '+t.s.to
+for(const o of ticket.overrides){
+ const t=all.find(t=>t.g.net===o.net&&t.i===o.i)
+ manual.set(t,t.s.choices.find(c=>c.shift===o.shift))
+}
+const current=t=>manual.get(t)||t.s.choices[0]
+function btn(label,fn,parent,selected){
+ const b=document.createElement('button')
+ b.textContent=label;b.onclick=fn
+ if(selected!==undefined)b.setAttribute('aria-pressed',String(selected))
+ parent.append(b)
+ return b
+}
+function surface(id,points,w,h,pad){
+ const svg=$(id);svg.replaceChildren()
+ const range=k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))]
+ const [x,X]=range(0),[y,Y]=range(1),k=Math.min(w/(X-x+pad),h/(Y-y+pad))
+ const px=a=>w/2+(a[0]-(x+X)/2)*k,py=a=>h/2-(a[1]-(y+Y)/2)*k
+ const shape=(tag,attrs)=>{
+  const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+  for(const a in attrs)el.setAttribute(a,attrs[a])
+  svg.append(el);return el
+ }
+ const wire=(p,color,width)=>shape('polyline',{points:p.map(a=>px(a)+','+py(a)).join(' '),fill:'none',stroke:color,'stroke-linejoin':'round','stroke-linecap':'round','stroke-width':width*k})
+ const circle=(p,rad,color)=>shape('circle',{cx:px(p),cy:py(p),r:rad*k,fill:color})
+ const near=(p,d)=>px(p)>=-d*k&&px(p)<=w+d*k&&py(p)>=-d*k&&py(p)<=h+d*k
+ const rect=(p,[a,b],color)=>shape('rect',{x:px(p)-k*a/2,y:py(p)-k*b/2,width:k*a,height:k*b,rx:1,fill:color})
+ return {wire,circle,rect,near}
+}
+function draw(){
+ const overview=surface('overview',all.flatMap(t=>current(t).path),1000,262,96)
+ for(const t of all){
+  const route=current(t).path
+  overview.wire(route,t===active?'white':manual.has(t)?'#ffae59':'#5ba0bd',t===active?17:9)
+  for(const p of [route[0],route.at(-1)])overview.circle(p,8,'#aadfda')
+  const hit=overview.wire(route,'transparent',32)
+  hit.style.cursor='pointer';hit.onclick=()=>focusSpan(t)
+ }
+ const path=current(active).path,ends=[path[0],path.at(-1)]
+ const d=surface('detail',ends,320,340,75)
+ for(const [a,b,rad,via] of r.context.traces){
+  if(!d.near(a,rad+Math.hypot(a[0]-b[0],a[1]-b[1])))continue
+  if(via)d.circle(a,rad,'#607d93')
+  else d.wire([a,b],'#426477',rad*2)
+ }
+ for(const p of r.context.pads)if(d.near(p.pos,p.r)){
+  if(p.box)d.rect(p.pos,p.box,'#779ab1')
+  else d.circle(p.pos,p.r,'#779ab1')
+ }
+ for(const t of all)if(t!==active&&current(t).path.some(a=>d.near(a,10)))d.wire(current(t).path,'#3a8994',r.widthMil)
+ d.wire(path,'#43ddb5',r.widthMil)
+ d.wire(ends,'#ffb868',1.5).setAttribute('stroke-dasharray','5 5')
+ for(const p of ends)d.circle(p,2,'#fff')
+}
+function focusSpan(t){
+ active=t;$('find').value='';render()
+}
+function update(){
+ $('consent').checked=false;render()
+}
+function render(){
+ const q=$('find').value.trim().toLowerCase()
+ const visible=all.filter(t=>(t.g.net+' '+name(t)).toLowerCase().includes(q))
+ const groups=[...new Set(visible.map(t=>t.g))]
+ if(visible.length&&!visible.includes(active))active=visible[0]
+ $('net').replaceChildren(...groups.map(g=>new Option(g.net,g.net)))
+ $('net').value=active.g.net
+ $('list').replaceChildren()
+ for(const t of visible.filter(t=>t.g===active.g))btn((manual.has(t)?'● ':'')+name(t),()=>{active=t;render()},$('list'),active===t)
+ put('count',visible.length?'符合条件的断点共 '+visible.length+' 处':'无匹配，保留当前段')
+ put('pair',active.g.net+' · '+name(active))
+ const chosen=current(active)
+ $('options').replaceChildren()
+ for(const [i,c] of active.s.choices.entries()){
+  if(v&&c!==chosen)continue
+  const label=(i?'':'自动 · ')+(c.shift?(c.shift>0?'+':'')+c.shift+' mil':'直连')
+  btn(label,()=>{if(v)return;if(i)manual.set(active,c);else manual.delete(active);update()},$('options'),c===chosen).disabled=!!v
+ }
+ put('direction',r.axis?'沿 X 轴调整，正值向右':'沿 Y 轴调整，正值向上')
+ put('measure','本段 '+fmt(chosen.mil)+' mil · '+(chosen.path.length-1)+' 段线。相对自动方案增加 '+fmt(chosen.mil-active.s.choices[0].mil)+' mil。')
+ put('hint','起点和终点坐标（mil）　'+[chosen.path[0],chosen.path.at(-1)].map(t=>t.join(', ')).join(' → '))
+ const total=all.reduce((s,t)=>s+current(t).mil,0),lines=all.reduce((s,t)=>s+current(t).path.length-1,0)
+ put('total',manual.size+' 处人工调整 · 新增 '+lines+' 段走线 · 平面长度 '+fmt(total)+' mil · 不增过孔')
+ $('changes').replaceChildren()
+ for(const t of all)if(manual.has(t))btn(t.g.net+' · '+name(t)+' · '+current(t).shift+' mil',()=>focusSpan(t),$('changes'))
+ $('reset').disabled=!manual.size
+ $('save').disabled=!!v||!$('consent').checked
+ draw()
+}
+$('net').onchange=()=>focusSpan(all.find(t=>t.g.net===$('net').value))
+$('find').oninput=render
+$('reset').onclick=()=>{if(!v){manual.clear();update()}}
+$('consent').onchange=()=>{$('save').disabled=!!v||!$('consent').checked}
+$('save').onclick=()=>{
+ if(v||!$('consent').checked)return
+ const overrides=all.filter(t=>manual.has(t)).map(t=>({net:t.g.net,i:t.i,shift:current(t).shift}))
+ const url=URL.createObjectURL(new Blob([JSON.stringify({...ticket,overrides},null,2)],{type:'application/json'}))
+ const a=document.createElement('a');a.download='jhh-pad-array.json';a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+$('actions').hidden=$('reset').hidden=!!v
+put('title',v?'阵列补线复检':'焊盘阵列 · 选路预览')
+put('summary',r.groups.length+' 条网络 · '+all.length+' 处断点 · '+(r.layer===1?'顶层':'底层')+' · 线宽 '+r.widthMil+' mil')
+put('checks',v?'飞线 '+v.ratlines[0]+' → '+v.ratlines.at(-1)+'，PCB 报错 '+v.drc[0]+' → '+v.drc.at(-1)+'。对照 '+v.files+' 份制版文件，保留 '+v.formatErrors+' 项格式错误。':'当前为几何预览，需重铺后独立重开验证。')
+if(v)put('optionsTitle','复检选路')
+put('issues','保留 '+r.existing+' 项非断路报错。')
+for(const t of r.issues){
+ const el=document.createElement('p')
+ el.textContent=t.kind==='PCB_ONLY_PINLESS'?t.ref+' · '+(t.name||t.footprint)+' 仅出现在 PCB，原生回读无引脚，保留原标识。':t.label+' · '+t.pcb+' 的本地焊盘几何待复核。'
+ $('issues').append(el)
+}
+render()
+</script></html>

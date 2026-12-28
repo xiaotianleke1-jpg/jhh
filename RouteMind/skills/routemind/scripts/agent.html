@@ -437,6 +437,11 @@ if(r.trackEnds&&!r.failed&&(!t||t.type==='review-track-end')){
  $('result').textContent=t?t.ref+' 的线端间距 '+t.before+' → '+t.after+' mil。PCB 报错 '+t.drc.join(' → ')+'，飞线 '+t.ratlines.join(' → ')+'。':'可在交互图中复核 '+r.trackEnds.count+' 处线端。'
  $('why').textContent=t?(t.repeat?'第二次重铺后核对 '+t.repeat.files+' 份制版文件，结果稳定。查看 reopened 副本。':'查看 poured 副本。')+t.warning:'请核实锁定原因、过孔和差分极性标志。普通试修不调整这些线端。'
 }
+if(r.array&&!r.failed&&(!t||t.type==='route-pad-array')){
+ $('title').textContent=t?'焊盘阵列已补线复检':'发现可补线的焊盘阵列'
+ $('result').textContent=r.array.nets+' 条网络 · '+r.array.pins+' 个焊盘 · '+r.array.spans+' 处断点 · 线宽 '+r.array.widthMil+' mil'
+ $('why').textContent=t?'查看 poured 副本。飞线 '+t.ratlines[0]+' → '+t.ratlines.at(-1)+'，PCB 报错 '+t.drc[0]+' → '+t.drc.at(-1)+'。'+t.warning:'打开阵列预览，逐段检查自动选路或指定绕行，再确认原有问题。'
+}
 if(r.inner&&!r.failed){
  $('title').textContent=r.inner.group+' 内存数据线'+(t?'复检完成':'布线预览')
  $('result').textContent=r.inner.count+' 条数据线 · 内层 ID '+r.inner.layer+' · 新增 '+r.inner.lines+' 段走线 · 新增 0 个过孔'

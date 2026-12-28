@@ -73,9 +73,9 @@ function flatten(groups){
   return result;
 }
 
-export function nativeAudit(source,pairResponse,drcResponse){
+export function nativeAudit(source,pairResponse,drcResponse,pinlessReview){
   const b=parseBoard(source),check=checkedPayload(drcResponse);
-  const pins=matchNetlists(b,pairResponse);
+  const pins=matchNetlists(b,pairResponse,pinlessReview);
   requireData(check.target?.parentProjectUuid===pairResponse.value.project&&check.target?.uuid===b.uuid&&
     check.target?.documentType===3,'文档、工程或图页信息不匹配');
   requireData(check.action==='inspect'&&check.after===undefined,'请使用重新打开的副本生成只读报告');
@@ -88,12 +88,13 @@ export function nativeAudit(source,pairResponse,drcResponse){
     warning:'仅核对提供的两张原生网表、磁盘引脚与 DRC 快照。须核实采集时间、项目版本、设计约束、覆铜及电气功能。'};
 }
 
-export function matchNetlists(b,pairResponse){
+export function matchNetlists(b,pairResponse,pinlessReview){
   const pair=checkedPayload(pairResponse),{pcbUuid,project,schematic,pcb}=pair;
   requireData(text(project)&&project===pcb?.projectId&&project===schematic?.projectId&&
     b.uuid===pcbUuid&&text(pair.pageUuid)&&Number.isInteger(pair.pageCount)&&pair.pageCount>0,
     '文档、工程或图页信息不匹配');
   const pinIndex=new Map(),components=new Map(),attrs=new Map(),issues=[],channels=[];
+  const pending=[];
   let inPCB=false;
   for(const row of b.rows){
     if(!row.trim())continue;
@@ -102,6 +103,7 @@ export function matchNetlists(b,pairResponse){
     if(!inPCB||!v)continue;
     if(h.type==='COMPONENT'){
       const uid=v.attrs?.['Unique ID'];
+      if(uid===''&&pinlessReview){pending.push([h.id,v]);continue}
       requireData(text(uid)&&!components.has(uid),'元件缺少唯一标识或标识重复');
       components.set(uid,{id:h.id,channel:v.attrs['Channel ID']});
     }
@@ -123,10 +125,27 @@ export function matchNetlists(b,pairResponse){
     pinIndex.get(k).push(pad);
   }
   for(const doc of [schematic,pcb])requireData(doc.version==='2.0.0'&&dict(doc.components)&&Object.keys(doc.components).length,'网表缺失或格式不支持');
+  // A PCB-only marker such as a QR footprint can have an empty Unique ID.
+  // Preserve it as an issue, never assign a fictitious UID or omit a pin.
+  for(const [id,v] of pending){
+    const attr=k=>attrs.get(JSON.stringify([id,k])),ref=attr('Designator'),key='UNIQUE'+ref;
+    const hits=pinlessReview.filter(c=>c.id===id||c.ref===ref),c=hits[0];
+    const item=Object.hasOwn(pcb.components,key)&&pcb.components[key],props=item?.props;
+    requireData(text(ref)&&hits.length===1&&c.id===id&&c.uid===''&&c.ref===ref&&Array.isArray(c.pads)&&!c.pads.length&&
+      c.layer===v.layerId&&c.angle===v.angle&&c.x===v.x&&c.y===v.y&&c.fp===attr('Footprint')&&
+      !b.features.some(f=>f.componentId===id&&f.kind==='PAD')&&props?.['Unique ID']===''&&
+      ['Device','Designator','Footprint'].every(k=>text(attr(k))&&props[k]===attr(k))&&
+      dict(item.pinInfoMap)&&!Object.keys(item.pinInfoMap).length&&!components.has(key)&&
+      !Object.hasOwn(schematic.components,key)&&!Object.values(schematic.components).some(q=>q.props?.Designator===ref)&&
+      Object.values(pcb.components).filter(q=>q.props?.Designator===ref).length===1,
+      '无唯一标识的板上对象缺少无引脚证据 '+id);
+    issues.push({kind:'PCB_ONLY_PINLESS',id,ref,uid:key,footprint:c.fp,name:props.FootprintName});
+  }
   let pins=0,nc=0,physicalPads=0,sharedNumbers=0;
   const designators=new Set();
   const keys=new Set([...components.keys(),...Object.keys(schematic.components),...Object.keys(pcb.components)]);
   for(const uid of keys){
+    if(pending.length&&issues.some(t=>t.kind==='PCB_ONLY_PINLESS'&&t.uid===uid))continue;
     const a=Object.hasOwn(schematic.components,uid)&&schematic.components[uid];
     const p=Object.hasOwn(pcb.components,uid)&&pcb.components[uid];
     const {id,channel}=components.get(uid)||{};

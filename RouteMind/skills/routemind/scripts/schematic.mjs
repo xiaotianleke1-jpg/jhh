@@ -9,6 +9,14 @@ const sameTab=(a,b)=>['parentProjectUuid','uuid','documentType','tabId'].every(k
 const withoutProject=({projectId,...rest})=>rest;
 const numberSort=(a,b)=>a.localeCompare(b,'en',{numeric:true});
 export function schematicCheck(src,data,sch){
+ return scanSchematic(src,data,sch)
+}
+export function pinlessCheck(src,data,sch){
+ check(data.pads?.ok&&sameTab(data.pads.value.target,data.net?.value?.target)&&
+  Array.isArray(data.pads.value.components),'缺少同页原生器件清单')
+ return scanSchematic(src,data,sch,data.pads.value.components)
+}
+function scanSchematic(src,data,sch,pinlessReview){
  const b=parseBoard(src),pair=data.pair?.value,target=data.net?.value?.target;
  check(sch&&sameTab(target,pair?.target)&&sameTab(target,data.drc?.value?.target),'缺少同一工程和图页的原理图与 PCB 双网表');
  const pcb=netData(b.uuid,data.net);
@@ -18,7 +26,7 @@ export function schematicCheck(src,data,sch){
  check(Array.isArray(pair.pages)&&pair.pages.length===active.length&&pair.pageCount===active.length&&
   pair.pages.every(p=>p.parent===sch.uuid)&&pair.pages.some(p=>p.uuid===pair.pageUuid)&&
   equal(pair.pages.map(p=>p.uuid).sort(),active.map(p=>p.uuid).sort()),'原理图页清单或父级不匹配');
- const audit=nativeAudit(src,data.pair,data.drc),issues=[...audit.issues];
+ const audit=nativeAudit(src,data.pair,data.drc,pinlessReview),issues=[...audit.issues];
  const locations=new Map();
  for(const page of active)for(const p of page.parts){
   const part=pair.schematic.components[p.uid];

@@ -20,14 +20,14 @@ const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const round=x=>+x.toFixed(6)
 const fixed=p=>p.map(x=>+x.toFixed(5))
-function insert(b,r,tracks){
+export function insertRoutes(b,r,tracks,prefix='inner'){
  const ids=new Set(),rows=b.rows.slice(),add=[],cr=rows[b.routeIndex].endsWith('\r')?'\r':''
  const jobs=tracks.toSorted((a,b)=>a.net.localeCompare(b.net,'en')).map(t=>{
   const idsForNet=[]
   for(let i=1;i<t.path.length;i++){
    const [startX,startY]=t.path[i-1],[endX,endY]=t.path[i]
    const v={partitionId:'',groupId:0,netName:t.net,layerId:r.layer,startX,startY,endX,endY,width:r.widthMil,locked:false,zIndex:-1}
-   const id=sha(JSON.stringify(['inner',b.digest,v])).slice(0,16)
+   const id=sha(JSON.stringify([prefix,b.digest,v])).slice(0,16)
    check(!ids.has(id)&&!b.items.has(id),'新增走线编号冲突')
    idsForNet.push(id);ids.add(id)
    add.push(JSON.stringify({type:'LINE',id,ticket:1})+'||'+JSON.stringify(v)+'|'+cr)
@@ -38,9 +38,10 @@ function insert(b,r,tracks){
  const candidate=rows.join('\n'),after=parseBoard(candidate)
  const positions=new Set([...ids].map(id=>after.items.get(id)?.index))
  check(!positions.has(undefined)&&positions.size===ids.size&&after.inventory.LINE===b.inventory.LINE+ids.size&&
-  after.rows.filter((_,i)=>!positions.has(i)).join('\n')===b.rows.join('\n'),'内层新增走线范围外发生变化')
+  after.rows.filter((_,i)=>!positions.has(i)).join('\n')===b.rows.join('\n'),'新增走线范围外发生变化')
  return {candidate,hash:after.digest,jobs}
 }
+const insert=insertRoutes
 
 const same=(a,b)=>['documentType','uuid','tabId','parentProjectUuid'].every(k=>a?.[k]&&a[k]===b?.[k])
 const near=(a,b,eps=1e-6)=>Number.isFinite(a)&&Math.abs(a-b)<eps
@@ -584,7 +585,7 @@ function sections(text){
  check(!filling&&!region&&!tracks,'光绘段不完整')
  return {other:sha(other.join('\n')),fill:sha(orderedPourStrokes(pour).join('\n'))}
 }
-function plots(start,end,done,added,layer,comparePours){
+export function compareRoutePlots(start,end,done,added,layer,comparePours){
  check(eq(start.origin,end.origin)&&eq([...start.layers.keys()],[...end.layers.keys()]),'制版原点或图层变化')
  const fixed=s=>fileDigests(new Map([...s.files].filter(([n])=>!/^Gerber_.*\.(GTL|GBL|G\d+)$/.test(n)&&n!=='FlyingProbeTesting.json')),true)
  check(eq(fixed(start),fixed(end)),'钻孔、阻焊、钢网或其他制版文件变化')
@@ -600,8 +601,12 @@ function plots(start,end,done,added,layer,comparePours){
    check(t.type==='LINE'&&t.layer===id,'新增走线层不匹配')
    return {a:offset(t.a),b:offset(t.b),width:2*t.r}
   }):[]
-  const original=drawnTracks(plot),current=drawnTracks(right)
-  check(original.length===start.b.shapes.filter(q=>q.layer===id&&q.type==='LINE').length,'原有走线光绘计数不一致')
+  const count=start.b.shapes.filter(q=>q.layer===id&&q.type==='LINE').length
+  // The exporter omits the entire track section for a pour-only plane.
+  // Keep checking every non-track instruction and reject a one-sided loss.
+  const read=(text,n)=>!n&&!/G04 Track (Start|End)\*/.test(text)?[]:drawnTracks(text)
+  const original=read(plot,count),current=read(right,count+expected.length)
+  check(original.length===count,'原有走线光绘计数不一致')
   counts.push({layer:id,existing:original.length,added:matchTracks(original,current,expected)})
  }
  if(comparePours)check(changed.every(id=>id===layer),'与只重铺对照相比，非布线层铺铜也发生变化 '+changed.join('、'))
@@ -666,8 +671,8 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
    check(near(measured.get(name),job?job.lengthMil:v0,1.1e-6),'原生内存线长不符 '+name)
   }
  }
- const only=plots(a,ref,ref.b,[],v.layer,false)
- const pair=plots(ref,z,z.b,add,v.layer,true)
+ const only=compareRoutePlots(a,ref,ref.b,[],v.layer,false)
+ const pair=compareRoutePlots(ref,z,z.b,add,v.layer,true)
  return {...v,isolatedSha256:z.b.digest,controlSha256:ref.b.digest,ratlines:[a.rats.length,pre.rats.length,post.rats.length,z.rats.length],
   drc:[a.rows.length,pre.rows.length,post.rows.length,z.rows.length],formatErrors:base.filter(t=>t.severity==='error').length,
   rebuilt:final.report.outlines,controlChanged:only.changed,routeChanged:pair.changed,plots:pair.counts,

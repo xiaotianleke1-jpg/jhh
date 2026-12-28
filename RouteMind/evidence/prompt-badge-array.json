@@ -1,0 +1,164 @@
+{
+  "source": "https://github.com/easyeda/using-easyeda-cli-to-design-pcb-with-ai/tree/84560a02a06ae3804fc7fb548f816f890463e947/board/rev3-4layer",
+  "sample": "Prompt Badge, four layers, preplaced and partially routed. Removed only the 480 active top-layer segments between array pads. Retained controller fanout, row lines and all vias.",
+  "original": "0536f385f9fd4093fc865629a34dd69347afbb7f13863bf1e8d77bb8db64d7e0",
+  "schematic": "a845039d285dd7b5785dc3efa81b92e4665e0215ad9ffab705e5705ce4cab4ca",
+  "originalErrors": 1,
+  "deletedLines": 480,
+  "originalTracks": 2475,
+  "alternateSpans": 222,
+  "retained": {
+    "sha256": "a845039d285dd7b5785dc3efa81b92e4665e0215ad9ffab705e5705ce4cab4ca",
+    "pages": 1,
+    "components": 294,
+    "pins": 717,
+    "pads": 715,
+    "nc": 24,
+    "shared": 0,
+    "channels": 0,
+    "issues": 3,
+    "pinErrors": 2
+  },
+  "extraPipeControl": {
+    "ratsBefore": 234,
+    "ratsAfter": 224,
+    "affectedNet": "5V"
+  },
+  "automatic": {
+    "status": "HOLD",
+    "type": "route-pad-array",
+    "source": "642316788d8e90829a06db4fd5f5700be6ea9321c6bb0f658b0c7adc6dbfdb55",
+    "hash": "155c17f112f72a151cb8fc4addba2d2885519142960937a52d64f783d638a706",
+    "control": "43793882afb4b0657617614a8731dc151109bf55e48d0d00445e8e4c40eb766a",
+    "pins": 256,
+    "widthMil": 8,
+    "layer": 1,
+    "manual": [],
+    "lines": 224,
+    "originalLines": 1995,
+    "addedMil": 22400,
+    "measured": 74,
+    "vias": 380,
+    "pads": 719,
+    "files": 17,
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 1485,
+        "added": 224
+      },
+      {
+        "layer": 2,
+        "existing": 510,
+        "added": 0
+      },
+      {
+        "layer": 15,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 16,
+        "existing": 0,
+        "added": 0
+      }
+    ],
+    "controlChanged": [
+      1
+    ],
+    "routeChanged": [
+      1
+    ],
+    "pours": 4,
+    "drc": [
+      257,
+      25,
+      1,
+      1
+    ],
+    "stale": 24,
+    "ratlines": [
+      224,
+      0,
+      0,
+      0
+    ],
+    "formatErrors": 5,
+    "warning": "只在副本补线，保留原有网表和格式问题。须复核器件、载流、回流与实物。",
+    "nets": 32
+  },
+  "manual": {
+    "status": "HOLD",
+    "type": "route-pad-array",
+    "source": "642316788d8e90829a06db4fd5f5700be6ea9321c6bb0f658b0c7adc6dbfdb55",
+    "hash": "d22681cd259f833718b21f388056ddd0a0c83be4d8cf3a3ae115c67c985302f0",
+    "control": "43793882afb4b0657617614a8731dc151109bf55e48d0d00445e8e4c40eb766a",
+    "pins": 256,
+    "widthMil": 8,
+    "layer": 1,
+    "manual": [
+      {
+        "net": "COL0",
+        "i": 3,
+        "shift": 16
+      },
+      {
+        "net": "COL31",
+        "i": 3,
+        "shift": -12
+      }
+    ],
+    "lines": 232,
+    "originalLines": 1995,
+    "addedMil": 22423.195959,
+    "measured": 74,
+    "vias": 380,
+    "pads": 719,
+    "files": 17,
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 1485,
+        "added": 232
+      },
+      {
+        "layer": 2,
+        "existing": 510,
+        "added": 0
+      },
+      {
+        "layer": 15,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 16,
+        "existing": 0,
+        "added": 0
+      }
+    ],
+    "controlChanged": [
+      1
+    ],
+    "routeChanged": [
+      1
+    ],
+    "pours": 4,
+    "drc": [
+      257,
+      25,
+      1,
+      1
+    ],
+    "stale": 24,
+    "ratlines": [
+      224,
+      0,
+      0,
+      0
+    ],
+    "formatErrors": 5,
+    "warning": "只在副本补线，保留原有网表和格式问题。须复核器件、载流、回流与实物。",
+    "nets": 32
+  }
+}

@@ -71,6 +71,27 @@ export function sameOpenByte(rats,expected){
     expected.every(t=>t.net&&t.startId&&t.endId&&t.start&&t.end&&!t.locked)&&
     Array.isArray(rats)&&rats.length===expected.length&&same(indexed(rats),indexed(expected));
 }
+// Control only. All pad-to-pad edges and native IDs must be preserved,
+// including repetitions of a net along a row of devices.
+export function sameOpenArray(rats,expected){
+ if(!Array.isArray(expected)||expected.length<2||expected.length>1024||!Array.isArray(rats)||rats.length!==expected.length)return false
+ const ids=new Set(),pads=new Map()
+ for(const t of expected){
+  if(!t?.net||!t.primitiveId||ids.has(t.primitiveId)||t.locked!==false||!t.startId||!t.endId||t.startId===t.endId)return false
+  ids.add(t.primitiveId)
+  for(const [id,p] of [[t.startId,t.start],[t.endId,t.end]]){
+   if(!Number.isFinite(p?.x)||!Number.isFinite(p.y)||(pads.has(id)&&!same(pads.get(id),[t.net,p])))return false
+   pads.set(id,[t.net,p])
+  }
+ }
+ const order=a=>a.toSorted((s,t)=>s.primitiveId<t.primitiveId?-1:s.primitiveId>t.primitiveId?1:0)
+ return rats.every(t=>t?.primitiveId)&&same(order(expected),order(rats))
+}
+export function isolateOpenArray(original,saved,raw,expected){
+ check(sameOpenArray(raw?.value?.before?.ratlines,expected)&&sameOpenArray(raw?.value?.after?.ratlines,expected),
+   '阵列对照组的飞线发生变化')
+ return isolate(original,saved,raw,true,true,true,expected.length)
+}
 export function isolateOpenByte(original,saved,raw,expected){
   check(sameOpenByte(raw?.value?.before?.ratlines,expected)&&sameOpenByte(raw?.value?.after?.ratlines,expected),
     '未布对照组的飞线发生变化');
@@ -129,7 +150,11 @@ function isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolU
         check(!seen.has(id[1])&&Array.isArray(q.pourFill)&&same(without(q,['pourFill']),without(p,['pourFill'])),'铺铜归属或内容不符');
         seen.add(id[1]);
         if(old.v!==now.v){
-          const s=a.rows[old.i];a.rows[old.i]=s.slice(0,old.n+2)+now.v+'|'+(s.endsWith('\r')?'\r':'');
+          // A final record can have no pipe terminator. Adding a pipe at
+          // EOF can make the editor drop that entire layer on the next open.
+          const s=a.rows[old.i],payload=old.v.trim(),at=s.indexOf(payload,old.n+2);
+          check(at>=old.n+2,'无法保留原铺铜记录分隔符');
+          a.rows[old.i]=s.slice(0,at)+now.v.trim()+s.slice(at+payload.length);
           changed++;
         }
         continue;

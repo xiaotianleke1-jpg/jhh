@@ -10,6 +10,10 @@ import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapsh
 import {lockedOptions,fieldOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
 import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from './track-ends.mjs';
 import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
+import {arrayPlan,arrayPage,verifyArray} from './pad-array.mjs';
+import {pinlessCheck} from './schematic.mjs';
+import {repourOpenArray} from './agent-host.mjs';
+import {isolateOpenArray,sameOpenArray} from './pair-pours.mjs';
 import {repourOpenByte} from './agent-host.mjs';
 import {isolateOpenByte} from './pair-pours.mjs';
 import {boardReport,boardEvidencePage} from './board-evidence.mjs';
@@ -80,6 +84,9 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.request?.action==='route-pad-array')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
+  !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.acceptExisting===true&&
+  options.request.copyOnly===true,'焊盘阵列布线需核对原有报错，仅支持在副本内单独配合 --repour');
  if(options.request?.action==='route-inner-bank')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.confirmFixedEndpoints===true&&
   options.request.acknowledgeTiming===true,'内层整组布线须确认固定端点和长度依据，并单独使用 --repour');
@@ -104,7 +111,7 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy}={},draftStep=false){
  check(!routeBlank||!draftStep&&!trial&&!request&&!constraints&&!repour,'--route-blank 需单独使用');
  check(!repour||trial||request||draftStep||spaceStitches,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
@@ -134,11 +141,13 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const emptyRequest=request?.action==='repair-empty-pads';
  const checkUnnumbered=request?.action==='repair-identifiers'&&request.confirmUnnumbered===true;
  const doEnd=request?.action==='review-track-end';
+ const doArray=request?.action==='route-pad-array',arrayNets=doArray?[...b.nets.keys()].filter(Boolean):undefined;
+ if(doArray)check(schematic&&arrayNets.length&&arrayNets.length<=320,'阵列复核需要同板图纸，最多测量 320 个网络');
  const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,map?laneNets(map):witness,undefined,true,
-  (doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,arrayNets??(map?laneNets(map):witness),undefined,true,
+  (doArray||doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
   save('source/library-formats.json',before);save(tag+'/library-formats.json',after);
@@ -309,7 +318,28 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    const review=pinReview(original,data);
    report.pinReview=review.counts;
    page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request??padPreview?.request,review));
-  }else report.schematicUnavailable=true;
+  }else{
+   report.schematicUnavailable=true;
+   const diagnostic=data.pads?.value?.components?.some(c=>c.uid===''&&!c.pads?.length)&&
+    attempt('仅供复核的无引脚对象',()=>pinlessCheck(src,data,schematic));
+   if(diagnostic?.issues.some(t=>t.kind==='PCB_ONLY_PINLESS')){
+    const markers=diagnostic.issues.filter(t=>t.kind==='PCB_ONLY_PINLESS');
+    report.pinless=markers;
+    report.notes.push({title:'仅 PCB 存在的无引脚对象',reason:markers.map(t=>t.ref+' '+(t.name||t.footprint)).join('、')+'。原始标识保持不变，仍需核实网表。'});
+    page('pinless.html','保留板上无引脚对象并核对其余引脚',schematicPage(diagnostic,undefined,pinReview(diagnostic,data)));
+   }
+  }
+ }
+ let array;
+ if(!draftStep&&schematic&&data.cam&&b.inventory.LINE&&(!request||doArray)&&!trial&&
+   report.ratlines>=2&&report.errors.some(t=>t.type==='Connection Error'&&t.kind==='SMD Pad')&&
+   report.errors.every(t=>t.type==='Netlist Error'||t.type==='Connection Error'&&t.kind==='SMD Pad')){
+  array=attempt('焊盘阵列识别与逐段试布',()=>arrayPlan(src,data,schematic,request));
+  if(array){
+   const {groups,layer,widthMil}=array.report;
+   report.array={nets:groups.length,layer,widthMil,pins:groups.flatMap(t=>t.pads).length,spans:groups.flatMap(t=>t.spans).length};
+   page('pad-array.html','检查阵列断点和选择逐段绕行',arrayPage(array.report,array.ticket));
+  }
  }
  const doBlank=routeBlank||request?.action==='route-blank';
  const doSpace=spaceStitches||request?.action==='space-stitches';
@@ -662,7 +692,31 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(innerRequest){
+ if(doArray){
+  report.mode='request';
+  try{
+   check(array&&repour&&!trial&&!draftStep,'未通过阵列检查，请查看首页保留的原因');
+   const rats=data.drc.value.before.ratlines;
+   save('selected.json',array.ticket);unchanged();
+   const stage=(name,tag,text,record,control)=>{
+    const {saved,raw}=record;save(name+'/repour.json',raw);unchanged();
+    const isolated=control?isolateOpenArray(text,saved,raw,rats).candidate:isolatePours(text,saved,raw,true,true,true).candidate;
+    const last=inspect(join(dir,tag),meta,isolated,arrayNets,undefined,true,{...schematic,compareNets:true}).data;
+    for(const [k,v] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(v));
+    unchanged();return {saved,raw,isolated,last};
+   };
+   log('在只重铺对照板上核对 '+rats.length+' 条飞线');
+   const base=stage('control','reference',src,arrayControl(join(dir,'control'),meta,src,rats,schematic),true);
+   check(sameOpenArray(base.last.drc.value.before.ratlines,rats),'只重铺对照重开后飞线改变');
+   log('逐段补线，独立重开并比较引脚、网表、长度、制版和报错');
+   const z=stage('rebuild','poured',array.candidate,rebuild(join(dir,'rebuild'),meta,array.candidate,undefined,schematic),false);
+   const v=verifyArray(src,data,schematic,request,base,z);
+   page('array-checked.html','查看阵列补线与原有问题',arrayPage(array.report,array.ticket,v));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   failure=e;report.failed=true;report.notes.push({title:'阵列复检未通过，请保留原板',reason:message(e)});
+  }
+ }else if(innerRequest){
   report.mode='request';
   try{
    check(inner&&repour&&map&&original&&!draftStep&&!trial,'内存整组布线前置检查未通过');
