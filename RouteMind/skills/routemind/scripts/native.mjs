@@ -153,7 +153,16 @@ export function matchNetlists(b,pairResponse,pinlessReview){
     const ref=a.props?.Designator;
     requireData(text(ref)&&!designators.has(ref),'缺少位号或位号重复');
     designators.add(ref);
-    for(const x of [a,p])requireData(x.props?.['Unique ID']===uid&&dict(x.pinInfoMap)&&Object.keys(x.pinInfoMap).length,'引脚清单或元件标识异常 '+uid);
+    // A linked pinless part requires both native maps, the local footprint
+    // and an explicit independent host pad census. Standard audits stay strict.
+    const empty=pinlessReview&&[a,p].every(x=>dict(x.pinInfoMap)&&!Object.keys(x.pinInfoMap).length);
+    if(empty){
+      const hits=pinlessReview.filter(t=>t.uid===uid||t.id===id||t.ref===ref),c=hits[0];
+      requireData(hits.length===1&&c.id===id&&c.uid===uid&&c.ref===ref&&c.fp===p.props.Footprint&&
+        Array.isArray(c.pads)&&!c.pads.length&&!b.features.some(f=>f.kind==='PAD'&&f.componentId===id),
+        '已关联的无引脚标记与焊盘清单不匹配 '+ref);
+    }
+    for(const x of [a,p])requireData(x.props?.['Unique ID']===uid&&dict(x.pinInfoMap)&&(empty||Object.keys(x.pinInfoMap).length),'引脚清单或元件标识异常 '+uid);
     if(p.props['Channel ID']!==channel)
       issues.push({kind:'STALE_CHANNEL',uid,ref,id,pcb:p.props['Channel ID'],source:channel});
     if(a.props['Channel ID']!==channel)

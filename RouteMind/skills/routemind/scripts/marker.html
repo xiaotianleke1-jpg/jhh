@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 丝印标记复核</title>
+<style>
+*{box-sizing:border-box}body{background:#eff3f5;color:#143140;margin:0;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1240px;margin:auto;padding:20px}header,nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px;justify-content:space-between}
+small{font:600 12px/1.5 monospace;letter-spacing:.08em;color:#486173}
+h1,h2,p{margin:0;overflow-wrap:anywhere}h1{font-size:26px}h2{font-size:18px}#state{padding:4px 12px;border-radius:18px;background:#ffe8bd;color:#744307}
+#summary{margin:12px 0;color:#075e60;font-weight:600}
+article{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}section,aside{background:white;border:1px solid #d1dfe6;border-radius:14px;padding:16px;min-width:0}
+aside,form{display:grid;gap:10px;align-content:start}form[hidden]{display:none}
+canvas{background:#102634;border-radius:8px;display:block;width:100%;height:clamp(320px,52vh,660px);margin:12px 0;cursor:crosshair}
+button,select{font:inherit;border-radius:7px;border:1px solid #afc6cf;max-width:100%;padding:6px 10px;background:white;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #d99010}
+#export{background:#086561;color:white;border:0;padding:11px}input{accent-color:#086561}button:disabled{opacity:.5;cursor:default}
+#warning{background:#fff5e2;padding:10px;color:#6e450b;border-radius:8px}.sub{color:#506773;font-size:14px}
+#status{font-weight:600;margin-top:10px}#symbol{width:78px;height:78px;background:#e9f6f2;flex:none}#id{min-width:0;flex:1}
+@media(max-width:880px){article{grid-template-columns:1fr}main,section,aside{padding:12px}canvas{height:340px}h1{font-size:22px}}
+</style>
+<main><header><div><small>jhh / ROUTEMIND</small><h1>丝印与原理图关联</h1></div><span id="state">副本预览</span></header>
+<p id="summary"></p>
+<article><section><nav><h2 id="sheet"></h2><select id="site" aria-label="图页候选位置"></select></nav>
+<canvas id="paper" aria-label="原理图框与导线简图，点击空位选择标记位置"></canvas>
+<p class="sub" id="guide">灰色为分区和线段，橙色为候选点，青色方框为所选位置。只显示图页简图。请在编辑器核对文字、符号、标题栏和标记间距。</p>
+<p id="status" aria-live="polite"></p>
+<div id="slotReview" hidden><h2>接插件槽孔复核</h2><p id="slotSummary"></p><div id="slots" class="sub"></div></div></section>
+<aside><header><canvas id="symbol" width="156" height="156" aria-label="库内图符轮廓"></canvas><div id="id"><h2 id="name"></h2><p id="location" class="sub"></p></div></header>
+<p id="action"></p><h2>旧版记录处理</h2><p id="changes"></p><p id="warning"></p>
+<form id="checks"><label><input type="checkbox" id="marker"> 核实图符、位号与图页位置</label>
+<label><input type="checkbox" id="bom"> 同意将此标记加入原理图，沿用板上的 BOM 设置</label>
+<label><input type="checkbox" id="format"> 仅在副本中修正所列记录并同步标识</label>
+<button id="export" type="button" disabled>导出关联请求</button>
+<p class="sub">将文件拖回 jhh.cmd，选择同一工程，重铺选“否”。切换位置后请重新确认。</p></form></aside></article></main>
+<script>
+'use strict'
+const {report:r,ticket,verified:v}=/*DATA*/
+const $=id=>document.getElementById(id),put=(id,value)=>$(id).textContent=value
+put('sheet',r.page+' · 选择图符位置')
+put('name',r.ref+' · '+r.label)
+put('location',(r.layer==='TopLayer'?'顶层':'底层')+' · '+r.position.join(', ')+' mil')
+put('action','沿用 '+r.name+'，板上位置不变。标记无引脚，板上计入 BOM，关联后图页也将包含该项。请核实采购清单。')
+put('summary',r.nets+' 条网络 · '+r.pins+' 个逻辑引脚 · '+r.connected+' 个已连接 · '+r.nc+' 个未连接')
+put('changes','PCB 补齐 '+r.fields.length+' 个设置字段，清除 '+r.dropped.length+' 条已删除轮廓的旧缓存。原理图补齐 '+r.texts+' 个文本字段'+(r.canvas?'及缺失的画布记录':'')+'。')
+put('warning','保留原理图提示 '+r.sheetWarnings.map(t=>t.rule+' × '+t.count).join('、')+'。'+(r.retained.length?'还需复核 '+r.retained.join('、')+' 对应的实体孔。':'')+'未验证实物。')
+const c=$('symbol').getContext('2d')
+c.strokeStyle='#116b60';c.lineWidth=4
+for(const [a,b,x,y] of r.rects)c.strokeRect(78+3*a,78-3*b,(x-a)*3,(b-y)*3)
+const choices=v?[v.site]:r.sites
+if(r.slots?.length){
+ const all=r.slots.flatMap(t=>t.slots)
+ $('slotReview').hidden=false
+ put('slotSummary',all.length+' 个金属化槽孔与 '+all.reduce((n,t)=>n+t.exposures,0)+' 处铜层曝光已逐个核对。孔中心偏移单位为 mil。')
+ for(const row of r.slots){
+  const item=document.createElement('p')
+  item.textContent=row.label+' · '+row.net+'　'+row.slots.map(t=>t.diameter+' × '+t.length+'（偏移 '+t.offset.join(', ')+'）').join('　')
+  $('slots').append(item)
+ }
+}
+let i=choices.findIndex(t=>t[0]===r.site[0]&&t[1]===r.site[1]),pos
+$('site').replaceChildren(...choices.map((q,k)=>new Option((v?'已选':k?'位置 '+(k+1):'推荐')+' ('+q.join(', ')+')',k,false,k===i)))
+const el=$('paper'),ctx=el.getContext('2d')
+function draw(){
+ const W=el.clientWidth,H=el.clientHeight,d=window.devicePixelRatio||1
+ el.width=W*d;el.height=H*d;ctx.setTransform(d,0,0,d,0,0)
+ const [a,b,x,y]=r.area,scale=Math.min((W-30)/(x-a),(H-40)/(y-b))
+ pos=([u,w])=>[(u-(x+a)/2)*scale+W/2,((b+y)/2-w)*scale+H/2]
+ ctx.strokeStyle='#668596';ctx.lineWidth=1.2
+ for(const [l,h,u,w] of r.bounds)ctx.strokeRect(...pos([l,w]),(u-l)*scale,(w-h)*scale)
+ ctx.strokeStyle='#88a9ba';ctx.lineWidth=.7
+ ctx.beginPath()
+ for(const [l,h,u,w] of r.layout){ctx.moveTo(...pos([l,h]));ctx.lineTo(...pos([u,w]))}
+ ctx.stroke()
+ choices.forEach((t,k)=>{
+  const [u,w]=pos(t)
+  ctx.fillStyle=k===i?'#65f8cb':'#ffbc59'
+  ctx.beginPath();ctx.arc(u,w,k===i?4:3,0,2*Math.PI);ctx.fill()
+ })
+ const [u,w]=pos(choices[i]);ctx.strokeStyle='#65f8cb';ctx.lineWidth=2;ctx.strokeRect(u-8,w-8,16,16)
+ ctx.fillStyle='#65f8cb';ctx.font='bold 14px system-ui';ctx.fillText(r.ref,u-10,w-12)
+}
+const ids=['marker','bom','format']
+function select(k){
+ if(v||k===i||!choices[k])return
+ i=k;$('site').value=k
+ for(const id of ids)$(id).checked=false
+ $('export').disabled=true;draw()
+}
+function request(){if(!v&&ids.every(id=>$(id).checked))return {...ticket,site:choices[i]}}
+for(const id of ids)$(id).onchange=()=>{$('export').disabled=!request()}
+$('site').onchange=e=>select(+e.target.value)
+el.onclick=e=>{
+ let best=16,k=i
+ choices.forEach((t,j)=>{const [x,y]=pos(t),gap=Math.hypot(x-e.offsetX,y-e.offsetY);if(gap<best){best=gap;k=j}})
+ select(k)
+}
+$('export').onclick=()=>{
+ const q=request()
+ if(!q)return
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}))
+ a.download='jhh-marker.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+if(v){
+ $('checks').hidden=true;$('site').disabled=true
+ put('sheet',r.page+' · '+r.ref+' 已关联')
+ put('state','已独立重开 · 待复核')
+ put('status','PCB 报错 '+v.drc.join(' → ')+'，飞线 '+v.ratlines.join(' → ')+'。'+v.matched+' 条单侧比较记录已与双网表核对。'+v.files+' 份制版输出一致。通道 '+v.channel+'。请使用 linked 副本。')
+}else put('status','PCB 和图页格式错误分别为 '+r.formatErrors.join('、')+' 项。仅在校验制版输出和原有网表后接受关联。')
+draw();new ResizeObserver(draw).observe(el)
+</script></html>

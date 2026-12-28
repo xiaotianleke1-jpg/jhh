@@ -437,6 +437,11 @@ if(r.trackEnds&&!r.failed&&(!t||t.type==='review-track-end')){
  $('result').textContent=t?t.ref+' 的线端间距 '+t.before+' → '+t.after+' mil。PCB 报错 '+t.drc.join(' → ')+'，飞线 '+t.ratlines.join(' → ')+'。':'可在交互图中复核 '+r.trackEnds.count+' 处线端。'
  $('why').textContent=t?(t.repeat?'第二次重铺后核对 '+t.repeat.files+' 份制版文件，结果稳定。查看 reopened 副本。':'查看 poured 副本。')+t.warning:'请核实锁定原因、过孔和差分极性标志。普通试修不调整这些线端。'
 }
+if(r.marker&&!r.failed&&(!t||t.type==='link-marker')){
+ $('title').textContent=t?'丝印标记已关联，等待人工复核':'发现仅位于板上的无引脚标记'
+ $('result').textContent=r.marker.ref+' · '+r.marker.name+' · '+r.marker.nets+' 条网络'+(t?' · PCB 报错 '+t.drc.join(' → ')+' · '+t.files+' 份制版输出一致':'')
+ $('why').textContent=t?'查看 linked 工程及复检页。'+t.warning:'打开标记复核页，核对图页位置及 BOM。此流程不用重铺。'
+}
 if(r.array&&!r.failed&&(!t||t.type==='route-pad-array')){
  $('title').textContent=t?'焊盘阵列已补线复检':'发现可补线的焊盘阵列'
  $('result').textContent=r.array.nets+' 条网络 · '+r.array.pins+' 个焊盘 · '+r.array.spans+' 处断点 · 线宽 '+r.array.widthMil+' mil'

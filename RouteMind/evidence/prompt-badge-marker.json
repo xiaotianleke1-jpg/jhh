@@ -1,0 +1,119 @@
+{
+  "sample": "Repaired four-layer Prompt Badge with a board-only QR marker. Read channel from a separate native session. Original layout, pads, tracks, vias, existing pins and fabrication outputs retained. No board fabrication or electrical verification.",
+  "source": "https://github.com/easyeda/using-easyeda-cli-to-design-pcb-with-ai/tree/84560a02a06ae3804fc7fb548f816f890463e947/board/rev3-4layer",
+  "inputSchematic": "a845039d285dd7b5785dc3efa81b92e4665e0215ad9ffab705e5705ce4cab4ca",
+  "positions": 10,
+  "sessions": 6,
+  "automatic": {
+    "type": "link-marker",
+    "status": "HOLD",
+    "source": "8380a936ab3587243638110b3d2dc1f42956cab4ea9790f970bfdd72fe01539f",
+    "hash": "96bc68fd98f70c6194f5918bce3695bbc595dd8a07eed0e630b5b586f30a6195",
+    "schematicHash": "c8bba248eeb0439eaa4a510ededc551cd9757055207a42e55bfdbc04c0ae5782",
+    "site": [
+      2100,
+      200
+    ],
+    "ref": "U6",
+    "channel": "$1I1023",
+    "nets": 74,
+    "pins": 717,
+    "connected": 693,
+    "nc": 24,
+    "files": 17,
+    "lines": 1725,
+    "vias": 379,
+    "pads": 719,
+    "schematicComponents": 295,
+    "beforeComponents": 294,
+    "formatBefore": [
+      5,
+      7
+    ],
+    "formatAfter": [
+      0,
+      0
+    ],
+    "caches": 14,
+    "drc": [
+      1,
+      0
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "matched": 74,
+    "retained": [
+      "J1.13",
+      "J1.14"
+    ],
+    "sheetWarnings": [
+      {
+        "rule": "ATTRMATCHCODE",
+        "count": 1
+      },
+      {
+        "rule": "CHECKFLOATPIN",
+        "count": 24
+      }
+    ],
+    "warning": "两边逐脚核对通过，仍须核实标记位置、BOM、原理图警告及实物。仅供复核。"
+  },
+  "manual": {
+    "type": "link-marker",
+    "status": "HOLD",
+    "source": "8380a936ab3587243638110b3d2dc1f42956cab4ea9790f970bfdd72fe01539f",
+    "hash": "96bc68fd98f70c6194f5918bce3695bbc595dd8a07eed0e630b5b586f30a6195",
+    "schematicHash": "78b4baec70f0c193b5801d621efec82d12cc29bd66322524a235d89b6625c048",
+    "site": [
+      1900,
+      200
+    ],
+    "ref": "U6",
+    "channel": "$1I1023",
+    "nets": 74,
+    "pins": 717,
+    "connected": 693,
+    "nc": 24,
+    "files": 17,
+    "lines": 1725,
+    "vias": 379,
+    "pads": 719,
+    "schematicComponents": 295,
+    "beforeComponents": 294,
+    "formatBefore": [
+      5,
+      7
+    ],
+    "formatAfter": [
+      0,
+      0
+    ],
+    "caches": 14,
+    "drc": [
+      1,
+      0
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "matched": 74,
+    "retained": [
+      "J1.13",
+      "J1.14"
+    ],
+    "sheetWarnings": [
+      {
+        "rule": "ATTRMATCHCODE",
+        "count": 1
+      },
+      {
+        "rule": "CHECKFLOATPIN",
+        "count": 24
+      }
+    ],
+    "warning": "两边逐脚核对通过，仍须核实标记位置、BOM、原理图警告及实物。仅供复核。"
+  }
+}

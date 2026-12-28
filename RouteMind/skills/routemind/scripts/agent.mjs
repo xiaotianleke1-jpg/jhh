@@ -12,6 +12,7 @@ import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from 
 import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
 import {arrayPlan,arrayPage,verifyArray} from './pad-array.mjs';
 import {pinlessCheck} from './schematic.mjs';
+import {markerCandidate,markerPlan,markerProbe,verifyMarker,markerPage} from './marker.mjs';
 import {repourOpenArray} from './agent-host.mjs';
 import {isolateOpenArray,sameOpenArray} from './pair-pours.mjs';
 import {repourOpenByte} from './agent-host.mjs';
@@ -84,6 +85,9 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.request?.action==='link-marker')check(!options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
+  !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.copyOnly===true&&options.request.confirmMarker===true&&
+  options.request.confirmBOM===true&&options.request.confirmFormat===true,'标记关联须单独确认图符、BOM 和格式，仅可在副本上执行且不要重铺');
  if(options.request?.action==='route-pad-array')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.acceptExisting===true&&
   options.request.copyOnly===true&&(!options.request.matrix||options.request.acceptVias===true),
@@ -142,12 +146,18 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const emptyRequest=request?.action==='repair-empty-pads';
  const checkUnnumbered=request?.action==='repair-identifiers'&&request.confirmUnnumbered===true;
  const doEnd=request?.action==='review-track-end';
+ const doMarker=request?.action==='link-marker';
+ const mayMark=!draftStep&&!trial&&(!request||doMarker)&&markerCandidate(b,schematic)&&b.nets.size<=321;
+ if(doMarker)check(mayMark,'找不到符合条件的标记或原理图');
+ const markNets=mayMark?[...b.nets.keys()].filter(Boolean):undefined;
+ const markerSheet=s=>({...s,auditPage:s.pages[0].uuid,compareNets:true});
  const doArray=request?.action==='route-pad-array',arrayNets=doArray?[...b.nets.keys()].filter(Boolean):undefined;
  if(doArray)check(schematic&&arrayNets.length&&arrayNets.length<=320,'阵列复核需要同板图纸，最多测量 320 个网络');
  const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,arrayNets??(map?laneNets(map):witness),undefined,true,
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,markNets??arrayNets??(map?laneNets(map):witness),undefined,true,
+  mayMark?markerSheet(schematic):
   (doArray||doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
@@ -321,14 +331,28 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    page('schematic.html','原理图与焊盘对照',schematicPage(original,channels?.request??padPreview?.request,review));
   }else{
    report.schematicUnavailable=true;
-   const diagnostic=data.pads?.value?.components?.some(c=>c.uid===''&&!c.pads?.length)&&
+   const diagnostic=data.pads?.value?.components?.some(c=>!c.pads?.length)&&
     attempt('仅供复核的无引脚对象',()=>pinlessCheck(src,data,schematic));
    if(diagnostic?.issues.some(t=>t.kind==='PCB_ONLY_PINLESS')){
     const markers=diagnostic.issues.filter(t=>t.kind==='PCB_ONLY_PINLESS');
     report.pinless=markers;
     report.notes.push({title:'仅 PCB 存在的无引脚对象',reason:markers.map(t=>t.ref+' '+(t.name||t.footprint)).join('、')+'。原始标识保持不变，仍需核实网表。'});
     page('pinless.html','保留板上无引脚对象并核对其余引脚',schematicPage(diagnostic,undefined,pinReview(diagnostic,data)));
+   }else if(diagnostic){
+    report.schematic=diagnostic.summary;
+    delete report.schematicUnavailable;
+    report.notes.push({title:'已关联的无引脚对象',reason:'已单独核对双网表和实体焊盘清单。常规电气修复仍保留严格的引脚检查。'});
+    page('pinless.html','核对已关联标记、引脚和实体孔',schematicPage(diagnostic,undefined,pinReview(diagnostic,data)));
    }
+  }
+ }
+ let marker;
+ if(mayMark&&!report.ratlines&&report.errors.length===1&&report.errors[0].kind==='Netlist Error'){
+  marker=attempt('纯丝印标记的图页与板图关联',()=>markerPlan(src,data,schematic,request));
+  if(marker){
+   const {ref,name,nets,formatErrors}=marker.report;
+   report.marker={ref,name,nets,formatErrors};
+   page('marker.html','核对丝印、原理图空位及 BOM',markerPage(marker));
   }
  }
  let array;
@@ -694,7 +718,30 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(doArray){
+ if(doMarker){
+  report.mode='request';
+  try{
+   check(marker,'标记复核未通过，详见首页');
+   save('selected.json',marker.ticket);unchanged();
+   const capture=(tag,text)=>{
+    const d=inspect(join(dir,tag),meta,text,markNets,undefined,true,markerSheet(marker.next)).data;
+    for(const [k,v] of Object.entries(d))save(tag+'/host-'+k+'.json',JSON.stringify(v));
+    const copy=project(join(dir,tag));
+    check(copy.src===text&&copy.schematic?.digest===marker.next.digest,'标记副本与计划不一致');
+    unchanged();return d;
+   };
+   log('在独立副本中读取标记通道，核对其余器件和制版输出');
+   const probe=capture('probe',marker.board());
+   const {candidate}=markerProbe(marker,probe);
+   log('独立重开关联副本，重新检查原理图、PCB、全板网络和制版文件');
+   const linked=capture('linked',candidate);
+   const v=verifyMarker(marker,probe,linked);
+   page('marker-checked.html','查看图页关联与制版复检',markerPage(marker,v));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   failure=e;report.failed=true;report.notes.push({title:'标记关联未通过，请保留原板',reason:message(e)});
+  }
+ }else if(doArray){
   report.mode='request';
   try{
    check(array&&repour&&!trial&&!draftStep,'未通过阵列检查，请查看首页保留的原因');

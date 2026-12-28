@@ -23,7 +23,7 @@ function documents(b){
  }
  return (kind,id)=>single(docs.filter(t=>t.docType===kind&&t.uuid===id),'文档缺失或重复 '+kind).rows
 }
-function padFlashes(text){
+export function padFlashes(text){
  const stream=plotStream(text).commands
  const split=stream.split('G04 Pad Start*'),tail=split[1]?.split('G04 Pad End*')
  check(split.length===2&&tail.length===2&&!stream.includes('%LP')&&
