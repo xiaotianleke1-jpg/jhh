@@ -31,7 +31,27 @@ function index(text){
 // Isolate fill cache data. The only allowed host-only differences are
 // document bookkeeping, display preferences, and empty obsolete selectors.
 // None are ever copied to the output. Always require another native check.
-export function isolatePours(original,saved,raw,preserveUnused=false,restoreCopyTitle=false){
+// Some 4.1 hosts re-encode embedded symbol graphics while rebuilding a
+// converted PCB. Only accept an exact coordinate conversion. Keep the input
+// symbol bytes, and never import glyph caches from the rebuild.
+export function mirroredSymbol(type,old,now){
+  const fields=new Map([['CANVAS',[]],['ATTR',['y']],['PIN',['y']],['TEXT',['y']],
+    ['RECT',['dotY1','dotY2']],['CIRCLE',['centerY']],['ARC',['startY','referY','endY']],['POLY',[]]]);
+  if(!old||!now||Object.hasOwn(old,'yAxisDirection')||!fields.has(type))return false;
+  const expected={...old,yAxisDirection:'up'};
+  const neg=y=>y===0?0:-y;
+  for(const k of fields.get(type)){
+    if(type==='ATTR'&&old.x===null&&old.y===null)continue;
+    if(!Number.isFinite(old[k]))return false;
+    expected[k]=neg(old[k]);
+  }
+  if(type==='POLY'){
+    if(!Array.isArray(old.points)||!old.points.every(p=>Number.isFinite(p?.y)))return false;
+    expected.points=old.points.map(p=>({...p,y:neg(p.y)}));
+  }
+  return same(expected,now);
+}
+export function isolatePours(original,saved,raw,preserveUnused=false,restoreCopyTitle=false,allowSymbolUpgrade=false){
   const a=index(original),b=index(saved),v=raw?.value;
   check(a.pcb===b.pcb&&raw?.ok===true&&v?.action==='repour-copy'&&v.target?.documentType===3&&
     'PCB/'+v.target.uuid===a.pcb&&v.pours?.outlines===a.outlines.size&&v.pours.rebuilt===a.outlines.size&&
@@ -57,10 +77,18 @@ export function isolatePours(original,saved,raw,preserveUnused=false,restoreCopy
       }
     }
   }
-  let skippedDisplay=0,changed=0;
+  let skippedDisplay=0,changed=0,mirrored=0,glyphs=0;
+  const newFont=allowSymbolUpgrade===true&&![...a.items.values()].some(t=>t.doc==='FONT/FONT');
   for(const key of new Set([...a.items.keys(),...b.items.keys()])){
     const old=a.items.get(key),now=b.items.get(key),{h,doc}=old??now;
     if(old&&!now&&restored.has(doc))continue;
+    if(!old&&newFont&&doc==='FONT/FONT'){
+      const font=JSON.parse(now.v);
+      if(h.type==='DOCHEAD'&&font.docType==='FONT'&&font.uuid==='FONT')continue;
+      check(h.type==='FONT'&&Array.isArray(JSON.parse(h.id))&&same(Object.keys(font).sort(),['height','path','width'])&&
+        Number.isFinite(font.width)&&Number.isFinite(font.height)&&Array.isArray(font.path),'额外字体缓存异常');
+      glyphs++;continue;
+    }
     if(!old&&doc===a.pcb&&h.type==='PRIMITIVE'&&now.v){
       check(Object.keys(JSON.parse(now.v)).every(k=>['display','color'].includes(k)),'出现未知显示设置');
       skippedDisplay++;continue;
@@ -80,6 +108,8 @@ export function isolatePours(original,saved,raw,preserveUnused=false,restoreCopy
       }
     }
     if(old.v===now.v)continue;
+    if(allowSymbolUpgrade===true&&doc.startsWith('SYMBOL/')&&old.v&&now.v&&
+      mirroredSymbol(h.type,JSON.parse(old.v),JSON.parse(now.v))){mirrored++;continue}
     if(restoreCopyTitle===true&&doc===a.pcb&&h.type==='META'&&h.id==='META'&&old.v&&now.v){
       // The isolated desktop file is always PCB.epcb2. Some versions adopt
       // its basename on save. Never transfer that name into the output.
@@ -104,5 +134,6 @@ export function isolatePours(original,saved,raw,preserveUnused=false,restoreCopy
   const candidate=a.rows.join('\n');
   return {candidate,report:{status:'HOLD',source:sha(original),saved:sha(saved),candidateSha256:sha(candidate),
     ...(restoredTitle?{restoredTitle}:{}),...(restored.size?{preservedLibraryDocs:[...restored]}:{}),
+    ...(mirrored||glyphs?{mirrored,glyphs}:{}),
     outlines:seen.size,changed,skippedDisplay,preservedSelectors,warning:'只提取了重铺后的 POURED 数据。须在新副本中复查飞线、原生 DRC 和格式。'}};
 }

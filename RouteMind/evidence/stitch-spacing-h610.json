@@ -1,0 +1,105 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "sample": "H610 six-layer imported project. Same original design in all runs. No injected faults.",
+  "control": {
+    "drc": [
+      1064,
+      1064
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "outlines": 109,
+    "unchangedFindings": true
+  },
+  "circularBounds": {
+    "type": "space-stitches",
+    "status": "HOLD",
+    "source": "176aa4d6f7b84aac623b2735dcd61404f0028f4986656bde767536b030eb47c8",
+    "items": [
+      "e44631/e44632",
+      "e44879/e44880/e44881",
+      "e44883/e44884/e44885"
+    ],
+    "changed": 8,
+    "holes": [
+      998,
+      993
+    ],
+    "drc": [
+      1064,
+      1059
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "minimumMil": 12,
+    "ruleMil": 11.8,
+    "maxTravelMil": 2.7604,
+    "overlaps": 9,
+    "fixed": 975,
+    "other": 7,
+    "layers": 6,
+    "drills": 6646,
+    "viaFlashes": 39876,
+    "links": 32,
+    "transient": 18,
+    "pours": 109,
+    "formatErrors": 1380,
+    "warning": "只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。",
+    "nets": [
+      "V12MOS"
+    ],
+    "unchangedRoutes": 32427,
+    "unchangedVias": 6638,
+    "lockedVias": 6360
+  },
+  "rectangularBounds": {
+    "type": "space-stitches",
+    "status": "HOLD",
+    "source": "176aa4d6f7b84aac623b2735dcd61404f0028f4986656bde767536b030eb47c8",
+    "items": [
+      "e6732/e7365",
+      "e44631/e44632",
+      "e44879/e44880/e44881",
+      "e44883/e44884/e44885"
+    ],
+    "changed": 10,
+    "holes": [
+      998,
+      992
+    ],
+    "drc": [
+      1064,
+      1058
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "minimumMil": 11.9999,
+    "ruleMil": 11.8,
+    "maxTravelMil": 2.7604,
+    "overlaps": 9,
+    "fixed": 975,
+    "other": 7,
+    "layers": 6,
+    "drills": 6646,
+    "viaFlashes": 39876,
+    "links": 43,
+    "transient": 18,
+    "pours": 109,
+    "formatErrors": 1380,
+    "warning": "只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。",
+    "nets": [
+      "GND",
+      "V12MOS"
+    ],
+    "unchangedRoutes": 32427,
+    "unchangedVias": 6636,
+    "lockedVias": 6360
+  },
+  "limits": "Unresolved PCB and schematic findings remain. Geometry, CAM and native connectivity checks do not verify electrical behavior, thermal limits or manufacturability."
+}

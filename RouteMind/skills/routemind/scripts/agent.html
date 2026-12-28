@@ -47,7 +47,7 @@ $('name').textContent=r.name+' · 板图复核';
 $('meta').textContent=r.nets+' 条网络　/　'+r.pairs+' 组差分对　/　'+(t?'原板 → 复检副本':'原板检查');
 $('hash').textContent='原板 SHA-256　'+r.source;
 if(r.sheets)$('meta').textContent+='　/　关联原理图 '+r.sheets.folder+'（'+r.sheets.pages+' 页）';
-for(const [title,value] of [['原生 DRC 问题',Array.isArray(t?.drc)?t.drc.join(' → '):r.drc+(t?' → '+t.drc:'')],['飞线',r.ratlines+(t?' → '+t.ratlines:'')],
+for(const [title,value] of [['原生 DRC 问题',Array.isArray(t?.drc)?t.drc.join(' → '):r.drc+(t?' → '+t.drc:'')],['飞线',Array.isArray(t?.ratlines)?t.ratlines.join(' → '):r.ratlines+(t?' → '+t.ratlines:'')],
  r.schematic?['原理图引脚',r.schematic.pins]:['已定位差分断路 · 原板',r.counts?.OPEN??'未核实'],r.schematic?['通道差异',r.schematic.channels+(t?.schematic&&typeof t.schematic.channels==='number'?' → '+t.schematic.channels:t?.identifiers?' → '+t.identifiers.after.channels:'')]:['已核对内存组',r.memory?.groups??'未核实']]){
  const card=el($('metrics'),'article');el(card,'small',title);el(card,'b',value);
 }
@@ -406,6 +406,13 @@ if(r.blank&&!r.failed&&(!t||t.type==='route-blank')){
  $('result').textContent=t?'已布通 '+t.done.length+' / '+t.selected.length+' 条所选网络，新增 '+t.lines+' 段线和 '+t.vias+' 个通孔。':
   r.blank.jobs+' 条网络端点已核对，另有 '+r.blank.skipped+' 条需保留。可在选线页导出请求。';
  $('why').textContent=t?'查看 trial 副本。'+t.warning:'仅适用已放置元件的板图。请复核下方原图提示。导出后将 JSON 拖到 jhh.cmd，选择原板。';
+}
+if(r.spacing&&!r.failed&&(!t||t.type==='space-stitches')){
+ const s=r.spacing
+ $('title').textContent=t?'孔距试修已重铺复检':'同网过孔间距复核'
+ $('result').textContent=t?'PCB 报错 '+t.drc.join(' → ')+'，孔距报错 '+t.holes.join(' → ')+'，飞线 '+t.ratlines.join(' → ')+'。':
+  '原板 '+s.total+' 项孔距报错，'+s.locked+' 对同网过孔均锁定，'+s.jobs+' 组可试移。'
+ $('why').textContent=t?'查看 poured 副本。'+t.warning:'请按网络核对孔组和 '+s.overlaps+' 对独立检出的重叠钻孔。普通试修不会移动这些孔。'
 }
 $('search').oninput=render;render();
 </script>

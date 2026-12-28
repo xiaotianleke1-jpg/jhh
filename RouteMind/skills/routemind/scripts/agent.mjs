@@ -5,6 +5,7 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {project,workspace,inspectCopy,repourCopy,routeBlankCopy,write,json} from './agent-host.mjs';
 import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.mjs';
+import {spacingPlan,chooseSpacing,verifySpacing,spacingPage} from './stitch-spacing.mjs';
 import {runDraft,chooseStep,holeState} from './draft.mjs';
 import {isolatePours} from './pair-pours.mjs';
 import {recheckTerminalPours,suggestTerminals,terminalPage,repairTerminals,recheckTerminals} from './terminals.mjs';
@@ -70,6 +71,8 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.spaceStitches)check(options.repour&&!options.draft&&!options.request&&!options.trial&&
+  !options.constraints&&!options.routeBlank,'--space-stitches 需要单独配合 --repour');
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
  if(!options.solver){
   const bundled=fileURLToPath(new URL('../../../solver/jhhsolver.exe',import.meta.url));
@@ -83,9 +86,9 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,autorouter=routeBlankCopy}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy}={},draftStep=false){
  check(!routeBlank||!draftStep&&!trial&&!request&&!constraints&&!repour,'--route-blank 需单独使用');
- check(!repour||trial||request||draftStep,'重铺需要同时指定试修或请求');
+ check(!repour||trial||request||draftStep||spaceStitches,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
  const multi=solver?createRequire(import.meta.url)('../../../solver/agent-solver.mjs'):null;
  if(constraints)multi.validateConfig(constraints,b.digest);
@@ -290,6 +293,16 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   }else report.schematicUnavailable=true;
  }
  const doBlank=routeBlank||request?.action==='route-blank';
+ const doSpace=spaceStitches||request?.action==='space-stitches';
+ let spacing;
+ if(!draftStep&&original&&!report.ratlines&&(!request||doSpace)&&report.errors.some(e=>e.kind==='Hole to Hole')){
+  spacing=attempt('同网过孔间距',()=>spacingPlan(src,data,schematic));
+  if(spacing){
+   report.spacing={total:spacing.total,jobs:spacing.jobs.length,locked:spacing.locked,overlaps:spacing.overlaps.length};
+   if(spacing.jobs.length)report.actions.push({type:'space-stitches',items:spacing.jobs.map(t=>t.key)});
+   page('stitch-spacing.html','按网络查看孔距、重合孔与移孔方案',spacingPage(spacing));
+  }
+ }
  let blank;
  if(!draftStep&&!b.inventory.LINE&&!b.inventory.VIA&&original&&report.ratlines&&(!request||doBlank)){
   blank=attempt('空板自动布线',()=>blankPlan(src,data,schematic));
@@ -567,7 +580,26 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(doBlank){
+ if(doSpace){
+  report.mode=spaceStitches?'space-stitches':'request';
+  try{
+   check(spacing&&repour&&!draftStep,'请选择可复核的过孔组并允许 --repour 重铺');
+   const selection=chooseSpacing(src,spacing,request);
+   save('selected.json',selection.request);unchanged();
+   log('试移 '+selection.jobs.length+' 组过孔并重建铺铜');
+   const {saved,raw}=rebuild(join(dir,'rebuild'),meta,selection.candidate,undefined,schematic);
+   save('rebuild/repour.json',raw);unchanged();
+   const {candidate:isolated}=isolatePours(selection.candidate,saved,raw,true,true,true);
+   log('独立重开，逐孔核对孔位、钻孔文件、全部铜层曝光和剩余报错');
+   const last=inspect(join(dir,'poured'),meta,isolated,data.bus.value.lengths.map(t=>t.net),undefined,true,schematic).data;
+   for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
+   const v=verifySpacing(src,data,schematic,selection.request,saved,raw,isolated,last);
+   page('stitch-checked.html','查看孔距修复与剩余报错',spacingPage(spacing,v));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   failure=e;report.failed=true;report.notes.push({title:'孔距试修未通过，请勿使用中间副本',reason:message(e)});
+  }
+ }else if(doBlank){
   report.mode=routeBlank?'route-blank':'request';
   try{
    check(blank&&!draftStep&&!repour,'需要已核对的未布线工程，空板布线不使用重铺选项');
@@ -1196,12 +1228,13 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const [input,...args]=process.argv.slice(2);
-  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--route-blank | --trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json]');
+  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--route-blank | --space-stitches --repour | --trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json]');
   const opts={log:console.log};
   while(args.length){
    const k=args.shift();
    if(k==='--trial'&&!opts.request&&!opts.trial)opts.trial=true;
    else if(k==='--route-blank'&&!opts.routeBlank)opts.routeBlank=true;
+   else if(k==='--space-stitches'&&!opts.spaceStitches)opts.spaceStitches=true;
    else if(k==='--draft'&&!opts.draft)opts.draft=true;
    else if(k==='--connect-only'&&!opts.connectOnly)opts.connectOnly=true;
    else if(k==='--repour'&&!opts.repour)opts.repour=true;
