@@ -5,6 +5,7 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {project,workspace,inspectCopy,repourCopy,routeBlankCopy,routeMatrixCopy,write,json} from './agent-host.mjs';
 import {fullPlan,fullPage,adoptMatrix,verifyFull} from './matrix-board.mjs';
+import {holePlan,holePage,verifyHoles} from './hole-detour.mjs';
 import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.mjs';
 import {guideSource,verifyGuide} from './blank-guide.mjs';
 import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
@@ -86,6 +87,9 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.request?.action==='repair-hole-tracks')check(!options.draft&&!options.trial&&!options.spaceStitches&&
+  !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.repour&&options.request.copyOnly===true&&
+  options.request.confirmEndpoints===true&&options.request.reviewPours===true,'定位孔改道需核对端点，并允许在副本上重铺');
  if(options.request?.action==='route-matrix-board')check(!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.copyOnly===true&&
   options.request.confirmPlacement===true&&options.request.reviewPower===true,'整板试布须单独确认布局与供电复核，仅修改副本');
@@ -156,7 +160,11 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   !b.inventory.LINE&&!b.inventory.VIA&&!b.inventory.POURED&&b.inventory.POUR&&b.inventory.COMPONENT>=17&&
   [...b.layers.values()].some(t=>t==='SIGNAL'||t==='INTERNAL');
  if(fullRequest)check(mayFull,'整板阵列试布需要未布线的多层工程与同板图纸');
- const fullSheet=mayFull?{...schematic,checkPins:true,compareNets:true}:undefined;
+ const holeRequest=request?.action==='repair-hole-tracks';
+ const mayHoles=schematic&&!draftStep&&!constraints&&!routeBlank&&!spaceStitches&&(!request||holeRequest)&&
+  (!trial||repour)&&!b.pairs.length&&b.inventory.POURED&&b.inventory.LINE&&b.nets.size<=321&&b.guards.some(g=>g.id.includes('/'));
+ if(holeRequest)check(mayHoles,'需要带原理图和定位孔的已布线工程');
+ const fullSheet=mayFull||mayHoles?{...schematic,checkPins:true,compareNets:true}:undefined;
  const mayMark=!draftStep&&!trial&&(!request||doMarker)&&markerCandidate(b,schematic)&&b.nets.size<=321;
  if(doMarker)check(mayMark,'找不到符合条件的标记或原理图');
  const markNets=mayMark?[...b.nets.keys()].filter(Boolean):undefined;
@@ -166,8 +174,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,mayFull?[...b.nets.keys()].filter(Boolean):markNets??arrayNets??(map?laneNets(map):witness),undefined,true,
-  mayFull?fullSheet:mayMark?markerSheet(schematic):
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,fullSheet?[...b.nets.keys()].filter(Boolean):markNets??arrayNets??(map?laneNets(map):witness),undefined,true,
+  mayMark?markerSheet(schematic):fullSheet?{...fullSheet,groundPage:sheetId}:
   (doArray||doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
@@ -181,7 +189,14 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  if(data.fmt)report.format=attempt('格式检查',()=>formatData(src,b,data.fmt).counts);
  let original,channels,padPreview,trees,copper,stitch,signals,packages,lock,series,chip,escapes;
  const full=mayFull&&attempt('整板阵列与引脚复核',()=>fullPlan(src,data,schematic,request));
- if(full){
+ const holes=mayHoles&&!report.ratlines&&report.errors.length&&report.errors.every(e=>e.kind==='Slot Region to Track')&&
+  attempt('定位孔、原生间距与局部改道',()=>holePlan(src,data,schematic,request));
+ if(holes){
+  report.nets=holes.a.nets.length;
+  report.holeTracks={removed:holes.removed.length,groups:holes.report.groups.length,nets:holes.a.nets.length};
+  report.actions.push({type:'repair-hole-tracks',items:holes.report.groups.map(g=>g.net)});
+  page('hole-detour.html','逐处核对定位孔间距与局部改道',holePage(holes));
+ }else if(full){
   const {parts,nets,groups,holes,count}=full.report;
   const scan=pinlessCheck(src,data,schematic),review=pinReview(scan,data);
   report.nets=nets.length;
@@ -465,10 +480,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  // A footprint VIA is not a physical pin. Keep the legacy repair
  // pipeline closed and use the verified footprint-aware report instead.
  const embedded=!!(copper?.report.embedded||packages?.view.summary.embedded||viaProbeNets(b));
- const cam=full||embedded||chip||!data.cam?undefined:attempt('钻孔与制版文件',()=>camAudit(src,data));
+ const cam=holes||full||embedded||chip||!data.cam?undefined:attempt('钻孔与制版文件',()=>camAudit(src,data));
  const targets=new Set(data.drc.value.before.ratlines.flatMap(t=>[t.startId,t.endId]));
  const plots=cam&&targets.size?attempt('补线制版证据',()=>plotEvidence(src,data,targets,cam)):undefined;
- const plan=full||embedded||chip?undefined:attempt('差分线头',()=>suggestTerminals(src,data,plots));
+ const plan=holes||full||embedded||chip?undefined:attempt('差分线头',()=>suggestTerminals(src,data,plots));
  if(embedded&&report.pairs)report.notes.push({title:'差分线头未试修',reason:'封装含过孔，通用差分补线未覆盖此封装。请人工核对。'});
  if(plan){
   const {counts,loose}=plan.report;
@@ -740,7 +755,27 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   log(report.draft.reason);
  }
  let failure;
- if(fullRequest||routeBlank&&full){
+ if(holeRequest||holes&&trial&&repour){
+  try{
+   check(holes,'定位孔改道请求未通过核验，详见首页');
+   save('selected.json',holes.ticket);unchanged();
+   log('仅改道 '+holes.removed.length+' 段走线，在副本中重铺并核实原有钻孔');
+   const {saved,raw}=rebuild(join(dir,'rebuild'),meta,holes.candidate,undefined,schematic);
+   save('rebuild/repour.json',raw);unchanged();
+   const isolated=isolatePours(holes.candidate,saved,raw,true,true,true).candidate;
+   log('独立重开，核对全板网络、机械孔间距和局部铺铜变化');
+   const last=inspect(join(dir,'poured'),meta,isolated,holes.a.nets,undefined,true,fullSheet).data;
+   for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
+   const copy=project(join(dir,'poured'));
+   check(copy.src===isolated&&copy.schematic?.digest===schematic.digest,'最终副本与定位孔方案不符');
+   const v=verifyHoles(src,data,schematic,holes.ticket,{saved,raw,isolated,last});
+   unchanged();
+   page('hole-detour-checked.html','复核改道结果与铺铜变化',holePage(holes,v));
+   save('recheck.json',v);report.trial=v;
+  }catch(e){
+   failure=e;report.failed=true;report.notes.push({title:'定位孔改道未通过，请保留原板',reason:message(e)});
+  }
+ }else if(fullRequest||routeBlank&&full){
   report.mode=fullRequest?'request':'route-blank';
   try{
    check(full,'整板布线请求未通过复核，详见首页');

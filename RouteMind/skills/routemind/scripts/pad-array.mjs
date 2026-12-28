@@ -23,7 +23,7 @@ const length=path=>round(edges(path).reduce((n,t)=>n+dist(t.a,t.b),0))
 const byNet=(x,y)=>x.net.localeCompare(y.net,'en',{numeric:true})
 const idPair=(a,b)=>JSON.stringify([a,b].sort())
 const sameTab=(a,b)=>['uuid','tabId','documentType','parentProjectUuid'].every(k=>a?.[k]&&a[k]===b?.[k])
-export function ruleSet(b,nl,layer){
+export function ruleSet(b,nl,layer,roundedOutline=false){
  const {rules,selectors,regions}=boardRules(b)
  const get=type=>{
   const hits=[...rules].filter(([k,v])=>JSON.parse(k)[1]===type&&v.ruleState==='DEFAULT')
@@ -68,7 +68,7 @@ export function ruleSet(b,nl,layer){
  check(outlines.length===1&&outlines[0].path?.[0]==='R','须核实板边和内槽')
  const [kind,x,y,width,height,angle,corner=0]=outlines[0].path
  check([x,y,width,height,corner].every(Number.isFinite)&&width>0&&height>0&&!angle&&corner>=0,'不支持旋转板框')
- return {layer,min,max,gap,regionsToAvoid,outline:{x,y,width,height,inset:corner+Math.max(12,...m.flat())}}
+ return {layer,min,max,gap,regionsToAvoid,outline:{x,y,width,height,inset:corner+Math.max(12,...m.flat()),...(roundedOutline?{corner}:{})}}
 }
 // Each adjacent pair must appear exactly once in the native ratsnest.
 // Neither names nor a fixed pitch, pin number or package order are assumed.

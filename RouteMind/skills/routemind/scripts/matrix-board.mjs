@@ -172,7 +172,7 @@ export function adoptMatrix(src,seed,saved,nets){
  return {candidate,coverage,dropped}
 }
 const strip=({projectId,...v})=>v
-function frame(src,data,sch){
+export function frame(src,data,sch){
  const b=parseBoard(src),s=matrixCensus(b,data)
  const p=data.pair.value,scan=pinlessCheck(src,data,sch),nets=[...b.nets.keys()].filter(Boolean)
  const target=data.net.value.target,tab=d=>['parentProjectUuid','tabId','documentType','uuid'].every(k=>target[k]&&d?.[k]===target[k])

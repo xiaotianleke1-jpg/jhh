@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jhh · 定位孔改道</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f5;color:#1a3243;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1390px;padding:24px 3%;margin:auto}header,nav,.inline{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header{justify-content:space-between}
+h1{font-size:clamp(22px,3vw,31px);margin:12px 0 2px}h2{font-size:17px;margin:0 0 10px}p{margin:6px 0;overflow-wrap:anywhere}
+a,b{color:#006b65}small,.muted{color:#54697a;font-size:13px}.hold,#notice{background:#fff1d7;color:#72440b;padding:6px 12px;border-radius:6px}
+nav{margin:18px 0 12px}button,select{font:inherit;max-width:100%;border:1px solid #b3c3cc;border-radius:7px;background:white;padding:8px 14px;cursor:pointer;color:inherit}
+button[aria-pressed=true],button.action{background:#006b65;color:white;border-color:#006b65}button:disabled{opacity:.45;cursor:default}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}section,aside{padding:16px;background:white;min-width:0;border-radius:12px;border:1px solid #d4e0e5}
+canvas{width:100%;height:clamp(320px,54vh,670px);background:#0b2030;border-radius:9px;display:block;margin:10px 0}
+input{accent-color:#006b65}input[type=range]{width:90px}label{display:flex;align-items:baseline;gap:6px}
+#choices button{display:block;text-align:left;width:100%;margin:6px 0}#choices span{display:block;font-size:13px}
+#metric{color:#075e57;background:#e7f6f1;padding:10px;border-radius:6px}strong{font-size:21px}hr{border:0;border-top:1px solid #d6e1e5;margin:16px 0}
+#accept label{margin:12px 0}i{display:inline-block;width:10px;height:10px;border-radius:2px}#notice{padding:11px 14px;margin-top:12px}#detail{overflow-wrap:anywhere}
+[hidden]{display:none!important}@media(max-width:860px){.layout{grid-template-columns:100%}canvas{height:43vh}main,section,aside{padding:12px}nav{gap:5px}button{padding:7px 9px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><b>jhh　/　RouteMind</b>　<a href="index.html">返回报告</a></div><span class="hold">HOLD　待人工复核</span></header>
+<h1 id="title">定位孔旁的局部改道</h1><p id="summary"></p>
+<nav id="groups"></nav>
+<div class="layout">
+<section>
+<div class="inline">
+<label><input id="old" type="checkbox" checked>原走线</label><label><input id="new" type="checkbox" checked>改道后</label>
+<label id="boundaries" hidden><input id="pour" type="checkbox" checked>铺铜变化</label>
+<label>视野 <input type="range" id="zoom" min="60" max="360" value="124" aria-label="局部视野半径"></label>
+</div>
+<canvas id="board" aria-label="定位孔、避让边界、走线和铜区变化"></canvas>
+<div class="inline"><span><i style="background:#ff8979"></i> 原走线</span><span><i style="background:#00b69a"></i> 改道</span><span><i style="background:#d89922"></i> 孔边要求</span><span>白圈为固定接点</span></div>
+<p class="muted" id="legend">灰色表示同层固定线和过孔，仅显示定位孔周围。图为局部示意，完整铜面请回到工程核实。</p>
+<p id="detail"></p>
+</section>
+<aside>
+<h2 id="label"></h2><p class="muted" id="numbers"></p>
+<div id="metric"></div>
+<div id="choices"></div>
+<p id="change"></p><p id="via" class="muted"></p>
+<div id="accept">
+<hr><label><input type="checkbox" id="checked">已核对这组的原线、固定接点和候选路径</label>
+<label><input type="checkbox" id="rebuild">允许在独立副本中改道、重铺和复检</label>
+<button id="save" class="action" disabled>导出改道请求</button>
+<p class="muted">逐组确认后导出。将 JSON 拖回 jhh.cmd，选择同一工程并允许重铺。</p>
+</div>
+<div id="evidence" hidden></div>
+</aside></div><p id="notice"></p>
+</main>
+<script>
+'use strict'
+const {report:r,ticket,verified:v}=/*DATA*/
+const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s
+const canvas=$('board'),c=canvas.getContext('2d'),groups=r.groups,chosen=[...ticket.choices],seen=groups.map(()=>false)
+const layer=l=>l===1?'顶层':l===2?'底层':'内层 '+(l-14)
+let index=0
+const green='#54f4c6',red='#ff8979',yellow='#ffbf56'
+put('summary',r.errors+' 项原生间距报错 · '+groups.length+' 组局部路径 · 保留原有线宽、铜层和过孔')
+put('notice','负值表示铜线与钻孔几何重叠。自动排序仅比较候选走线的平面长度。不能依据孔距判定回流或电气性能。')
+if(v){
+ put('title','定位孔改道 · 重开复检')
+ put('summary','PCB 报错 '+v.drc.join(' → ')+' · 飞线 '+v.ratlines.join(' → ')+' · '+v.removed+' 段改为 '+v.added+' 段 · 保留 '+v.viaCount+' 个过孔')
+ $('boundaries').hidden=$('evidence').hidden=false
+ $('accept').hidden=true
+ put('notice',v.warning+' '+v.warnings.map(([name,n])=>name+' × '+n).join('，'))
+ put('legend','细红线与细绿线为重铺前后变化的铜区边界及描边中心线。未画完整铜面。灰色表示同层的固定铜线和过孔，黄色圈标出新增小铜区。')
+}
+function draw(){
+ const g=groups[index],q=g.choices[chosen[index]],w=canvas.clientWidth,h=canvas.clientHeight
+ canvas.width=w*devicePixelRatio;canvas.height=h*devicePixelRatio
+ c.setTransform(canvas.width/w,0,0,canvas.height/h,0,0)
+ const [x,y]=g.hole.center,k=Math.min(w,h)/(2*Number($('zoom').value))
+ c.translate(w/2,h/2);c.scale(k,-k);c.translate(-x,-y)
+ const disk=(p,r,stroke,fill)=>{
+  c.lineWidth=1.5/k;c.beginPath();c.arc(...p,r,0,Math.PI*2)
+  if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.stroke()}
+ }
+ function line(points,color,width){
+  c.lineCap=c.lineJoin='round';c.lineWidth=width;c.strokeStyle=color
+  c.beginPath();c.moveTo(...points[0]);for(const p of points.slice(1))c.lineTo(...p);c.stroke()
+ }
+ for(const [n,a,b,r,via] of g.context)if(via)disk(a,r,'#849db0','#3c5468');else line([a,b],'#3c5468',2*r)
+ for(const [n,a,b,r,poly] of g.pads){
+  if(poly?.length){c.fillStyle='#607183';c.beginPath();for(const p of poly)c.lineTo(...p);c.fill()}
+  else if(r>0)line([a,b],'#607183',2*r)
+ }
+ const radius=g.hole.diameter/2
+ c.setLineDash([5/k,4/k]);disk([x,y],radius+Math.max(...g.errors.map(e=>e.minimum)),yellow,'#ffcc5020');c.setLineDash([])
+ disk([x,y],radius,yellow,'#06121b')
+ if($('old').checked){c.globalAlpha=.72;line(g.points,red,g.r*2);c.globalAlpha=1}
+ if($('new').checked)line(q.path,green,g.r*2)
+ if(v&&$('pour').checked){
+  const item=v.cam.layers.find(t=>t.layer===g.layer)
+  for(const t of item.delta){
+   const color=t.added?green:red
+   if(t.kind===1)line([t.a,t.b],color,1.2/k)
+   else{
+    const [u,d]=t.center,angle=p=>Math.atan2(p[1]-d,p[0]-u)
+    c.beginPath();c.lineWidth=1.2/k;c.strokeStyle=color
+    c.arc(u,d,Math.hypot(t.a[0]-u,t.a[1]-d),angle(t.a),angle(t.b),t.kind===2);c.stroke()
+   }
+  }
+  for(const s of item.spokes){
+   const [l,d,u,h]=s.bounds
+   disk([(l+u)/2,(d+h)/2],Math.hypot(u-l,h-d)/2+3,yellow)
+  }
+ }
+ for(const p of [g.points[0],g.points.at(-1)])disk(p,g.r+1,'white')
+}
+function ready(){
+ $('save').disabled=!!v||!seen.every(Boolean)||!$('rebuild').checked
+ for(const [i,btn] of [...$('groups').children].entries()){
+  const g=groups[i]
+  btn.textContent=g.net+' · '+layer(g.layer)+(seen[i]?' ✓':'')
+  btn.setAttribute('aria-pressed',String(i===index))
+ }
+}
+function show(){
+ const g=groups[index],q=g.choices[chosen[index]]
+ put('label',g.net+' · '+layer(g.layer)+' · '+g.label)
+ put('numbers',g.errors.map(e=>e.index+' '+e.gap+' mil').join('，')+'。线宽 '+g.r*2+' mil')
+ const gap=Math.min(...g.errors.map(t=>t.gap))
+ put('metric','最小净距 '+gap+' → '+q.gap+' mil')
+ put('detail','工程要求 ≥ '+Math.max(...g.errors.map(t=>t.minimum))+' mil。机械孔中心 ('+g.hole.center.join(', ')+') mil，直径 '+g.hole.diameter.toFixed(4)+' mil。')
+ put('change','局部线长 '+g.oldMil.toFixed(3)+' → '+q.mil.toFixed(3)+' mil，增加 '+(q.mil-g.oldMil).toFixed(3)+' mil。')
+ put('via',g.ids.length+' 段替换为 '+(q.path.length-1)+' 段，未新增过孔。')
+ $('choices').replaceChildren()
+ if(!v)for(const [i,t] of g.choices.entries()){
+  const btn=document.createElement('button'),info=document.createElement('span')
+  btn.setAttribute('aria-pressed',String(i===chosen[index]))
+  btn.textContent='路径 '+(i+1)+(i===0?' · 较短':'')
+  info.textContent='净距 '+t.gap+' mil　线长 '+t.mil.toFixed(2)+' mil'
+  btn.append(info);btn.onclick=()=>{chosen[index]=i;seen[index]=false;$('rebuild').checked=false;show()}
+  $('choices').append(btn)
+ }
+ if(v){
+  const item=v.cam.layers.find(t=>t.layer===g.layer)
+  put('evidence','本层 '+item.delta.length+' 条铺铜边界或描边记录有变化。保留 '+item.vias+' 个铜区内部过孔中心。'+
+   item.spokes.map(t=>'新增小铜区通过 '+t.strokeMil+' mil 描边连接 '+t.pad+' ('+t.net+')，重叠余量约 '+t.overlapMil+' mil。').join(''))
+ }
+ $('checked').checked=seen[index];ready();draw()
+}
+groups.forEach((g,i)=>{const btn=document.createElement('button');btn.onclick=()=>{index=i;show()};$('groups').append(btn)})
+$('checked').onchange=()=>{seen[index]=$('checked').checked;ready()}
+$('rebuild').onchange=ready
+$('save').onclick=()=>{
+ ready();if($('save').disabled)return
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({...ticket,choices:chosen},null,2)],{type:'application/json'}))
+ a.download='jhh-hole-tracks.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+for(const id of ['old','new','pour','zoom'])$(id).oninput=draw
+new ResizeObserver(draw).observe(canvas);show()
+</script>
+</body>
+</html>

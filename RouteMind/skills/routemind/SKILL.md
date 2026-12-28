@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+当原板已有走线、无飞线且只有 Slot Region to Track 报错时，读[定位孔局部改道](../../HOLE-DETOUR.md)。先查看 hole-detour.html。选用 --trial --repour 或 --request jhh-hole-tracks.json --repour 在副本中改道。报告原始净距、每组路径、重铺前后和重开后的实际结果，检查未改动的钻孔、其他网络与局部铜面变化。保留 HOLD 和原理图警告，复核新增小铜区与槽孔焊盘连接。
+
 对于器件已布局、带行列阵列和铺铜轮廓、完全无走线和过孔的多层工程，读[整板阵列试布](../../MATRIX-BOARD.md)。优先预览 matrix-board.html，可用 --route-blank 执行默认方案，或 --request 读取 jhh-matrix-board.json 执行已选孔位和优先网络。程序会自动重铺。只在报告复检通过后使用 poured 副本。检查较细走线、机械孔净距和原理图警告，可加载同源 recheck.json 比较逐网指标。区分保留布局后的布线与从零设计，明确未完成电气与实物验证。
 
 当单页工程无飞线，只剩一条网表错误且存在纯丝印无引脚标记时，读[丝印标记关联](../../MARKER.md)。仅在单独的标记关联流程中使用核实后的 jhh-marker.json 和 --request，不重铺。先在 probe 副本读出原理图真实通道，检查 linked 副本的原生报告、制版输出和图页。说明 BOM 影响、保留的原理图警告及槽孔证据，禁止将此例外扩展到普通电气器件。

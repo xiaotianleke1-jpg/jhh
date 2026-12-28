@@ -1,0 +1,154 @@
+{
+  "sample": "Prompt Badge rev3-4layer. Local repair of actual slot clearance failures from unguided automatic routing.",
+  "source": "3f93d35ee9909a064e2f96ee07371d81a3ff2bd321121e2820da8b2be45ce601",
+  "schematic": "78b4baec70f0c193b5801d621efec82d12cc29bd66322524a235d89b6625c048",
+  "nativeAgentSessions": 6,
+  "errors": 3,
+  "networks": 74,
+  "choices": [
+    3,
+    3
+  ],
+  "automatic": {
+    "drc": [
+      3,
+      0
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "removed": 3,
+    "added": 7,
+    "lines": 2337,
+    "vias": 309,
+    "changes": [
+      {
+        "net": "GND",
+        "layer": 16,
+        "removed": 1,
+        "added": 4,
+        "oldMil": 111.355176,
+        "mil": 117.798827,
+        "minimum": 11.811,
+        "before": 5.693,
+        "after": 13.4712
+      },
+      {
+        "net": "CC1",
+        "layer": 15,
+        "removed": 2,
+        "added": 3,
+        "oldMil": 126.1479,
+        "mil": 135.601842,
+        "minimum": 11.811,
+        "before": -16.0173,
+        "after": 12.1404
+      }
+    ],
+    "oldFillConflicts": 5,
+    "pours": 4,
+    "unchangedFiles": 15,
+    "areas": [
+      {
+        "layer": 15,
+        "viaCentres": 12,
+        "spokes": [
+          {
+            "pad": "J1.13",
+            "net": "GND",
+            "strokeMil": 10,
+            "overlapMil": 1
+          }
+        ],
+        "changedEdges": 109,
+        "maxReachMil": 121.207931
+      },
+      {
+        "layer": 16,
+        "viaCentres": 3,
+        "spokes": [],
+        "changedEdges": 117,
+        "maxReachMil": 169.419909
+      }
+    ]
+  },
+  "manual": {
+    "drc": [
+      3,
+      0
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "removed": 3,
+    "added": 7,
+    "lines": 2337,
+    "vias": 309,
+    "changes": [
+      {
+        "net": "GND",
+        "layer": 16,
+        "removed": 1,
+        "added": 4,
+        "oldMil": 111.355176,
+        "mil": 120.809118,
+        "minimum": 11.811,
+        "before": 5.693,
+        "after": 15.6187
+      },
+      {
+        "net": "CC1",
+        "layer": 15,
+        "removed": 2,
+        "added": 3,
+        "oldMil": 126.1479,
+        "mil": 138.223952,
+        "minimum": 11.811,
+        "before": -16.0173,
+        "after": 13.3039
+      }
+    ],
+    "oldFillConflicts": 5,
+    "pours": 4,
+    "unchangedFiles": 15,
+    "areas": [
+      {
+        "layer": 15,
+        "viaCentres": 12,
+        "spokes": [
+          {
+            "pad": "J1.13",
+            "net": "GND",
+            "strokeMil": 10,
+            "overlapMil": 1
+          }
+        ],
+        "changedEdges": 111,
+        "maxReachMil": 121.207931
+      },
+      {
+        "layer": 16,
+        "viaCentres": 3,
+        "spokes": [],
+        "changedEdges": 120,
+        "maxReachMil": 169.419909
+      }
+    ]
+  },
+  "stableFilesPerMode": 17,
+  "schematicWarnings": [
+    [
+      "ATTRMATCHCODE",
+      1
+    ],
+    [
+      "CHECKFLOATPIN",
+      24
+    ]
+  ],
+  "status": "HOLD",
+  "electricalSignoff": false,
+  "hardwareTested": false
+}

@@ -9,13 +9,13 @@ const same=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<1e-5
 const rounded=(a,b)=>same(a,b)||same(a,Math.round(b*10)/10)
 const near=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<.001
 const parallel=(a,b)=>Math.abs(Math.sin((a-b)*Math.PI/180))<.0001
-function documents(rows){
+export function slotDocuments(rows){
  const docs=new Map()
  let records
  for(const line of rows){
   if(!line.trim())continue
   const k=line.indexOf('||'),h=JSON.parse(line.slice(0,k))
-  if(!['DOCHEAD','CANVAS','PAD','PAD_NET','COMPONENT','ATTR'].includes(h.type))continue
+  if(!['DOCHEAD','CANVAS','PAD','PAD_NET','COMPONENT','ATTR','FILL'].includes(h.type))continue
   const body=line.slice(k+2).trim().replace(/\|$/,'')
   if(!body)continue
   const v=JSON.parse(body)
@@ -59,7 +59,7 @@ export function offsetSlot(v,p,instance,zero,origin,holes,flashes){
 export function slotEvidence(s,data,scan){
  const issues=scan.issues.filter(t=>t.kind==='PIN_NET')
  if(!issues.length)return []
- const read=documents(s.b.rows),board=read(s.b.uuid,'PCB')
+ const read=slotDocuments(s.b.rows),board=read(s.b.uuid,'PCB')
  const flashes=new Map([...s.layers].map(([id,plot])=>[id,padFlashes(plot)]))
  const seen=new Set()
  return issues.map(t=>{

@@ -444,6 +444,17 @@ if(r.trackEnds&&!r.failed&&(!t||t.type==='review-track-end')){
  $('result').textContent=t?t.ref+' 的线端间距 '+t.before+' → '+t.after+' mil。PCB 报错 '+t.drc.join(' → ')+'，飞线 '+t.ratlines.join(' → ')+'。':'可在交互图中复核 '+r.trackEnds.count+' 处线端。'
  $('why').textContent=t?(t.repeat?'第二次重铺后核对 '+t.repeat.files+' 份制版文件，结果稳定。查看 reopened 副本。':'查看 poured 副本。')+t.warning:'请核实锁定原因、过孔和差分极性标志。普通试修不调整这些线端。'
 }
+if(r.holeTracks&&!r.failed&&(!t||t.type==='repair-hole-tracks')){
+ const q=r.holeTracks
+ $('title').textContent=t?'定位孔旁走线已改道并复检':'定位孔旁有可局部改道的走线'
+ $('result').textContent=q.groups+' 组冲突 · 原有 '+q.removed+' 段线'+(t?' · 改为 '+t.added+' 段 · PCB 报错 '+t.drc.join(' → '):'')
+ $('why').textContent=t?'已核实 '+t.nets+' 条网络和 '+t.viaCount+' 个过孔，请查看 poured 副本。'+t.warning:'先查看孔边间距和各条候选路径。可选择独立试修并允许重铺，也可导出人工选择。'
+ $('scope').textContent='原理图与 PCB 网表已核对，未验证载流、时序和电气性能。'
+ if(t){
+  $('pourstate').textContent='已重铺并独立重开，'
+  el($('plan'),'p','除改道层外，'+t.cam.unchanged+' 份制版输出一致。重铺后清除 '+t.stale+' 项新增走线与旧铜区间距问题。')
+ }
+}
 if(r.matrixBoard&&!r.failed&&(!t||t.type==='route-matrix-board')){
  const q=r.matrixBoard
  $('title').textContent=t?'整板布线已复检，等待人工核对':'可预布阵列并完成整板走线'
