@@ -1,0 +1,41 @@
+{
+  "script": "268b86d46efe868ae5bc58ac0fc79ef19c3ad4ab95e1d5b73d929a083f676c79",
+  "samples": [
+    {
+      "sample": "badge",
+      "board": "3f93d35ee9909a064e2f96ee07371d81a3ff2bd321121e2820da8b2be45ce601",
+      "total": 3,
+      "issues": 3,
+      "counts": {
+        "lines": 3,
+        "vias": 1,
+        "nets": 3,
+        "locked": 0,
+        "affected": 3
+      },
+      "peers": 0,
+      "exactTypedGeometry": 4,
+      "netLengthControl": 3,
+      "geometricLengthControl": 0,
+      "mode": "Selection in a new headless offline test copy; no user window."
+    },
+    {
+      "sample": "h610",
+      "board": "ae4325f90f4060c9cce0b885a4d100b26dd6941dfb928c523251c463891b645f",
+      "total": 773,
+      "issues": 6,
+      "counts": {
+        "lines": 1,
+        "vias": 4,
+        "nets": 2,
+        "locked": 4,
+        "affected": 4
+      },
+      "peers": 2,
+      "exactTypedGeometry": 7,
+      "netLengthControl": 1,
+      "geometricLengthControl": 1,
+      "mode": "Selection in a new headless offline test copy; no user window."
+    }
+  ]
+}

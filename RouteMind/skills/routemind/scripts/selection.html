@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 选区检查</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152d39;--sub:#48616e;--jade:#006955;--rule:#cfdbdf;--rust:#a53a10;--mint:#e2f5ee}
+body{margin:0;color:var(--ink);background:#eff3f3;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1350px;margin:auto;padding:22px}
+header{background:#122e3b;color:#f4fbff;padding:22px 26px;border-radius:12px}
+header .sub{color:#bbd2dc}header small{color:#91ead0;font-weight:bold;letter-spacing:.08em}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,3.2vw,32px);letter-spacing:-.02em}h2{font-size:19px}h3{font-size:16px}
+small,.sub,summary{color:var(--sub);font-size:14px}
+.row,.stats{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.apart{justify-content:space-between}
+.stats{gap:0;margin-top:16px;padding-top:13px;border-top:1px solid #43616a}
+.stats>div{flex:1;padding:0 16px;border-left:1px solid #43616a;min-width:116px}
+.stats>div:first-child{padding-left:0;border-left:none}
+.stats b{font-size:25px;color:#fff}.stats span{color:#b9d4dd;margin-left:6px;font-size:14px}
+main>*+*,section>*+*,aside>*+*,article>*+*{margin-top:12px}
+.grid{display:grid;grid-template-columns:minmax(210px,295px) minmax(0,1fr);gap:14px}
+aside,article,section{min-width:0;padding:18px;border-radius:11px;background:#fff;border:1px solid var(--rule);overflow-wrap:anywhere}
+button,input,select,.load{font:inherit;max-width:100%;min-width:0;padding:7px 11px;background:white;color:var(--ink);border-radius:7px;border:1px solid #a9bfc6}
+button,select,.load,summary{cursor:pointer}.load{display:inline-flex}
+button:focus-visible,.load:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2580cb;outline-offset:2px}
+button[aria-pressed=true],button:hover,.load:hover{background:var(--jade);color:white;border-color:var(--jade)}
+button[aria-pressed=true] .sub,button:hover .sub{color:#d4eae8}
+aside :is(input,select){width:100%}#list{display:grid;gap:6px;max-height:740px;overflow:auto;padding:3px}
+#list button{text-align:left;overflow-wrap:anywhere;padding:9px 10px}#list b,#list span{display:block}
+#map{width:100%;display:block;border-radius:9px;background:#102a39}#map .pick{cursor:pointer}
+#map .pick:focus-visible{outline:2px dashed #fff}
+.keys{font-size:13px;color:var(--sub);gap:14px}.keys span:before{display:inline-block;content:"";width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}
+#facts{border-radius:8px;padding:12px;background:#edf4f6}
+#locate{max-width:100%;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#issuePick{max-width:100%;flex:1 1 220px}
+#clearance{color:#934113;font-weight:600}
+#lock,.attention{padding:9px 12px;color:#7f370e;background:#fff0dd;border-radius:7px}
+#checks{display:grid;gap:10px}.issue{padding:12px 14px;background:#fcf7f4;border:1px solid #eedcd1;border-left:4px solid #bd562e;border-radius:8px}
+.issue>*+*{margin-top:5px}.issue strong{color:var(--rust)}
+#feedback{color:var(--jade)}#feedback.attention{color:#7f370e}
+.code{font-family:Consolas,monospace}.coords{font-variant-numeric:tabular-nums}
+footer{font-size:13px;color:var(--sub);padding:2px}
+.hide-text{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+[hidden]{display:none!important}
+@media(max-width:820px){
+ main{padding:10px}.grid{grid-template-columns:minmax(0,1fr)}header,aside,article,section{padding:13px}
+ .stats>div{flex-basis:50%;min-width:0;padding:4px 8px}.stats>div:nth-child(odd){border:none;padding-left:0}
+ #list{max-height:162px}.stats b{font-size:21px}.stats span{margin-left:4px;font-size:13px}
+ .row{gap:6px}button,select,.load{padding:7px 8px}#map{min-height:154px}
+}
+</style>
+<main>
+<header>
+<div class="row apart"><div><small>jhh　/　嘉立创 PCB　·　只读</small><h1>选区检查</h1></div>
+<div class="row"><button id="mil" aria-pressed="true">mil</button><button id="mm" aria-pressed="false">mm</button></div></div>
+<p class="sub">来自读取时的画板。更新设计后，保持原选区并再次运行 jhh-selection.cmd。</p>
+<div class="stats" id="stats"></div>
+</header>
+<div class="grid">
+<aside>
+<h2>所选线孔</h2>
+<label class="hide-text" for="search">查找网名或编号</label><input id="search" type="search" placeholder="网名、显示编号或工程 ID">
+<select id="filter" aria-label="筛选线孔"><option value="">全部选中对象</option><option value="issues">有相关报错</option><option value="locked">已锁定</option><option value="Line">直线</option><option value="Via">过孔</option></select>
+<div id="count" class="sub"></div><div id="list"></div>
+</aside>
+<article id="detail">
+<div class="row apart"><h2 id="title"></h2><button id="mode" aria-pressed="false">显示整个选区</button></div>
+<div id="facts" class="coords"></div>
+<p id="lock" hidden>此对象已锁定。请先核实固定位置的原因、相邻引线和回流，再决定是否在副本中调整。</p>
+<div id="locate"><label for="issuePick">问题定位</label><select id="issuePick"></select></div>
+<p id="clearance"></p>
+<svg id="map" viewBox="0 0 840 322" role="group" aria-label="选中线孔和报错中关联的线孔，可点选切换"></svg>
+<div class="row keys"><span style="--c:#16ae91">当前对象</span><span style="--c:#df9142">关联线孔</span><span style="--c:#759cba">其他选中对象</span></div>
+<p class="sub">仅绘制选中及相关的直线和过孔。不同层可重叠。槽孔、焊盘、铺铜和板框请回编辑器查看。</p>
+<h2 id="issueTitle"></h2><div id="checks"></div>
+</article>
+</div>
+<section>
+<div class="row apart"><h2>对比上次检查</h2><div class="row">
+<input type="file" id="previous" accept=".json,application/json" hidden>
+<button id="load">打开上次的 selection.json</button><button id="clear" hidden>清除对照</button>
+</div></div>
+<p class="sub">请选择同一编辑器工程、板图和同一批线孔的报告。文件只在本地读取。对象 ID 或网络变化后须重新建立对照。</p>
+<p id="feedback" role="status"></p><div id="comparison"></div>
+</section>
+<footer>只关联原生 DRC 中明确包含所选工程 ID 的条目。未关联的整板问题、原理图、飞线、制版和电气性能需另行检查。坐标和分段长度仅供定位，净距沿用嘉立创原生显示值。</footer>
+</main>
+<script>
+const report=/*REPORT*/, $=id=>document.getElementById(id)
+const {selected,peers,issues,lengths,counts}=report
+const add=(p,k,t='',cls='')=>{const q=document.createElement(k);q.textContent=t;if(cls)q.className=cls;p.append(q);return q}
+const put=(id,t)=>$(id).textContent=t
+const data=new Map([...selected,...peers].map(q=>[q.id,q]))
+const refs=t=>issues.filter(w=>w.ids.includes(t.id))
+const net=t=>t.net||'未命名网络', via=t=>t.type==='Via'
+const label=t=>via(t)?'过孔':'L'+t.layer+' 直线'
+const printed=t=>[...new Set(refs(t).map(r=>r.printed[r.ids.indexOf(t.id)]).filter(Boolean))]
+const lineLength=t=>Math.hypot(t.a[0]-t.b[0],t.a[1]-t.b[1])
+const arr=t=>via(t)?[t.a]:[t.a,t.b]
+let item,unit='mil',whole=false,prior,focusIssue
+const order=selected.slice().sort((a,b)=>refs(b).length-refs(a).length||a.id.localeCompare(b.id,'en'))
+const fmt=n=>(+(unit==='mm'?n*.0254:n).toFixed(unit==='mm'?4:3)).toString()
+const quantity=n=>fmt(n)+' '+unit
+const coord=p=>'('+p.map(fmt).join(', ')+')'
+for(const [n,t] of [[selected.length,'个对象'],[counts.locked,'个锁定'],[issues.length,'项相关报错'],[report.total,'项整板报错']]){
+ const box=add($('stats'),'div')
+ add(box,'b',n);add(box,'span',t)
+}
+function showMap(){
+ const svg=$('map');svg.replaceChildren()
+ const links=focusIssue?[focusIssue]:refs(item),related=new Set(links.flatMap(t=>t.ids))
+ const points=[...data.values()].filter(t=>whole||related.has(t.id)||t.id===item.id)
+ const axis=k=>[Math.min(...points.flatMap(t=>arr(t).map(p=>p[k]-t.width/2))),Math.max(...points.flatMap(t=>arr(t).map(p=>p[k]+t.width/2)))]
+ const [x,X]=axis(0),[y,Y]=axis(1)
+ const scale=Math.min(748/Math.max(40,X-x),206/Math.max(30,Y-y))
+ const px=p=>420+(p[0]-(X+x)/2)*scale,py=p=>153-(p[1]-(Y+y)/2)*scale
+ const shape=(parent,k,attrs)=>{
+  const el=document.createElementNS('http://www.w3.org/2000/svg',k)
+  for(const [name,v] of Object.entries(attrs))el.setAttribute(name,v)
+  parent.append(el);return el
+ }
+ const stroke=(el,x1,y1,x2,y2,color,w)=>shape(el,'line',{x1,y1,x2,y2,stroke:color,'stroke-width':w,'stroke-linecap':'round'})
+ const dot=(el,p,r,fill,stroke)=>shape(el,'circle',{cx:px(p),cy:py(p),r,fill,stroke,'stroke-width':1.4})
+ const text=(p,s,x,y,align='middle')=>{const t=shape(p,'text',{x,y,'text-anchor':align,fill:'#edf9ff','font-size':window.innerWidth<600?28:18,'font-weight':600,'paint-order':'stroke',stroke:'#102a39','stroke-width':4});t.textContent=s}
+ for(const t of points.slice().sort((a,b)=>Number(a===item)-Number(b===item))){
+  const g=shape(svg,'g',{}),active=t===item,color=active?'#36d6b3':related.has(t.id)?'#ffb563':'#759cba'
+  shape(g,'title',{}).textContent=net(t)+' · '+label(t)+' · '+t.id
+  if(selected.includes(t)&&!active){
+   g.setAttribute('tabindex','0');g.setAttribute('role','button');g.setAttribute('class','pick')
+   g.setAttribute('aria-label','查看 '+t.id)
+   g.onclick=()=>{item=t;$('search').value=$('filter').value='';render()}
+   g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();g.onclick()}}
+  }
+  if(via(t)){
+   dot(g,t.a,t.width*scale/2,color,active?'white':color)
+   dot(g,t.a,t.hole*scale/2,'#102a39','#102a39')
+  }else stroke(g,px(t.a),py(t.a),px(t.b),py(t.b),color,Math.max(.8,t.width*scale))
+ }
+ const buddy=focusIssue?.ids.map(id=>data.get(id)).find(q=>q&&q!==item)
+ if(buddy&&via(item)&&via(buddy)&&focusIssue.kind==='Hole to Hole'){
+  const x0=px(item.a),y0=py(item.a),dx=px(buddy.a)-x0,dy=py(buddy.a)-y0
+  const n=Math.hypot(dx,dy),l=item.hole*scale/2,r=n-buddy.hole*scale/2
+  if(r>l){
+   stroke(svg,x0+l*dx/n,y0+l*dy/n,x0+r*dx/n,y0+r*dy/n,'#ffffff',3)
+   for(const f of [l,r]){
+    const x=x0+f*dx/n,y=y0+f*dy/n
+    stroke(svg,x-6*dy/n,y+6*dx/n,x+6*dy/n,y-6*dx/n,'#ffffff',3)
+   }
+  }
+ }
+ const short=id=>id.length<=20?id:id.slice(0,15)+'…'
+ text(svg,short(item.id),24,34,'start')
+ if(buddy)text(svg,short(buddy.id),814,34,'end')
+ const step=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000,5000].filter(q=>q*scale<=130).pop()
+ if(step){
+  const end=24+step*scale
+  stroke(svg,24,292,end,292,'#b8d5df',2)
+  for(const x of [24,end])stroke(svg,x,287,x,297,'#b8d5df',2)
+  text(svg,quantity(step),end+16,299,'start')
+ }
+}
+function showDetail(){
+ $('detail').hidden=!item
+ if(!item)return
+ const rows=refs(item)
+ if(!rows.includes(focusIssue))focusIssue=undefined
+ if(rows.length===1)focusIssue=rows[0]
+ $('locate').hidden=rows.length<2
+ $('issuePick').replaceChildren(new Option('全部相关对象',''),...rows.map((t,i)=>new Option(
+  (i+1)+' · '+t.ids.filter(id=>id!==item.id).join('、')+(t.actual?' · '+t.actual:''),String(i))))
+ $('issuePick').value=focusIssue?String(rows.indexOf(focusIssue)):''
+ const marked=focusIssue||rows[0]
+ put('clearance',!marked?'':(focusIssue?'':'第 1 项 · ')+(marked.kind==='Hole to Hole'?'孔边净距':marked.kind==='Slot Region to Track'?'槽孔与走线净距':marked.kind)+
+  (marked.actual?' '+marked.actual:'')+(marked.required?'，规则 '+marked.required:'')+
+  (focusIssue?.kind==='Hole to Hole'&&focusIssue.ids.length===2&&focusIssue.ids.every(id=>data.get(id)?.type==='Via')?'。有间隙时用白线标出孔边距。':''))
+ put('title',net(item)+' · '+label(item));$('lock').hidden=!item.locked
+ put('mode',whole?'仅看当前关联':'显示整个选区');$('mode').setAttribute('aria-pressed',String(whole))
+ const facts=$('facts');facts.replaceChildren()
+ add(facts,'p','工程 ID　'+item.id+(printed(item).length?'　报错显示　'+printed(item).join('、'):''))
+ add(facts,'p',via(item)?'中心 '+coord(item.a)+' '+unit+'　孔径 '+quantity(item.hole)+'　外径 '+quantity(item.width):
+  coord(item.a)+' → '+coord(item.b)+' '+unit+'　线宽 '+quantity(item.width)+'　段长约 '+quantity(lineLength(item)))
+ const length=lengths.find(t=>t.net===item.net)
+ if(length)add(facts,'p','该网络总长 '+quantity(length.length),'sub')
+ showMap()
+ put('issueTitle',focusIssue&&rows.length>1?'当前报错 · '+(rows.indexOf(focusIssue)+1)+' / '+rows.length:'与当前对象相关的报错 · '+rows.length)
+ const panel=$('checks');panel.replaceChildren()
+ if(!rows.length)add(panel,'p','未发现直接引用该 ID 的原生报错。请继续核对整板及关联引脚。','sub')
+ for(const t of focusIssue?[focusIssue]:rows){
+  const box=add(panel,'div','','issue')
+  const heading=t.kind==='Hole to Hole'?'孔与孔间距':t.kind==='Slot Region to Track'?'槽孔与走线间距':t.kind
+  add(box,'h3',heading+(t.layer?'　'+t.layer:''))
+  if(t.actual||t.required)add(box,'strong','原生显示 '+(t.actual||'未提供')+'　规则 '+(t.required||'未提供'))
+  add(box,'p',t.ids.map((id,i)=>id+(t.printed[i]?'（'+t.printed[i]+'）':'')).join(' ↔ '),'sub')
+  add(box,'p',t.help)
+  add(box,'p',[t.type,t.kind,t.rule].filter(Boolean).join(' · '),'sub')
+ }
+}
+function render(){
+ const mode=$('filter').value,q=$('search').value.trim().toLowerCase()
+ const items=order.filter(t=>(!mode||(mode==='locked'?t.locked:mode==='issues'?refs(t).length:t.type===mode))&&
+  [t.id,t.net,...printed(t)].join(' ').toLowerCase().includes(q))
+ if(!items.includes(item))item=items[0]
+ put('count','显示 '+items.length+' / '+selected.length+'　·　'+counts.affected+' 个对象涉及报错')
+ $('list').replaceChildren()
+ if(!items.length)add($('list'),'p','没有符合条件的选中对象','sub')
+ for(const t of items){
+  const b=add($('list'),'button');b.setAttribute('aria-pressed',String(t===item))
+  add(b,'b',net(t)+' · '+refs(t).length+' 项')
+  add(b,'span',label(t)+(t.locked?' · 锁定':''),'sub')
+  add(b,'span',t.id,'sub code')
+  b.onclick=()=>{item=t;render()}
+ }
+ showDetail();compare()
+}
+function compare(){
+ const box=$('comparison');box.replaceChildren();$('clear').hidden=!prior
+ if(!prior)return
+ const delta=(name,before,after)=>add(box,'p',name+'　'+before+' → '+after)
+ delta('相关报错',prior.issues.length,issues.length)
+ delta('整板报错',prior.total,report.total)
+ const signature=t=>JSON.stringify([t.type,t.kind,t.layer,t.rule,t.ids.slice().sort()])
+ const tally=new Map()
+ for(const [list,sign] of [[prior.issues,-1],[issues,1]])for(const t of list){
+  const key=signature(t)
+  tally.set(key,(tally.get(key)||0)+sign)
+ }
+ const total=sign=>[...tally.values()].reduce((n,k)=>n+Math.max(0,k*sign),0)
+ add(box,'p','按工程 ID、层、规则和报错类型对照，新增 '+total(1)+' 项，原有 '+total(-1)+' 项未再出现。','sub')
+ for(const t of lengths){
+  const old=prior.lengths.find(q=>q.net===t.net)
+  delta(t.net,quantity(old.length),quantity(t.length))
+ }
+}
+function accept(old){
+ const ids=a=>JSON.stringify(a.map(t=>[t.id,t.type,t.net]).sort((a,b)=>a[0].localeCompare(b[0],'en')))
+ if(old?.kind!==report.kind||!['uuid','parentProjectUuid'].every(k=>old.target?.[k]===report.target[k])||
+  !Array.isArray(old.selected)||old.selected.length!==selected.length||ids(old.selected)!==ids(selected)||
+  !Array.isArray(old.issues)||old.issues.length>1200||!Number.isSafeInteger(old.total)||old.total<old.issues.length||
+  !old.issues.every(t=>Array.isArray(t.ids)&&t.ids.some(id=>selected.some(q=>q.id===id))&&[t.type,t.kind,t.layer,t.rule,...t.ids].every(s=>typeof s==='string'))||
+  !Array.isArray(old.lengths)||old.lengths.length!==lengths.length||!lengths.every(t=>old.lengths.some(q=>q.net===t.net&&Number.isFinite(q.length)&&q.length>=0)))
+   throw Error('对照报告与当前工程、选区或网络不符')
+ return old
+}
+$('previous').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return
+ prior=null;e.target.value=''
+ try{
+  if(file.size>8e6)throw Error('对照报告过大')
+  prior=accept(JSON.parse(await file.text()))
+  $('feedback').className='';put('feedback','已加载 '+file.name+'。请核实报告时间顺序。')
+ }catch{
+  $('feedback').className='attention';put('feedback','无法对照。请确认文件完整，且工程、板图、对象及网络均相同。')
+ }
+ compare()
+}
+$('load').onclick=()=>$('previous').click()
+$('clear').onclick=()=>{prior=null;put('feedback','');$('feedback').className='';compare()}
+$('mode').onclick=()=>{whole=!whole;showDetail()}
+$('issuePick').onchange=()=>{focusIssue=refs(item)[$('issuePick').value];whole=false;showDetail()}
+for(const u of ['mm','mil'])$(u).onclick=()=>{unit=u;for(const s of ['mm','mil'])$(s).setAttribute('aria-pressed',String(unit===s));render()}
+$('search').oninput=$('filter').onchange=render
+render()
+</script></html>

@@ -1,0 +1,103 @@
+// Read-only on the active PCB. Never select, zoom, activate, save or edit.
+const check=(v,m)=>{if(!v)throw Error(m)}
+const current=()=>eda.dmt_SelectControl.getCurrentDocumentInfo()
+const readIds=()=>eda.pcb_SelectControl.getAllSelectedPrimitives_PrimitiveId()
+const target=await current()
+check(target?.documentType===3&&target.uuid&&target.tabId&&target.parentProjectUuid,'请将 PCB 页面切到前台')
+const identity=t=>[t?.documentType,t?.uuid,t?.tabId,t?.parentProjectUuid]
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+const readSelection=async()=>{
+ check(same(identity(target),identity(await current())),'画板切换，请重新检查')
+ const ids=await readIds()
+ check(Array.isArray(ids)&&ids.length>0&&ids.length<=32&&new Set(ids).size===ids.length,'请在 PCB 中选中 1 至 32 个直线段或过孔')
+ const objects=await eda.pcb_SelectControl.getAllSelectedPrimitives()
+ check(Array.isArray(objects)&&objects.length===ids.length,'当前选区读数不一致')
+ const items=objects.map(o=>{
+  const type=o.getState_PrimitiveType()
+  check(type==='Line'||type==='Via','请只选择铜层直线和普通过孔，暂不处理焊盘、器件及其他对象')
+  return shape(o,type)
+ }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+ check(same(items.map(o=>o.id),ids.slice().sort()),'检查过程中选区变化')
+ return items
+}
+function shape(o,type){
+ const id=o.getState_PrimitiveId(),net=o.getState_Net(),locked=o.getState_PrimitiveLock()
+ if(type==='Line')return {id,type,net,locked,layer:o.getState_Layer(),width:o.getState_LineWidth(),
+  a:[o.getState_StartX(),o.getState_StartY()],b:[o.getState_EndX(),o.getState_EndY()]}
+ return {id,type,net,locked,hole:o.getState_HoleDiameter(),width:o.getState_Diameter(),family:o.getState_ViaType(),
+  a:[o.getState_X(),o.getState_Y()]}
+}
+const picked=await readSelection(),wanted=new Set(picked.map(t=>t.id))
+const sameSelection=async()=>check(same(picked,await readSelection()),'检查期间选区或几何发生变化，请重试')
+// The selection API may return display coordinates rounded to 0.1 mil.
+// Query the editor's typed primitives for full precision at both ends.
+// Unselected board geometry stays in the editor.
+const typed=async related=>{
+ const chosen=[],peers=[]
+ for(const [kind,api] of [['Line',eda.pcb_PrimitiveLine],['Via',eda.pcb_PrimitiveVia]]){
+  if(!related?.size&&!picked.some(t=>t.type===kind))continue
+  const values=await api.getAll()
+  check(Array.isArray(values),'缺少原生图元列表')
+  for(const o of values){
+   const id=o.getState_PrimitiveId()
+   if(wanted.has(id))chosen.push(shape(o,kind))
+   else if(related?.has(id))peers.push(shape(o,kind))
+  }
+ }
+ chosen.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+ const numbers=t=>[...t.a,...(t.b||[]),t.width,t.hole??0]
+ check(chosen.length===picked.length&&chosen.every((t,i)=>{
+  const q=picked[i],p=numbers(q)
+  return ['id','net','type','locked','layer','family'].every(k=>q[k]===t[k])&&numbers(t).every((n,j)=>Math.abs(n-p[j])<=.050001)
+ }),'选区与原生图元的编号、层或几何不一致')
+ return {chosen,peers}
+}
+const {chosen:selected}=await typed()
+const measure=async()=>{
+ const records=[]
+ for(const net of new Set(selected.map(q=>q.net).filter(Boolean))){
+  const length=await eda.pcb_Net.getNetLength(net)
+  check(Number.isFinite(length)&&length>=0,'所选网络未返回长度')
+  records.push({net,length})
+ }
+ return records
+}
+const lengths=await measure()
+await sameSelection()
+const groups=await eda.pcb_Drc.check(true,false,true)
+await sameSelection()
+check(Array.isArray(groups),'原生 DRC 详情不可用')
+const findings=[],related=new Set()
+let total=0
+for(const group of groups){
+ let count=0
+ check(Array.isArray(group.list),'原生 DRC 分组不完整')
+ for(const kind of group.list){
+  check(Array.isArray(kind.list)&&kind.count===kind.list.length,'原生 DRC 子项计数不符')
+  for(const row of kind.list){
+   count++
+   check(row.errorType===group.name&&typeof row.errorObjType==='string','原生 DRC 类别不完整')
+   const d=row.explanation?.errData,p=row.explanation?.param
+   const ids=Array.isArray(row.objs)?row.objs:[]
+   const keys=[d?.obj1,d?.obj2].filter(x=>typeof x==='string'&&x)
+   if(![...ids,...keys].some(id=>wanted.has(id)))continue
+   check(ids.some(id=>wanted.has(id))&&keys.every(id=>ids.includes(id)),'原生报错的对象编号无法对齐')
+   check(findings.length<1200,'选区错误过多，请缩小选区')
+   for(const id of ids)if(!wanted.has(id))related.add(id)
+   const text=v=>typeof v==='string'?v:''
+   findings.push({type:row.errorType,kind:row.errorObjType,ids,rule:text(row.ruleName),layer:text(row.layer),
+    printed:ids.map((id,i)=>text(row['obj'+(i+1)]?.suffix)),actual:text(p?.minDistance),required:text(p?.shouldBe)})
+  }
+ }
+ check(group.count===count,'DRC 总项计数不符')
+ total+=count
+}
+// Only export selected geometry and immediately implicated line/via peers.
+const {chosen:again,peers}=await typed(related)
+check(same(selected,again),'检查期间原生线孔几何发生变化，请重试')
+await sameSelection()
+check(same(lengths,await measure()),'检查过程中网络长度变化，请停止修改后重新读取')
+await sameSelection()
+const data={target:{documentType:target.documentType,uuid:target.uuid,tabId:target.tabId,parentProjectUuid:target.parentProjectUuid},
+ selected,peers,lengths,total,findings}
+return {ascii:JSON.stringify(data).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}

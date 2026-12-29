@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+用户要求检查当前选中的过孔或直线时，先读[画板选区检查](../../SELECTION.md)。用 selection.mjs --list 确认窗口，按用户所选的可见会话运行 selection.mjs --session 窗口编号。不激活、编辑或关闭用户窗口。报告关联问题和整板报错的区别，区分工程 ID 和显示编号。坐标、孔距和网络长度只用于复核，仍保留 HOLD。需要改动时另行使用整板副本流程。
+
 遇到密集锁定孔阵列，读[扩展移孔与铜环接触复核](../../CONTACTS.md)。展示 via-contacts.html，说明普通移距、扩展移距、黄点和锁定原因。仅按设计者核对后导出的 jhh-via-contacts.json 配合 --request 与 --repour 试算。报告 PCB 报错、原生飞线、接触、余量、未选问题和逐层制版差异。reviewOnly 为真时明确说明该副本已拦截，仍用原输入。其余情况也保持 HOLD。不能直接投产。
 
 遇到器件孔与锁定过孔重叠时，读[焊盘内重叠钻孔](../../NESTED-DRILLS.md)。优先展示 nested-drills.html，由设计者逐组核对并明确确认锁定状态、减少的钻孔及保留的焊盘。仅在提供对应请求时用 --request jhh-nested-drills.json --repour。报告核实的焊盘、减少孔数、余下报错、未选重叠孔和每层变化。复检通过后仅以 retained 为人工复核副本，poured 仅作独立重铺对照。必须披露被拦截的光绘变化，保留 HOLD。
