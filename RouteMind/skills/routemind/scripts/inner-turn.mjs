@@ -77,16 +77,62 @@ function reseat(paths,grid,r){
  }
 }
 
-// Start the two half-bytes next to their strobe, then follow the last
-// conductor on that side. Caps discourage wrapping around the entire bus.
-// The caller still verifies each path on the original continuous geometry.
-export function* turnSeeds(profile,links,db,box,r,shared){
+// Temporary caps discourage wrapping around the entire bus. The caller
+// still verifies each path on the original continuous geometry.
+function turnChannel(profile,links,db,box,r){
  const pair=profile.pair
  const extreme=(axis,sign)=>pair.flatMap(q=>[q.a,q.b])
   .reduce((p,q)=>sign*(p[axis]-q[axis])>0?p:q)
  const a=extreme(1,-1),b=extreme(0,1)
  const caps=[block(a,[a[0],box[1]],r.layer,r.stepMil),block(b,[box[2],b[1]],r.layer,r.stepMil)]
- const grid=channelGrid({...db,shapes:db.shapes.concat(caps)},links,r)
+ return {divider:b[1],makeGrid:()=>channelGrid({...db,shapes:db.shapes.concat(caps)},links,r)}
+}
+
+// A broken byte can have both a nearly intact side and an empty side.
+// Follow existing copper on one side while growing a new bundle from the
+// strobe on the other. Only newly routed conductors can be reseated.
+export function* partialTurnSeeds(profile,plan,db,box,r){
+ const {links,lane}=plan
+ if(!profile||links.length<2)return
+ const {divider,makeGrid}=turnChannel(profile,links,db,box,r)
+ const row=links.toSorted((a,b)=>a.pad.center[1]-b.pad.center[1]||a.at[0]-b.at[0]||a.at[1]-b.at[1])
+ const high=row.filter(t=>t.pad.center[1]>divider),low=row.filter(t=>t.pad.center[1]<divider).reverse()
+ if(!high.length||!low.length||high.length>4||low.length>4||high.length+low.length!==links.length)return
+ const intact=db.shapes.filter(t=>!t.via&&t.layer===r.layer&&lane.data.includes(t.net))
+ if(!intact.length)return
+ const grid=makeGrid()
+ const rows=high.length>=low.length?[high,low]:[low,high]
+ for(const [grow,follow] of [rows,rows.toReversed()]){
+  for(const reverse of [false,true]){
+   const paths=[]
+   let pull=profile.pair
+   for(const link of grow.concat(follow)){
+    const growing=paths.length<grow.length
+    const options=growing?{pull,reverse,bend:1.7,gain:reverse?.24:.1,bias:reverse?1.13:1.06}:
+     {pull:intact,reverse:true,bend:1.5,gain:.24,bias:1.03}
+    const t=grid.solve(link,paths,options)
+    if(!t.path)break
+    paths.push({...t,link})
+    if(growing)pull=t.path.slice(1).map((b,j)=>block(t.path[j],b,r.layer,r.widthMil/2))
+   }
+   if(paths.length!==links.length)continue
+   yield {paths,grid}
+   const adjusted=paths.slice()
+   for(let i=grow.length-1;i>=0;i--){
+    const t=paths[i],others=adjusted.filter((_,j)=>i!==j)
+    const alt=grid.solve(t.link,others,{roomMil:60,repulsion:.15,bend:2,bias:1.01})
+    if(alt.path&&total({...alt,link:t.link})<=r.targetMil-1)adjusted[i]={...alt,link:t.link}
+   }
+   if(adjusted.some((t,i)=>t!==paths[i]))yield {paths:adjusted,grid}
+  }
+ }
+}
+
+// Start the two half-bytes next to their strobe, then follow the last
+// conductor on that side.
+export function* turnSeeds(profile,links,db,box,r,shared){
+ const pair=profile.pair
+ const grid=turnChannel(profile,links,db,box,r).makeGrid()
  const orders=turnOrders(links,r.pitchMil)
  for(const rank of shared?[0,1,2,3]:[1,0,3,2]){
   const mixed=rank%2===0,paths=[]

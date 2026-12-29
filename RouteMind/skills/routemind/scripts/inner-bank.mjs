@@ -7,7 +7,7 @@ import {laneMap,laneNets} from './lanes.mjs'
 import {boardRules} from './terminals.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
-import {turnProfile,turnPartition,turnSeeds} from './inner-turn.mjs'
+import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
 import {innerLengths} from './inner-length.mjs'
 import {lengthTemplate} from './inner-length-view.mjs'
@@ -414,7 +414,8 @@ function solve(plan,r,scope,partition,profile){
   }catch(e){issue=e.message}
  }
  if(plan.partial){
-  for(const {paths,grid} of partialSeeds(plan,db,r)){
+  const options=[partialTurnSeeds(profile,plan,db,scope.box,r),partialSeeds(plan,db,r)]
+  for(const seeds of options)for(const {paths,grid} of seeds){
    best=Math.max(best,paths.length)
    if(paths.length!==links.length)continue
    for(const quick of [true,false]){

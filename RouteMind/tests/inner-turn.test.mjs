@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {fanoutWidths,innerTicket,checkInnerTicket,innerClearance,innerPage,pickInnerSegment,readInnerBox,innerDimension} from '../skills/routemind/scripts/inner-bank.mjs'
-import {turnOrders,turnPartition,turnProfile} from '../skills/routemind/scripts/inner-turn.mjs'
+import {turnOrders,turnPartition,turnProfile,partialTurnSeeds} from '../skills/routemind/scripts/inner-turn.mjs'
 import {throughObstacle,mountPath,innerGuard} from '../skills/routemind/scripts/inner-mounts.mjs'
 import {padRegions} from '../skills/routemind/scripts/pour-region.mjs'
 import {channelGrid} from '../skills/routemind/scripts/bus-grid.mjs'
@@ -11,6 +11,54 @@ const rule={layer:15,widthMil:4,stepMil:1,clearanceMil:4.05,padGapMil:4.15,margi
 const link=(net,at,to)=>({net,at,drill:{r:3},pad:{a:to,b:to,center:to,r:4},path:[at]})
 const blank={shapes:[],features:[],guards:[],arcs:[]}
 const line=(a,b,net)=>({a,b,net,layer:15,r:2})
+
+const shaped=(dx=0,dy=0)=>{
+ const shift=([x,y])=>[x+dx,y+dy]
+ const track=(net,path)=>path.slice(1).map((b,i)=>({net,a:shift(path[i]),b:shift(b),r:2,layer:15}))
+ const start=(net,x,y)=>{const at=shift([x,0]),b=shift([490,y]);return {net,at,drill:{r:4},pad:{a:b,b,center:b,r:4},path:[at]}}
+ const db={features:[],guards:[],arcs:[],shapes:[
+  ...track('P',[[100,5],[100,220],[180,300],[480,300]]),
+  ...track('N',[[110,2],[110,218],[182,290],[480,290]]),
+  ...track('D',[[130,0],[130,210],[190,270],[490,270]])]}
+ const links=[start('W',40,358),start('X',155,244),start('Y',75,330)]
+ const plan={links,lane:{data:['W','X','Y','D'],strobe:['P','N']}}
+ const r={stepMil:1,layer:15,widthMil:4,targetMil:750,toleranceMil:5,pitchMil:12,marginMil:40,
+ clearanceMil:4.05,padGapMil:4.15,edgeMil:12}
+ return {db,plan,r,box:[...shift([0,-40]),...shift([530,398])]}
+}
+test('partial bends grow away from the strobe without moving retained traces or relying on net labels',()=>{
+ const explore=({db,plan,r,box},[x,y])=>[...partialTurnSeeds(turnProfile(plan,db,r),plan,db,box,r)]
+  .map(({paths})=>paths.map(t=>[t.net,t.path.map(([a,b])=>[a-x,b-y])]))
+ const setup=shaped(),copy=structuredClone(setup)
+ const choices=explore(setup,[0,0])
+ assert.ok(choices.length>=2)
+ assert.deepEqual(setup,copy)
+ assert.deepEqual(choices[0].map(([name])=>name),['Y','W','X'])
+ assert.deepEqual(choices[1].at(-1),choices[0].at(-1))
+ assert.ok(choices.some(paths=>paths[0][0]==='X'))
+ for(const choice of choices){
+  assert.deepEqual(choice.map(([name])=>name).sort(),['W','X','Y'])
+  for(const [name,path] of choice){
+   const link=setup.plan.links.find(t=>t.net===name)
+   assert.deepEqual(path[0],link.at)
+   assert.deepEqual(path.at(-1),link.pad.center)
+   for(const t of setup.db.shapes)for(let i=1;i<path.length;i++)
+    assert.ok(lineDistance(path[i-1],path[i],t.a,t.b)>=8)
+  }
+ }
+ const moved=shaped(125,-190)
+ moved.plan.links.reverse()
+ assert.deepEqual(explore(moved,[125,-190]),choices)
+})
+test('a one-sided opening, missing guide or human barrier cannot yield a split seed',()=>{
+ const list=({db,plan,r,box})=>[...partialTurnSeeds(turnProfile(plan,db,r),plan,db,box,r)]
+ const a=shaped(),b=shaped(),c=shaped(),d=shaped()
+ a.plan.links.splice(1,1)
+ b.db.shapes=b.db.shapes.filter(t=>t.net!=='D')
+ c.db.guards.push({vertices:true,manual:true,kind:'KEEP_OUT',track:true,layer:15,left:250,right:255,low:-50,high:405})
+ d.db.shapes=d.db.shapes.filter(t=>t.net!=='N')
+ for(const setup of [a,b,c,d])assert.deepEqual(list(setup),[])
+})
 
 test('hit testing chooses finite segments, respects group filters and keeps stable endpoint ties',()=>{
  const paths=[{net:'P',path:[[1,1],[7,1],[10,4]]},{net:'N',path:[[1,3],[6,3]]}]
