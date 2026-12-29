@@ -17,6 +17,9 @@ test('H610 summary links every source to the right predecessor including the sep
   ['h610-contacts',o=>o.metrics.reviewOnly=false],
   ['prompt-badge-full',o=>o.hardwareTested=true],
   ['h610-inner-a23-manual',o=>o.metrics.ratlines[3]=1],
+  ['h610-inner-a0123',o=>o.metrics.drc[3]=0],
+  ['h610-inner-a0123',o=>o.metrics.unchanged=127],
+  ['h610-inner-a0123',o=>o.paths[0].lengthMil+=30],
   ['selection',o=>o.visible.headless=true]
  ]){
   assert.throws(()=>checkpoints(k=>{const o=aggregate(k);if(k===name)change(o);return o}))
@@ -35,6 +38,7 @@ test('portable start page contains only the shipped examples, local page uses th
  assert.equal(new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1])).size,5)
  assert.equal((local.match(/href="replay\//g)||[]).length,8)
  assert.match(local,/h610-contacts\/recorded\/index\.html/)
+ assert.match(local,/h610-inner-a0123\/reports-auto\/inner-checked\.html/)
  assert.doesNotMatch(local,/h610-contacts\/verified/)
  assert.throws(()=>overview('../folder'))
 })

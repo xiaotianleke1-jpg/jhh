@@ -37,6 +37,27 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
   function feature(f){
     if(f.kind==='OUTLINE'||f.layer!==null&&f.layer!==r.layer||f.kind==='KEEP_OUT'&&!f.track)return;
     if(f.vertices){
+      if(f.contour){
+        // Draw every edge including the chord error and guard setback.
+        // Fill the interior separately, including concave scanlines.
+        const v=f.vertices,R=radius(f.padding,Math.max(r.edgeMil,r.padGapMil));
+        for(let k=1;k<v.length;k++)stroke(mask,v[k-1],v[k],R);
+        const start=Math.max(0,Math.ceil(f.low/step-y0)),end=Math.min(H,Math.ceil(f.high/step-y0));
+        for(let j=start;j<end;j++){
+          const y=(y0+j)*step,hits=[];
+          for(let k=1;k<v.length;k++){
+            const [a,b]=v[k-1],[x,z]=v[k];
+            if((b>y)!==(z>y))hits.push((a+(y-b)*(x-a)/(z-b))/step-x0);
+          }
+          hits.sort((a,b)=>a-b);
+          check(hits.length%2===0,'禁布区轮廓无法闭合');
+          for(let k=1;k<hits.length;k+=2){
+            const l=Math.max(0,Math.floor(hits[k-1])),h=Math.min(W,Math.ceil(hits[k])+1);
+            if(l<h)mask.fill(1,j*W+l,j*W+h);
+          }
+        }
+        return;
+      }
       // Reject the entire box of an unmodeled area. A boxed rectangle is exact.
       const padGap=f.manual?Math.max(12,r.padGapMil):r.padGapMil;
       const l=Math.max(0,Math.floor((f.left-rad-padGap)/step-x0));
@@ -56,7 +77,7 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
   if(rasterOnly)return {mask,W,H,index,xy};
   const closed=new Uint8Array(N),way=new Int8Array(N),cost=new Float32Array(N);
   const wall=new Uint8Array(N);
-  let crowd;
+  let crowd,field;
   const heap=new Int32Array(N),position=new Int32Array(N),rank=new Float64Array(N);
   let size=0;
   function enqueue(u,k){
@@ -105,6 +126,16 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
       for(let i=4;i>=1;i--)for(const route of others)
         paint(crowd,route.path,radius(rad,r.clearanceMil+room*i/4),5-i);
     }
+    // A guide is a preference for an existing, already checked channel.
+    // Keep it separate from the wall so no cost can unblock a grid cell.
+    const {pull,gain=.3}=options;
+    if(pull){
+      if(!field)field=new Uint8Array(N);
+      field.fill(3);
+      const bands=[0,2,10,24];
+      for(let i=3;i>=1;i--)for(const q of pull)
+        stroke(field,q.a,q.b,radius(q.r,r.clearanceMil+bands[i]),i-1);
+    }
     const start=index(options.reverse?link.pad.center:link.at),goal=index(options.reverse?link.at:link.pad.center),gx=goal%W,gy=Math.floor(goal/W);
     const dx=link.pad.center[0]-link.at[0],dy=link.pad.center[1]-link.at[1],scale=side/Math.hypot(dx,dy);
     const score=u=>{
@@ -128,7 +159,7 @@ export function channelGrid(b,links,r,existing=[],rasterOnly=false){
       }
       const dir=way[u],n=dir===-1?8:3;
       const offset=scale*(dx*((Math.floor(u/W)+y0)*step-link.at[1])-dy*((u%W+x0)*step-link.at[0]));
-      const price=1+Math.max(-.48,Math.min(.48,offset));
+      const price=1+(pull?field[u]*gain:0)+Math.max(-.48,Math.min(.48,offset));
       for(let k=0;k<n;k++){
         const d=dir===-1?k:(dir+(k===2?-1:k)+8)&7,v=u+moves[d];
         if(wall[v]||closed[v])continue;

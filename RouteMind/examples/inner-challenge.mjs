@@ -1,0 +1,59 @@
+// Reproduce the missing-connection challenge on the pinned public board.
+// Do not retain any geometry or length of the removed tracks in the exercise.
+import {resolve,dirname,join,relative,isAbsolute,sep} from 'node:path'
+import {realpathSync,statSync,mkdirSync,existsSync} from 'node:fs'
+import {pathToFileURL} from 'node:url'
+import {project,write,workspace,json} from '../skills/routemind/scripts/agent-host.mjs'
+import {copySchematic} from '../skills/routemind/scripts/schematic-source.mjs'
+import {laneMap} from '../skills/routemind/scripts/lanes.mjs'
+import {sha} from '../skills/routemind/scripts/copper.mjs'
+
+const check=(ok,msg)=>{if(!ok)throw Error(msg)}
+const cases=new Map([[8,['h610-inner',[2]]],[16,['h610-inner-a23',[2,3]]],[32,['h610-inner-a0123',[0,1,2,3]]]])
+const manifest='3a9b4656676836c4ec5ef8c8b9aa3341c7e787007ba8150b0db7fc0ede490ccf'
+export function challenge(input,out,count=32){
+ check(cases.has(count)&&input&&out,'请提供公开样板路径、新输出目录和线数（8、16 或 32）')
+ const file=realpathSync(input)
+ const parent=statSync(file).isDirectory()?file:dirname(file)
+ check(statSync(file).isDirectory()||file.toLowerCase().endsWith('.eprj3'),'请使用公开样板的目录或 .eprj3')
+ const base=realpathSync(dirname(resolve(out))),diff=relative(parent,base)
+ check(diff==='..'||diff.startsWith('..'+sep)||isAbsolute(diff),'输出目录必须在原工程之外')
+ check(!existsSync(out),'请使用尚不存在的输出目录')
+ const [record,indices]=cases.get(count)
+ const spec=json(new URL('../evidence/'+record+'.json',import.meta.url))
+ const src=project(file)
+ check(src.b.digest===spec.original&&sha(src.meta)===manifest&&src.schematic?.digest===spec.metrics.sheets,
+  '仅接受指定版本的公开 H610 样板，请检查原始文件和换行符')
+ const map=laneMap(src.src)
+ const nets=map.lanes.filter(t=>t.channel==='A'&&indices.includes(t.index)).flatMap(t=>t.data)
+ const cut=src.b.shapes.filter(t=>t.type==='LINE'&&t.layer===15&&nets.includes(t.net))
+ const skip=new Set(cut.map(t=>t.index))
+ check(new Set(nets).size===count&&skip.size===spec.removed&&cut.every(t=>t.value.locked),
+  '样板缺线范围不符，未创建副本')
+ const text=src.b.rows.filter((_,i)=>!skip.has(i)).join('\n')
+ check(sha(text)===spec.metrics.source,'测试输入与验收记录不符，未创建副本')
+ src.unchanged()
+ const folder=workspace(out),pcb=join(folder,'pcb')
+ mkdirSync(pcb)
+ write(join(folder,'Review.eprj3'),src.meta)
+ write(join(pcb,'PCB.epcb2'),text)
+ copySchematic(folder,src.schematic)
+ const p=project(folder)
+ check(p.b.digest===spec.metrics.source&&p.schematic.digest===src.schematic.digest&&
+  p.b.inventory.VIA===src.b.inventory.VIA&&src.b.inventory.LINE-p.b.inventory.LINE===skip.size,
+  '缺线副本复读失败')
+ src.unchanged()
+ return {path:join(folder,'Review.eprj3'),groups:indices.map(i=>'A/'+i),nets:count,removed:skip.size,source:p.b.digest}
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{
+  const [input,out,n='32',...rest]=process.argv.slice(2)
+  check(!rest.length&&/^(8|16|32)$/.test(n),'用法为 node examples/inner-challenge.mjs 样板目录 新目录 [8|16|32]')
+  const v=challenge(input,out,Number(n))
+  console.log('缺线练习已生成',v.path)
+  console.log(v.groups.join(' + '),'保留全部过孔，移除',v.removed,'个内层线段。预期出现',v.nets,'条飞线。')
+  console.log('输入 SHA-256',v.source)
+  console.log('尚未启动 EDA。请在 jhh 中打开这份练习副本，检查布线预览。')
+ }catch(e){console.error(e.message);process.exitCode=1}
+}

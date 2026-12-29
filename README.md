@@ -1,13 +1,13 @@
-# GIT
+# jhh · 嘉立创 PCB 设计助手
 
-## jhh · 嘉立创 PCB 设计助手
+#嘉立创EDA AI生态热身赛
 
 面对一块已有原理图和 PCB 的板子，jhh 可以检查错误，在独立副本中试修或布线，也可以只帮你查看手工选中的线和孔。Codex 等宿主可读取 [RouteMind 技能说明](RouteMind/skills/routemind/SKILL.md)，调用本地工具。**目前是工程试用版，所有结果都需要人工复核。**
 
 | 我想做什么 | 如何开始 | 已验证的范围 |
 | --- | --- | --- |
 | 找出问题并试修 | 打开 [jhh.cmd](RouteMind/jhh.cmd)，选目录工程的 `.eprj3`，第一次选「否」只检查 | [四层板定位孔](RouteMind/HOLE-DETOUR.md)的 3 项间距报错修至 0。[六层 H610](RouteMind/NESTED-DRILLS.md) 的 PCB 报错从 1,064 降至 773，保留其他待查问题 |
-| 让程序试布复杂板 | 先阅读[整板试布](RouteMind/MATRIX-BOARD.md)与[内存线重布](RouteMind/INNER-BANK.md) | 在给定器件位置的四层板上布通 74 条网络。六层板保留扇出与过孔，重布人为移除的 16 条内存数据线 |
+| 让程序试布复杂板 | 先阅读[整板试布](RouteMind/MATRIX-BOARD.md)与[内存线重布](RouteMind/INNER-BANK.md#四组相邻内存数据线联合试布) | 在给定器件位置的四层板上布通 74 条网络。六层 H610 测试副本保留扇出与过孔，联合重布人为移除的 32 条内存数据线，飞线 32 → 0 |
 | 自己画，随时检查 | 在嘉立创 PCB 中选中 1 至 32 个直线段或普通过孔，双击 [jhh-selection.cmd](RouteMind/jhh-selection.cmd) | [选区报告](RouteMind/SELECTION.md)列出相关间距、对象编号及网络长度，可比较两次手工检查。需要保留空间时可画避让框重新试布 |
 
 ### 第一次使用

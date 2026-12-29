@@ -17,7 +17,8 @@ button[aria-pressed=true],#save{background:#006864;color:white}button:disabled{o
 #basis{white-space:pre-line}#current{color:#396075;font-size:14px}
 #nets button[data-change=yes] span:after{content:" ↺";font-weight:bold}
 #comparison{border-top:1px solid #d8e1e6;margin-top:12px;padding-top:10px}
-label{display:block;padding:6px 0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+#widths{color:#794000;overflow-wrap:anywhere}#nets button{min-width:0;overflow-wrap:anywhere}
 #pin,#zones{overflow-wrap:anywhere;font-family:Consolas,monospace}#hint{color:#995010}#pin{padding:10px;background:#f5f7fa;border-radius:8px}
 @media(max-width:850px){main{padding:9px}#view{grid-template-columns:1fr}#stats{grid-template-columns:1fr 1fr}#nets{grid-template-columns:repeat(2,1fr)}#nets button{display:block;font-size:13px}#nets span{display:block}}
 </style>
@@ -32,13 +33,14 @@ label{display:block;padding:6px 0}.row{display:flex;gap:8px;flex-wrap:wrap;align
 <div id="distances" class="row"></div></div>
 <p id="location"></p><p>彩色为新走线，灰色为原有走线和孔盘，白色为选通信号。只显示所选内层的主要图元，未绘制铺铜。</p>
 </div><div><h2>网络与平面长度 · mil</h2><div id="groups" class="row" aria-label="按字节组筛选"></div><p id="current"></p><div id="nets"></div><p id="pin"></p></div></div></section>
-<section><h2>长度依据与复检范围</h2><p id="basis"></p><p id="evidence"></p><p id="planes"></p></section>
+<section><h2>长度依据与复检范围</h2><p id="widths"></p><p id="obstacles"></p><p id="basis"></p><p id="evidence"></p><p id="planes"></p></section>
 <section id="manual"><h2>修改布线避让区</h2>
 <p>开启框选后在图上拖动，最多四处。所有组的新线铜边距红框至少 12 mil，原有铜线保持原位。导出请求后在同一输入上重新计算，图中路径为上次试算结果。</p>
 <div class="row"><button id="draw" aria-pressed="false">框选避让区</button><button id="undo">撤回一个</button><button id="clear">清除全部</button></div>
 <div id="zones"></div><p id="hint" role="status"></p>
 <label><input id="fixed" type="checkbox"> 已对照图纸确认全部所列组的引脚、通道标识和锁定原因，允许在副本中接到现有过孔。</label>
 <label><input id="timing" type="checkbox"> 已核对选通极性和长度依据，理解平面长度不能代替时序验证。</label>
+<label id="widthLabel" hidden><input id="widthConfirm" type="checkbox"> 已核对以下过孔换层处的线宽变化和阻抗要求。<span id="widthList"></span></label>
 <button id="save" disabled>导出独立试布请求</button></section>
 </main>
 <script>
@@ -52,6 +54,14 @@ const groups=d.groups||[d],groupOf=j=>groups.find(g=>!g.nets||g.nets.includes(j.
 const colors=job.map((j,i)=>d.groups?'hsl('+((groups.indexOf(groupOf(j))*147+groupOf(j).nets.indexOf(j.net)*27+15)%360)+' 85% 73%)':palette[i])
 let active=d.groups?groups[0]:null,boundary=null,zoneIndex=-1
 const prior=new Map((d.review?.previous||[]).map(t=>[t.net,t.path]))
+const widths=new Map((d.transitions||[]).map(t=>[t.net,t]))
+const widthText=t=>t.net+' 顶层 '+t.topMil+' mil → 内层 '+t.innerMil+' mil'
+const list=[...widths.values()].map(widthText).join('，')
+$('widthLabel').hidden=!widths.size
+put('widthList',list)
+put('widths',widths.size?'保留原有顶层扇出，仅在已有过孔处换层。'+list+'。请结合叠层核对阻抗。':'')
+put('obstacles',(d.mounts?.length?'核对了 '+d.mounts.length+' 个异形通孔焊盘及钻孔，图中以保守外接圆表示。':'')+
+ (d.contours?.length?'橙色标出 '+d.contours.length+' 个内层避让轮廓（'+[...new Set(d.contours.map(t=>t.kind))].join('、')+'），新线铜边至少避开 '+d.contours[0].clearanceMil+' mil。':''))
 const canvas=$('board'),ctx=canvas.getContext('2d'),zones=d.avoid.slice()
 let selected=-1,focus=false,part=0,box=d.box,drawing=false,start=null,preview=null,project,back
 put('title',d.group+'　'+d.from+' → '+d.to+(verified?' · 复检记录':' · 试算预览'))
@@ -112,6 +122,10 @@ function paint(){
  const path=(pts,color,size)=>{ctx.strokeStyle=color;ctx.lineWidth=Math.max(size*k,1);ctx.beginPath();ctx.moveTo(...project(pts[0]));for(const p of pts.slice(1))ctx.lineTo(...project(p));ctx.stroke()}
  const disc=(p,size,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(...project(p),k*size/2,0,Math.PI*2);ctx.fill()}
  for(const [a,b,c,f,r,g] of d.context)if(a===c&&b===f){disc([a,b],r,'#405869');disc([a,b],r*.46,'#0a2131')}else path([[a,b],[c,f]],g?'#ccdfe4':'#354e60',r)
+ for(const v of d.contours||[]){
+  path(v.path,'#fbb057',1.4)
+  ctx.fillStyle='rgba(251,176,87,.24)';ctx.fill()
+ }
  for(const [i,q] of job.entries()){
   const muted=boundary?!boundary.nets.includes(q.net):active&&groupOf(q)!==active
   ctx.globalAlpha=muted?.14:t&&i!==selected?.22:1
@@ -140,6 +154,7 @@ function paint(){
  put('location',zoom?'第 '+(part+1)+' / '+(t.path.length-1)+' 段　'+tag.join(', ')+' → '+t.path[part+1].join(', ')+' mil':'内层 ID '+d.layer+'　·　点击网名高亮，放大后可逐段定位。')
  put('current',active?active.strobe.name+' · 目标 '+fmt(active.timing.targetMil)+' mil · 极差 '+fmt(active.spreadMil)+' mil':d.groups?'显示全部网络，避让区对所有组生效。':'')
  put('pin',t?groupOf(t).group+'　'+t.source+' → '+t.via+' → '+t.dest+'。'+(t.path.length-1)+' 段，补长弯 '+t.jogs+' 处。与本组目标相差 '+fmt(t.lengthMil-groupOf(t).timing.targetMil)+' mil。':'选择一条网络，查看起止引脚、过孔和长度。')
+ if(t&&widths.has(t.net))$('pin').append(' '+widthText(widths.get(t.net))+'。')
  if(boundary){
   put('location',boundary.nets.map((n,i)=>n+' 第 '+(boundary.parts[i]+1)+' 段').join(' 与 ')+'，铜边净距 '+fmt(boundary.gapMil)+' mil。白线连接两条走线的中心线。')
   put('pin',boundary.points.map((p,i)=>boundary.nets[i]+' ('+p.join(', ')+')').join(' ↔ ')+' mil')
@@ -162,7 +177,7 @@ for(const [i,j] of job.entries()){
 $('all').onclick=()=>{selected=-1;focus=false;boundary=null;zoneIndex=-1;paint()};$('zoom').onclick=()=>{focus=true;part=0;zoneIndex=-1;paint()}
 $('prev').onclick=()=>{part--;zoneIndex=-1;paint()};$('next').onclick=()=>{part++;zoneIndex=-1;paint()}
 function reset(){
- $('fixed').checked=$('timing').checked=false;$('save').disabled=true;$('undo').disabled=$('clear').disabled=!zones.length
+ $('fixed').checked=$('timing').checked=$('widthConfirm').checked=false;$('save').disabled=true;$('undo').disabled=$('clear').disabled=!zones.length
  put('zones',zones.map(z=>z.join(', ')).join('　/　')||'未设置避让区')
  const changed=JSON.stringify(zones)!==JSON.stringify(d.avoid)
  $('comparison').hidden=!d.review||changed
@@ -177,10 +192,12 @@ canvas.onpointerdown=e=>{if(!verified&&drawing&&zones.length<4){start=back(e);ca
 canvas.onpointermove=e=>{if(start){const [x,y]=start,[u,v]=back(e);preview=[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)];paint()}}
 canvas.onpointerup=e=>{if(!start)return;canvas.onpointermove(e);if(preview[2]>preview[0]&&preview[3]>preview[1])zones.push(preview);start=preview=null;reset()}
 canvas.onpointercancel=()=>{start=preview=null;reset()}
-$('fixed').onchange=$('timing').onchange=()=>{$('save').disabled=verified||blocked().length>0||!$('fixed').checked||!$('timing').checked}
+const ready=()=>!verified&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!widths.size||$('widthConfirm').checked)
+$('fixed').onchange=$('timing').onchange=$('widthConfirm').onchange=()=>{$('save').disabled=!ready()}
 $('save').onclick=()=>{
- if(verified||$('save').disabled||blocked().length)return
+ if(!ready()||$('save').disabled)return
  const req={action:'route-inner-bank',sha256:d.source,sheets:d.sheets,group:d.group,avoid:zones,confirmFixedEndpoints:true,acknowledgeTiming:true}
+ if(widths.size)req.reviewedWidths=d.transitions
  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(req,null,2)],{type:'application/json'}))
  link.href=url;link.download='jhh-inner-bank.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }

@@ -4,8 +4,16 @@ import {plotStream} from './cam-files.mjs';
 const check=(ok,message)=>{if(!ok)throw Error(message)};
 const tau=2*Math.PI;
 export function copperRegions(text,origin=[0,0]){
+ return readRegions(text,origin,'Copper');
+}
+// A pad section can mix explicit area paths with simple flashes.
+// The flash selection and the aperture sizes are verified separately.
+export function padRegions(text,origin=[0,0]){
+ return readRegions(text,origin,'Pad');
+}
+function readRegions(text,origin,sectionName){
  const commands=plotStream(text).commands;
- const section=commands.split('G04 Copper Start*'),tail=section[1]?.split('G04 Copper End*');
+ const section=commands.split('G04 '+sectionName+' Start*'),tail=section[1]?.split('G04 '+sectionName+' End*');
  check(section.length===2&&tail?.length===2&&!commands.includes('%LP')&&section[0].includes('G75*')&&
   section[0].includes('G04 Scale: 100 percent, Rotated: No, Reflected: No*'),'铜区极性、比例或分段不支持');
  const regions=[];
@@ -26,7 +34,9 @@ export function copperRegions(text,origin=[0,0]){
    regions.push({path,bounds});path=null;continue;
   }
   if(!path){
-   check(!row||/^SELECT C,[\d.]+$/.test(row)||/^G0[123]X.*D0[12]\*$/.test(row),'铜区外存在未知指令');
+   if(sectionName==='Pad')check(!row||/^SELECT (?:C,[\d.]+|[RO],[\d.]+X[\d.]+)$/.test(row)||
+    /^G01X-?\d+Y-?\d+D03\*$/.test(row),'焊盘区域外存在未知指令');
+   else check(!row||/^SELECT C,[\d.]+$/.test(row)||/^G0[123]X.*D0[12]\*$/.test(row),'铜区外存在未知指令');
    continue;
   }
   const m=/^G0([123])X(-?\d+)Y(-?\d+)(?:I(-?\d+)J(-?\d+))?D0([12])\*$/.exec(row);

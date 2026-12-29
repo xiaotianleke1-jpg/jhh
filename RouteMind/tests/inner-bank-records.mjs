@@ -9,20 +9,22 @@ import {runAgent} from '../skills/routemind/scripts/agent.mjs'
 import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
 import {sameOpenByte} from '../skills/routemind/scripts/pair-pours.mjs'
-const [original,root,summary,out,variant]=process.argv.slice(2)
-assert.ok(original&&root&&summary&&(!variant||['manual','multi','multi-manual'].includes(variant)))
-const multi=variant?.startsWith('multi'),manual=variant?.endsWith('manual')
+const [original,root,summary,folder,variant]=process.argv.slice(2)
+const out=folder==='-'?undefined:folder
+assert.ok(original&&root&&summary&&(!variant||['manual','multi','multi-manual','quad'].includes(variant)))
+const quad=variant==='quad',multi=quad||variant?.startsWith('multi'),manual=variant?.endsWith('manual')
 const avoid=manual?[multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
 const actual=manual?join(root,'manual'):root
 const previous=json(new URL('../evidence/blank-boards.json',import.meta.url))
 const old=project(original)
 assert.equal(old.b.digest,previous.h610.source)
 const mapping=laneMap(old.src)
-const names=mapping.lanes.filter(t=>t.channel==='A'&&(t.index===2||multi&&t.index===3)).flatMap(t=>t.data)
-assert.equal(names.length,multi?16:8)
+const indices=quad?[0,1,2,3]:multi?[2,3]:[2]
+const names=mapping.lanes.filter(t=>t.channel==='A'&&indices.includes(t.index)).flatMap(t=>t.data)
+assert.equal(names.length,8*indices.length)
 const removed=old.b.shapes.filter(t=>names.includes(t.net)&&t.type==='LINE'&&t.layer===15)
 const skip=new Set(removed.map(t=>t.index))
-assert.equal(skip.size,multi?1799:1072)
+assert.equal(skip.size,quad?2718:multi?1799:1072)
 assert.ok(removed.every(t=>t.value.locked))
 function capture(dir){
  const p=project(dir)
@@ -40,7 +42,8 @@ const load=(path,sub,name)=>{
 const control=load(root,'control','reference'),final=load(actual,'rebuild','poured')
 const {src,meta,schematic}=first.p
 const plan=innerPlan(src,first.data,schematic,avoid)
-assert.equal(plan.report.hash,json(join(actual,'planned.json')).hash)
+const previousPlan=join(actual,'planned.json')
+assert.equal(plan.report.hash,json(existsSync(previousPlan)?previousPlan:join(actual,'recheck.json')).hash)
 const expected=innerTicket(plan.report)
 let report
 if(out){
@@ -65,11 +68,12 @@ if(out){
  assert.deepEqual(report,json(join(out,'recheck.json')))
  for(const name of ['index','inner-bank','inner-checked'])assert.ok(readFileSync(join(out,name+'.html'),'utf8').includes('</html>'))
 }else report=verifyInner(src,first.data,schematic,plan,control,final)
+if(quad)assert.deepEqual(report,json(join(actual,'recheck.json')))
 assert.equal(report.status,'HOLD')
 assert.equal(report.source,sha(src))
 assert.equal(report.isolatedSha256,sha(final.isolated))
 assert.deepEqual(report.jobs.map(t=>t.net).sort(),names.toSorted())
-assert.equal(report.lines,multi?(manual?958:948):(manual?563:557))
+assert.equal(report.lines,quad?1590:multi?(manual?958:948):(manual?563:557))
 assert.equal(report.vias,0)
 assert.equal(report.tracksBefore+skip.size,old.b.inventory.LINE)
 assert.equal(report.viasBefore,old.b.inventory.VIA)
@@ -82,13 +86,24 @@ assert.equal(report.formatErrors,1380)
 assert.equal(report.unchanged,160-names.length)
 assert.ok(report.gaps.toExistingMil>=4&&report.gaps.betweenMil>=4)
 if(multi){
- assert.deepEqual(report.groups.map(g=>g.group),['A/2','A/3'])
- assert.deepEqual(report.groups.map(g=>g.timing.peers.length),[6,6])
+ assert.deepEqual(report.groups.map(g=>g.group),indices.map(i=>'A/'+i))
+ assert.deepEqual(report.groups.map(g=>g.timing.peers.length),indices.map(()=>8-indices.length))
  assert.deepEqual(report.groups.flatMap(g=>g.nets).sort(),names.toSorted())
  assert.equal(report.groups.reduce((n,g)=>n+g.lines,0),report.lines)
- assert.equal(report.boundaries.length,1)
- assert.deepEqual(report.boundaries[0].nets,['M_DATA_A22','M_DATA_A24'])
- assert.equal(report.boundaries[0].gapMil,report.gaps.betweenMil)
+ assert.equal(report.boundaries.length,indices.length*(indices.length-1)/2)
+ if(quad){
+  assert.deepEqual(expected,json(join(actual,'selected.json')))
+  assert.deepEqual(report.transitions,['M_DATA_A14','M_DATA_A15'].map(net=>({net,topMil:4.9,innerMil:4.2,segments:2})))
+  assert.deepEqual(report.mounts.map(t=>t.kind).sort(),['OVAL','OVAL','OVAL','POLYGON','POLYGON','RECT','RECT','RECT'])
+  assert.equal(report.mounts.filter(t=>t.slot).length,5)
+  assert.equal(report.contours.length,3)
+  assert.equal(new Set(report.boundaries.map(t=>t.groups.join())).size,6)
+  assert.ok(report.boundaries.every(t=>t.gapMil>=report.gaps.betweenMil))
+  assert.equal(report.plots.find(t=>t.layer===15).added,report.lines)
+ }else{
+  assert.deepEqual(report.boundaries[0].nets,['M_DATA_A22','M_DATA_A24'])
+  assert.equal(report.boundaries[0].gapMil,report.gaps.betweenMil)
+ }
  const smd=first.data.drc.value.before.ratlines.find(t=>t.net==='M_DATA_A30')
  const route=report.jobs.find(t=>t.net===smd.net)
  assert.ok(![smd.startId,smd.endId].includes(route.via))
@@ -120,10 +135,14 @@ if(manual){
   assert.deepEqual(changed.map(t=>t.net),names.slice(4,12))
  }
 }
-const {jobs,box,boundaries,...metrics}=report
+const {jobs,box,boundaries,contours,mounts,...metrics}=report
+if(quad){
+ metrics.obstacles={contours:contours.length,shapedPads:mounts.length,slots:mounts.filter(t=>t.slot).length}
+ metrics.maxDeviationMil=+Math.max(...jobs.map(t=>Math.abs(t.lengthMil-report.groups.find(g=>g.nets.includes(t.net)).timing.targetMil))).toFixed(6)
+}
 if(boundaries)metrics.boundaries=boundaries.map(({points,...stats})=>stats)
 const record={upstream:previous.upstream,original:old.b.digest,removed:skip.size,
- condition:'Controlled H610 copy only. Removed all inner traces of '+(multi?'bytes A/2 and A/3':'byte A/2')+'. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
+ condition:'Controlled H610 copy only. Removed all inner traces of '+(quad?'bytes A/0 through A/3':multi?'bytes A/2 and A/3':'byte A/2')+'. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
  variant:variant||'automatic',metrics,paths:jobs.map(({net,source,dest,beforeMil,lengthMil,jogs,added})=>({net,source,dest,beforeMil,lengthMil,jogs,segments:added.length}))}
 if(existsSync(summary))assert.deepEqual(json(summary),record)
 else write(summary,record)

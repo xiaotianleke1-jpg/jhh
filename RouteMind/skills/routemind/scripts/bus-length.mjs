@@ -83,7 +83,7 @@ function intervals(t,grid,wall,r){
     const u=r.stepMil*Math.hypot(dx,dy);
     const n=Math.round(dist(a,b)/u),start=grid.index(a);
     const f=dx+dy*grid.W,g=dx*grid.W-dy;
-    if(n*u<80)continue;
+    if(n*u<(r.shortBays?40:80))continue;
     const advance=Math.ceil((r.clearanceMil+r.widthMil+3)/u);
     const point=(x,y)=>grid.xy(start+x*f+y*g);
     const empty=(x,y)=>!wall[start+x*f+y*g];
@@ -108,8 +108,8 @@ function spread(t,routes,grid,r){
   let best=null;
   for(const s of intervals(t,grid,wall,r)){
     const {i,n,u,advance:m,clear,point}=s;
-    const height=Math.floor(Math.min(70,(room-1)/(2*(Math.SQRT2-1)))/u);
-    if(height*u<30||n<2*m+2*height+100/u)continue;
+    const height=Math.floor(Math.min(r.shortBays?40:70,(room-1)/(2*(Math.SQRT2-1)))/u);
+    if(height*u<(r.shortBays?15:30)||n<2*m+2*height+100/u)continue;
     for(const sign of [-1,1]){
       const y=sign*height;
       const path=[[m,0],[m+height,y],[n-m-height,y],[n-m,0]];
@@ -120,7 +120,7 @@ function spread(t,routes,grid,r){
           const center=point(Math.floor(n/2),0);
           const d=point(Math.floor(n/2),-sign*Math.round(pitch/u));
           const len=dist(a,b),on=p=>Math.abs(dist(p,a)+dist(p,b)-len);
-          if(len>150&&on(d)<.2&&on(center)>on(d)&&goal(r,v)-total(v)>120)
+          if(len>150&&on(d)<.2&&on(center)>on(d)&&goal(r,v)-total(v)>(r.shortBays?30:120))
             acc=Math.max(acc,Math.min(len,n*u)*Math.min(400,goal(r,v)-total(v)));
         }
         return acc;
@@ -251,5 +251,5 @@ export function extendRoutes(routes,grid,r){
   const ascending=[...routes].sort((a,b)=>total(a)-total(b));
   for(const t of ascending)t.untuned=total(t);
   for(const t of [...ascending].reverse())spread(t,routes,grid,r);
-  for(const t of ascending)tune(t,routes,grid,r);
+  for(const t of ascending)tune(t,routes,grid,r,!!r.shortBays);
 }

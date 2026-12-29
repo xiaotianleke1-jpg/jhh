@@ -50,6 +50,25 @@ export function checkpoints(read=aggregate){
   assert.deepEqual(holes[mode].ratlines,[0,0])
  }
  const inner=read('h610-inner-a23'),manual=read('h610-inner-a23-manual')
+ const quad=read('h610-inner-a0123'),q=quad.metrics
+ assert.equal(quad.original,numbered.links.source)
+ assert.equal(quad.removed,2718)
+ assert.equal(q.status,'HOLD')
+ assert.deepEqual(q.ratlines,[32,0,0,0])
+ assert.deepEqual(q.drc,[1128,1180,1064,1064])
+ assert.deepEqual(q.routeChanged,[15])
+ assert.deepEqual([q.lines,q.vias,q.netsChecked,q.unchanged,q.stale],[1590,0,160,128,116])
+ assert.equal(q.groups.length,4)
+ assert.equal(q.boundaries.length,6)
+ assert.equal(new Set(quad.paths.map(t=>t.net)).size,32)
+ const deviations=q.groups.flatMap(g=>{
+  const members=quad.paths.filter(t=>g.nets.includes(t.net))
+  assert.equal(members.length,8)
+  assert.equal(members.reduce((n,t)=>n+t.segments,0),g.lines)
+  return members.map(t=>Math.abs(t.lengthMil-g.timing.targetMil))
+ })
+ assert.equal(q.maxDeviationMil,+Math.max(...deviations).toFixed(6))
+ assert.ok(q.maxDeviationMil<=5&&q.gaps.betweenMil>=4&&q.gaps.toExistingMil>=4)
  assert.equal(inner.original,numbered.links.source)
  assert.equal(inner.metrics.source,manual.metrics.source)
  assert.equal(inner.metrics.avoid.length,0)
@@ -72,7 +91,7 @@ export function checkpoints(read=aggregate){
 const reports={
  badge:'badge-full/live/matrix-board-checked.html',near:'badge-holes/live/hole-detour-checked.html',
  h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
- inner:'h610-inner-a23/reports-auto/inner-checked.html',manual:'h610-inner-a23/reports-manual/inner-checked.html',
+ inner:'h610-inner-a0123/reports-auto/inner-checked.html',manual:'h610-inner-a23/reports-manual/inner-checked.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
 const demos={pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
