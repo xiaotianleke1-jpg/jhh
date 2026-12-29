@@ -1,10 +1,12 @@
-// Offline acceptance checks. All inputs are synthetic, embedded fixtures.
+// The five acceptance checks use synthetic, embedded fixtures. Keep the
+// separate H610 summary viewer out of the synthetic results and check log.
 // Derive each picture from the actual candidate, never from a reference image.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
+import {memoryEvidence,memoryPage} from './memory-review.mjs'
 import {sha,parseBoard,audit,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {repair} from '../skills/routemind/scripts/repair.mjs'
 import {route} from '../skills/routemind/scripts/route.mjs'
@@ -102,9 +104,10 @@ export function runCases(id='all'){
  assert.ok(id==='all'||options.includes(id),'可选案例有 '+options.join('、')+' 或 all')
  return (id==='all'?options:[id]).map(name=>name==='assist'||name==='blocked'?manual(name==='blocked'):basic(name))
 }
-export function acceptancePage(records){
+export function acceptancePage(records,withMemory=false){
  const html=readFileSync(new URL('acceptance.html',import.meta.url),'utf8')
- return html.replace('/*CASES*/',()=>JSON.stringify(records).replaceAll('<','\\u003c'))
+ return html.replace('<!--MEMORY-->',withMemory?'<a href="memory.html">另看六层板的九份实测摘要 ↗</a>':'')
+  .replace('/*CASES*/',()=>JSON.stringify(records).replaceAll('<','\\u003c'))
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
@@ -113,8 +116,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const cases=runCases(id)
   for(const item of cases)console.log('PASS',item.id,item.info[2],JSON.stringify(item.metrics),item.status)
   if(!rest.length){
+   const review=id==='all'?memoryPage(memoryEvidence()):null
    const dir=workspace()
-   write(join(dir,'index.html'),acceptancePage(cases))
+   if(review)write(join(dir,'memory.html'),review)
+   write(join(dir,'index.html'),acceptancePage(cases,!!review))
    write(join(dir,'checks.json'),cases.map(({id,status,source,metrics})=>({id,status,source,metrics})))
    console.log('打开离线验收页',join(dir,'index.html'))
   }

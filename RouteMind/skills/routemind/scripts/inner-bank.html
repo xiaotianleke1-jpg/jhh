@@ -17,6 +17,8 @@ button[aria-pressed=true],#save{background:#006864;color:white}button:disabled{o
 #nets span:before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid #537286}
 #nets button[hidden],#groups[hidden]{display:none}#groups button{font-weight:bold;min-width:62px}
 #basis{white-space:pre-line}#current{color:#396075;font-size:14px}
+#lengths summary{cursor:pointer;font-size:17px;font-weight:650;color:#00665a}
+#lengths{scroll-margin-top:12px}
 #nets button[data-change=yes] span:after{content:" ↺";font-weight:bold}
 #comparison{border-top:1px solid #d8e1e6;margin-top:12px;padding-top:10px}
 label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
@@ -32,7 +34,7 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 <main><header><small>jhh　/　内存数据线　 ·　HOLD</small><h1 id="title"></h1><p id="result"></p><div id="stats"></div><p id="warning"></p></header>
 <section><div id="view"><div>
 <canvas id="board" aria-label="内存各组内层走线、选通信号、原有线和过孔"></canvas>
-<div class="row"><button id="all">查看整组</button><button id="zoom">放大所选</button><button id="prev">上一段</button><button id="next">下一段</button></div>
+<div class="row"><button id="all">查看整组</button><button id="zoom">放大所选</button><button id="prev">上一段</button><button id="next">下一段</button><button id="compareLengths" aria-controls="lengths">对照八条线的长度</button></div>
 <div id="boundaries" class="row" aria-label="定位组间最近走线"></div>
 <div id="comparison" hidden>
 <h2>避让前后对照</h2><p id="changes"></p>
@@ -42,6 +44,9 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 </div><div><h2>网络与平面长度 · mil</h2><div id="groups" class="row" aria-label="按字节组筛选"></div><p id="current"></p><div id="nets"></div><p id="pin"></p>
 <div id="retained" hidden><h2>同组保留走线 · mil</h2><p id="keptInfo"></p><div id="peers"></div></div>
 </div></div></section>
+<section><details id="lengths"><summary>逐线对照长度与偏差 · mil</summary>
+<p>显示此报告生成时的走线。编辑避让框后，需重新试算才会更新。</p>
+<!--LENGTH_PANEL--></details></section>
 <section><h2>长度依据与复检范围</h2><p id="widths"></p><p id="obstacles"></p><p id="basis"></p><p id="evidence"></p><p id="planes"></p></section>
 <section id="manual"><h2>修改布线避让区</h2>
 <p>开启框选后在图上拖动，最多四处。所有组的新线铜边距红框至少 12 mil，原有铜线保持原位。导出请求后在同一输入上重新计算，图中路径为上次试算结果。</p>
@@ -91,7 +96,7 @@ if(d.partial){
  for(const item of retained){
   const button=document.createElement('button'),name=document.createElement('span')
   name.textContent=item.net;button.append(name,document.createTextNode(fmt(item.lengthMil)))
-  button.onclick=()=>{peer=peer===item.net?undefined:item.net;paint()}
+  button.onclick=()=>{selected=-1;focus=false;part=0;zoneIndex=-1;peer=peer===item.net?undefined:item.net;paint()}
   $('peers').append(button)
  }
 }
@@ -141,6 +146,25 @@ if(d.review){
   $('distances').append(b)
  }
 }
+const attachLengths=/*LENGTH_VIEW*/
+const chart=attachLengths((group,net,retained)=>{
+ if(start||preview)return
+ active=d.groups?groups.find(g=>g.group===group):null
+ selected=retained?-1:job.findIndex(t=>t.net===net)
+ peer=retained?net:undefined
+ part=0;pointOfInterest=null;boundary=null;zoneIndex=-1;focus=false
+ paint();canvas.scrollIntoView({block:'center'})
+})
+chart.load(/*LENGTHS*/)
+function matchLength(){
+ const j=job[selected]
+ chart.show(j?groupOf(j).group:active?.group??d.group,j?.net??peer)
+}
+$('compareLengths').onclick=()=>{
+ const panel=$('lengths')
+ matchLength();panel.open=true;panel.scrollIntoView({block:'start'})
+}
+$('lengths').ontoggle=()=>{if($('lengths').open)matchLength()}
 function paint(){
  const t=job[selected],zoom=focus&&t
  const tag=t?.path[part],origin=pointOfInterest||tag
@@ -233,14 +257,15 @@ function paint(){
   b.setAttribute('aria-pressed',String(boundary?boundary.nets.includes(job[i].net):i===selected))
  }
  $('zoom').disabled=!t;$('prev').disabled=!zoom||part===0;$('next').disabled=!zoom||part===t.path.length-2
+ if($('lengths').open)matchLength()
 }
 for(const [i,j] of job.entries()){
  const e=document.createElement('button'),name=document.createElement('span')
  name.textContent=j.net;e.style.setProperty('--color',colors[i]);e.append(name,document.createTextNode(fmt(j.lengthMil)))
  if(prior.has(j.net))e.dataset.change='yes'
- e.onclick=()=>{selected=i;part=0;focus=false;boundary=null;zoneIndex=-1;pointOfInterest=null;paint()};$('nets').append(e)
+ e.onclick=()=>{selected=i;peer=undefined;part=0;focus=false;boundary=null;zoneIndex=-1;pointOfInterest=null;paint()};$('nets').append(e)
 }
-$('all').onclick=()=>{selected=-1;focus=false;boundary=null;zoneIndex=-1;paint()};$('zoom').onclick=()=>{focus=true;zoneIndex=-1;paint()}
+$('all').onclick=()=>{selected=-1;peer=undefined;focus=false;boundary=null;zoneIndex=-1;paint()};$('zoom').onclick=()=>{focus=true;zoneIndex=-1;paint()}
 $('prev').onclick=()=>{part--;zoneIndex=-1;pointOfInterest=null;paint()};$('next').onclick=()=>{part++;zoneIndex=-1;pointOfInterest=null;paint()}
 function disarm(){
  $('fixed').checked=$('timing').checked=$('widthConfirm').checked=$('subsetConfirm').checked=false
@@ -264,7 +289,7 @@ canvas.onclick=e=>{
  const unit=Math.max((box[2]-box[0])/r.width,(box[3]-box[1])/r.height)/.95
  const hit=pickInnerSegment(job,back(e,false),Math.max(6*unit,d.widthMil/2),boundary?.nets??active?.nets)
  if(!hit)return
- selected=hit.index;part=hit.part;boundary=null;zoneIndex=-1
+ selected=hit.index;peer=undefined;part=hit.part;boundary=null;zoneIndex=-1
  pointOfInterest=back(e,false)
  if(d.groups)active=groupOf(job[selected])
  paint()

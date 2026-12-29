@@ -1,0 +1,83 @@
+<style>
+#bytePlot{font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;color:#173441;overflow-wrap:anywhere;--border:#dae5e7}
+#bytePlot [hidden]{display:none!important}
+#bytePlot .bar,#bytePlot .switches,#bytePlot .bar label{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#bytePlot .bar{justify-content:space-between;padding:0;margin:16px 0 10px}
+#bytePlot label{font-size:14px;padding:0}
+#bytePlot select,#bytePlot button{font:inherit;color:#18434a;padding:6px 11px;background:white;border:1px solid #b3cacc;border-radius:6px;cursor:pointer}
+#bytePlot button:hover,#bytePlot select:hover{border-color:#096951}
+#bytePlot button[aria-pressed=true]{background:#076959;color:#fff;border-color:#076959}
+#bytePlot :focus-visible{outline:3px solid #cb760e;outline-offset:2px;z-index:1}
+#bytePlot .stats{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#bytePlot .stats div{padding:12px 15px;border-radius:9px;background:#edf5f6;font-size:14px;color:#375869}
+#bytePlot .stats div:nth-child(2){background:#e5f6ee;color:#11574b}
+#bytePlot .stats div:nth-child(3){background:#f2f1ec;color:#554837}
+#bytePlot strong{display:block;font:700 clamp(21px,3vw,29px)/1.45 Consolas,monospace;color:#0f3540}
+#bytePlot .stats span{display:block;font-size:13px}
+#bytePlot .stats .alert{background:#fff0db!important;color:#8d411c!important}
+#bytePlot .list{display:grid;gap:3px}
+#bytePlot .line{width:100%;display:grid;align-items:center;gap:12px;grid-template-columns:minmax(128px,1.2fr) 70px minmax(112px,1fr) minmax(122px,1fr) minmax(120px,3fr);padding:7px 11px;text-align:left;position:relative}
+#bytePlot .columns{font:13px/1.38 system-ui,"Microsoft YaHei",sans-serif;color:#506a77}
+#bytePlot .columns span:nth-child(5){display:flex;justify-content:space-between}
+#bytePlot .columns i{font-style:normal}
+#bytePlot .line :is(span:nth-child(3),span:nth-child(4)){text-align:right}
+#bytePlot button.line{border:1px solid transparent;background:#f4f7f8;color:#173744;font:15px/1.45 Consolas,monospace}
+#bytePlot button.line:hover{border-color:#83bcb0}
+#bytePlot button.line[aria-pressed=true]{background:#edf8f6;border:1px solid #06715d;box-shadow:inset 3px 0 #06715d}
+#bytePlot .line .tag{font:13px/1.5 system-ui,"Microsoft YaHei",sans-serif;color:#0a6d58}
+#bytePlot .line .out{color:#9f420c;font-weight:700}
+#bytePlot .line .old{color:#546477}
+#bytePlot .axis{display:block;position:relative;height:20px;border-radius:4px;background:linear-gradient(#a9bfc5,#a9bfc5) center/100% 1px no-repeat}
+#bytePlot .axis .zone{display:block;position:absolute;background:#c6e8dd;inset:0 var(--gap)}
+#bytePlot .axis:before{content:"";position:absolute;z-index:1;inset:0 0 0 50%;width:1px;background:#598179}
+#bytePlot .axis .dot{position:absolute;left:var(--pos);top:50%;width:12px;height:12px;border:2px solid white;border-radius:50%;background:#026954;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #006854;z-index:2}
+#bytePlot .axis .dot.old{background:white;box-shadow:0 0 0 1px #485d6a;border-color:#566a78}
+#bytePlot .axis .dot.out{box-shadow:0 0 0 1px #a44213;background:#ad4310;border-radius:2px}
+#bytePlot .explain{font-size:14px;line-height:1.65;color:#405e6b;margin:12px 0}
+#bytePlot .readout{display:flex;align-items:center;gap:12px;justify-content:space-between;background:#edf3f6;padding:12px 15px;border-radius:6px;margin:10px 0 0;color:#183c50}
+#bytePlot .readout button{white-space:nowrap}
+#bytePlot .readout p{margin:0;font-size:14px}
+#bytePlot .basis{margin-top:12px;color:#415c6b;font-size:14px}
+@media(max-width:820px){
+ #bytePlot .line{gap:6px;grid-template-columns:minmax(102px,1fr) 56px 95px 94px minmax(56px,1.5fr)}
+ #bytePlot button.line{font-size:14px}
+ #bytePlot .stats div{padding:10px}
+ #bytePlot .stats span{font-size:12px}
+}
+@media(max-width:620px){
+ #bytePlot .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #bytePlot .stats div:first-child{grid-column:1/-1;display:flex;align-items:center;gap:5px 10px;flex-wrap:wrap}
+ #bytePlot .stats div:first-child span{flex:1 0 110px}
+ #bytePlot .line,#bytePlot button.line{grid-template-columns:minmax(0,1fr) 43px 76px 64px;gap:3px;padding:6px;font-size:13px}
+ #bytePlot .line .tag{font-size:12px}
+ #bytePlot .axis{grid-column:1/-1;height:10px;margin:4px 7px}
+ #bytePlot .columns span:nth-child(5){display:none}
+ #bytePlot .readout{flex-wrap:wrap;gap:8px}
+}
+@media(max-width:365px){
+ #bytePlot .line,#bytePlot button.line{grid-template-columns:minmax(0,1fr) 36px 68px 61px;font-size:12px;padding:4px}
+}
+</style>
+<div id="bytePlot">
+ <div class="bar">
+  <div class="switches" id="lengthGroups" aria-label="选择要复核的字节组"></div>
+  <label>试看更严的偏差范围
+   <select id="lengthLimit" autocomplete="off" aria-describedby="lengthHelp">
+    <option value="5">±5 mil（原试算）</option>
+    <option value="2">±2 mil</option>
+    <option value="1">±1 mil</option>
+    <option value="0.5">±0.5 mil</option>
+   </select>
+  </label>
+ </div>
+ <div class="stats">
+  <div>推算目标 · mil<strong id="lengthTarget"></strong><span id="lengthTargetHint"></span></div>
+  <div id="lengthState">本组新线最大绝对偏差 · mil<strong id="lengthMax"></strong><span id="lengthCount" aria-live="polite"></span></div>
+  <div>整组长度极差 · mil<strong id="lengthSpread"></strong><span id="lengthRange"></span></div>
+ </div>
+ <p class="explain" id="lengthHelp">浅绿色区域表示所选范围。实心点是新线，空心点是保留线。超出所选范围的新线标为橙色方块。试看只影响下图，不会修改试布参数、请求或工程。</p>
+ <div class="line columns" aria-hidden="true"><span>网络</span><span>类型</span><span>线长 / mil</span><span>偏差 / mil</span><span><i id="lengthLeft"></i><i>目标</i><i id="lengthRight"></i></span></div>
+ <div id="lengthRows" class="list" aria-label="按网络查看长度和偏差"></div>
+ <div class="readout"><p id="lengthDetail" aria-live="polite"></p><button type="button" id="lengthLocate" hidden>在板图中定位</button></div>
+ <div class="basis" id="lengthBasis"></div>
+</div>

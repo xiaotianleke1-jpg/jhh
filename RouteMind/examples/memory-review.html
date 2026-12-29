@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 六层内存线长对照</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f5;color:#153340;font:16px/1.58 system-ui,"Microsoft YaHei",sans-serif}
+[hidden]{display:none!important}
+header{color:white;background:#0e2d3c}
+header>div,main{max-width:1200px;padding:22px 28px;margin:auto}
+.brand,.row,.choice,#modes,.changes{display:flex;align-items:center;flex-wrap:wrap;gap:9px 15px}
+.brand{font-size:15px;color:#cce5e6}
+.brand b{font:700 30px Consolas,monospace;color:#76efca;letter-spacing:-1.4px}
+.brand span{margin-left:auto;color:#ffdb9d;font:600 15px Consolas,monospace}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,33px);line-height:1.3;margin:11px 0 8px}
+header p{color:#daeaed;font-size:15px}
+h2{font-size:clamp(18px,2.15vw,23px)}
+nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-bottom:16px}
+button,select,summary{font:inherit;cursor:pointer}
+button{padding:8px 12px;color:#123a43;border:1px solid #c4d6da;background:#fff;border-radius:7px}
+button:hover{border-color:#006e5c}
+button[aria-pressed=true]{background:#066d5e;color:white;border-color:#066d5e}
+nav button{display:block;text-align:left;font-weight:650;padding:11px 14px}
+nav small{display:block;font:14px/1.5 Consolas,monospace;opacity:.83;margin-bottom:2px}
+nav #failed{color:#884214}
+nav #failed[aria-pressed=true]{background:#93450f;color:white;border-color:#93450f}
+:focus-visible{outline:3px solid #d98425;outline-offset:3px}
+section,details{border:1px solid #d2e2e2;border-radius:12px;padding:19px 22px;background:white;margin:14px 0}
+.choice{justify-content:space-between}
+#modes{font-size:14px;gap:6px}
+#modes button{padding:5px 12px}
+#condition{margin-top:6px;font-size:15px;color:#4d6370}
+#outcome{font-size:15px;margin-top:8px}
+#change{border-left:4px solid #088273;margin:13px 0 6px;padding:8px 14px;background:#eef7f4;font-size:14px}
+.changes{margin-top:7px;gap:6px}
+.changes button{padding:4px 9px}
+.changes button:after{content:' ↘'}
+#stop{border-left:5px solid #aa571b}
+#stop strong{display:block;font:700 clamp(25px,3.4vw,38px)/1.6 Consolas,monospace;color:#91400c;margin:10px 0}
+#stop p+p{margin-top:10px}
+summary{font-weight:650;color:#086557}
+details p,footer{color:#455f6f;font-size:14px;overflow-wrap:anywhere;margin:8px 0}
+table{font-size:15px;width:100%;border-collapse:collapse;margin:10px 0;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px solid #deeaec}
+th:first-child{text-align:left}
+#fingerprints{overflow-wrap:anywhere;white-space:pre-line;font:14px/1.6 Consolas,monospace}
+footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
+@media(max-width:840px){nav{grid-template-columns:repeat(3,minmax(0,1fr))}header>div,main{padding:15px}section,details{padding:15px}.brand span{margin-left:0}}
+@media(max-width:515px){
+ body{font-size:15px}header>div{padding:14px}header p,.brand{font-size:14px}.brand{gap:5px 12px}
+ main{padding:12px 8px}section,details{padding:12px}
+ nav{gap:6px}nav button{padding:7px 8px;font-size:14px}nav small{font-size:12px}
+ table{font-size:13px}th,td{padding:7px 3px}
+}
+</style>
+<header><div>
+<div class="brand"><b>jhh</b> 嘉立创 EDA　/　H610 六层样板 <span>HOLD · 需人工复核</span></div>
+<h1>对照八条内存线，看清整组长度差</h1>
+<p>用嘉立创独立复检记录重算偏差。切换缺线数量，查看保留线和新线的差别，或比较人工避让前后的变化。</p>
+</div></header>
+<main>
+<nav id="cases" aria-label="选择独立缺线试验"></nav>
+<section id="report">
+<div class="choice"><h2 id="title"></h2><div id="modes" aria-label="选择同一输入上的布线方案"></div></div>
+<p id="condition"></p>
+<p id="outcome" role="status"></p>
+<div id="change" hidden><p id="changedInfo"></p><div class="changes" id="changedNets"></div></div>
+<!--LENGTH_PANEL-->
+</section>
+<section id="stop" hidden aria-live="polite">
+<h2>单独缺 A3 时，发现通路后仍然停止</h2>
+<strong id="over"></strong>
+<p id="why"></p>
+<p id="result"></p>
+<p>这次搜索没有找到合格路径。应先核实引脚、目标长度和周边限制，再评估其他通道。无法据此断言整板无解。</p>
+</section>
+<details id="proof">
+<summary>查看检查过程与数据来源</summary>
+<table id="timeline"><thead><tr><th scope="col">采集阶段</th><th scope="col">飞线</th><th scope="col">PCB 报错</th></tr></thead><tbody id="stages"></tbody></table>
+<p id="explain"></p><p id="files"></p>
+<p id="fingerprints"></p>
+</details>
+<footer>本页根据仓库中的九份公开摘要生成，无需联网。各个案例分别从公开样板副本移除指定内层走线，保留器件位置、扇出和过孔。这里只复算摘要，未重新启动嘉立创，也未验证实际阻抗、时序、打样或通电结果。<br>
+在含有 examples 的目录运行 <code>node examples/memory-review.mjs --check</code> 可核对记录。完整复测见 INNER-BANK.md。<br>#嘉立创EDA AI生态热身赛</footer>
+</main>
+<script>
+'use strict'
+const data=/*EVIDENCE*/
+const attachLengths=/*LENGTH_VIEW*/
+const chart=attachLengths()
+const $=id=>document.getElementById(id),put=(id,value)=>$(id).textContent=value
+const button=(title,fn)=>{
+ const b=document.createElement('button')
+ b.type='button';b.textContent=title;b.onclick=fn
+ return b
+}
+function selectCase(index){
+ for(const [i,b] of [...$('cases').children].entries())b.setAttribute('aria-pressed',String(index===i))
+ $('stop').hidden=index<data.cases.length
+ $('report').hidden=$('timeline').hidden=!$('stop').hidden
+ $('modes').replaceChildren()
+ $('changedNets').replaceChildren()
+ $('stages').replaceChildren()
+}
+function source(v){
+ put('files','公开摘要　evidence/'+v.file)
+ put('fingerprints','缺线输入　'+v.source+(v.artifact?'\n复检副本　'+v.artifact:''))
+}
+function showCase(i,choice=0){
+ selectCase(i)
+ const sample=data.cases[i],{variants,count}=sample,v=variants[choice]
+ const partial=count<8,manual=choice===1
+ if(variants.length>1)for(const [j,label] of ['自动方案','人工避让后'].entries()){
+  const btn=button(label,()=>showCase(i,j))
+  btn.setAttribute('aria-pressed',String(j===choice));$('modes').append(btn)
+ }
+ const nets=v.chart.groups[0].items.filter(t=>!t.retained).map(t=>t.net.replace(/^M_DATA_/,''))
+ put('title',partial?'补回 '+nets.join('、')+'，同组另 '+(8-count)+' 条线不动':'重布 '+count+' 条线，分 '+v.chart.groups.length+' 个字节组复核')
+ put('condition','试验移除内层的 '+sample.cut.toLocaleString('en-US')+' 段线，补入 '+v.lines.toLocaleString('en-US')+' 段。未新增过孔。其余 '+v.unchanged+' 条内存网络长度不变。')
+ if(v.chart.groups.length>1)$('condition').append('各组中，新线最大绝对偏差为 '+v.chart.maxDeviationMil.toFixed(3)+' mil，最大组内极差为 '+v.chart.spreadMil.toFixed(3)+' mil。')
+ put('outcome','独立重开后，飞线 '+v.ratlines[0]+' → '+v.ratlines.at(-1)+'，PCB 报错 '+v.drc[0].toLocaleString('en-US')+' → '+v.drc.at(-1).toLocaleString('en-US')+'。原有报错仍需处理。')
+ $('change').hidden=!manual
+ if(manual){
+  const note=v.gapMil?'仅 A6 改道，铜边距避让框 '+v.gapMil+' mil。':'长度相同的线也需要核对实际路径。'
+  put('changedInfo','加入避让框后，'+v.changed.length+' 条线的长度有变化。'+note+'点击网名对照。')
+  for(const net of v.changed)$('changedNets').append(button(net,()=>{
+   chart.show(v.chart.groups.find(g=>g.items.some(t=>t.net===net)).group,net)
+   $('lengthDetail').scrollIntoView({block:'nearest'})
+  }))
+ }
+ chart.load(v.chart,v.changed?.[0])
+ for(const [k,stage] of ['缺线输入','试布后，重铺前','重铺后','独立重开'].entries()){
+  const tr=document.createElement('tr')
+  for(const [j,value] of [stage,v.ratlines[k],v.drc[k]].entries()){
+   const cell=document.createElement(j?'td':'th')
+   if(!j)cell.scope='row'
+   cell.textContent=value.toLocaleString('zh-CN');tr.append(cell)
+  }
+  $('stages').append(tr)
+ }
+ put('explain','重铺前出现 '+v.stale+' 项与旧铺铜相关的临时冲突，重铺后不再出现。另有 1,380 项格式问题，未计入 PCB 报错。与只重铺的对照副本比较，21 份制版输出中仅目标内层 ID 15 的铺铜发生变化。')
+ source(v)
+}
+function stop(){
+ selectCase(data.cases.length)
+ const v=data.blocked
+ put('over','超过上限 '+v.overMil.toFixed(3)+' mil')
+ put('why',v.net+' 最后一次试算路径长 '+v.lengthMil+' mil，推算目标为 '+v.targetMil+' ± '+v.toleranceMil+' mil，允许上限为 '+(v.targetMil+v.toleranceMil).toFixed(6)+' mil。')
+ put('result','未输出候选，未执行重铺。保留原输入的 '+v.ratlines+' 条飞线、'+v.drc.toLocaleString('en-US')+' 项 PCB 报错。')
+ put('explain','只有原始输入和停止原因。本例没有生成可供重开的布线副本。')
+ source(v)
+}
+for(const [i,item] of [...data.cases,null].entries()){
+ const b=button(!item?'超长拦截':item.count<8?'补 '+item.count+' 条':'重布 '+item.count+' 条',item?()=>showCase(i):stop)
+ const sub=document.createElement('small')
+ if(item?.count>=8){
+  const names=item.variants[0].chart.groups.map(g=>g.group.slice(2))
+  sub.textContent='A / '+names[0]+(names.length>1?'–'+names.at(-1):'')
+ }else sub.textContent=!item?'A3':item.count===1?'A6':'A4 – A6'
+ if(!item)b.id='failed'
+ b.prepend(sub);$('cases').append(b)
+}
+showCase(0)
+</script>
+</html>

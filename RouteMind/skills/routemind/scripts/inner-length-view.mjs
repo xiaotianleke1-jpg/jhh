@@ -1,0 +1,100 @@
+import {readFileSync} from 'node:fs'
+
+// The public walkthrough and real board reports use exactly the same read-only
+// plot. Neither a group selection nor a threshold change touches the request.
+export function mountLengthPanel(locate){
+ const el=id=>document.getElementById(id)
+ const put=(id,value)=>{el(id).textContent=value}
+ const make=(tag,value='',cls='')=>{
+  const child=document.createElement(tag)
+  child.textContent=value
+  if(cls)child.className=cls
+  return child
+ }
+ const fmt=x=>x.toFixed(3),sign=(x,places=3)=>(x>0?'+':'')+x.toFixed(places)
+ const limit=el('lengthLimit'),container=el('lengthRows'),groups=el('lengthGroups')
+ let source,current,selected
+ function choose(t){
+  selected=t
+  for(const row of container.children)row.setAttribute('aria-pressed',String(row.dataset.net===t.net))
+  let message=t.net+'　'+t.lengthMil.toFixed(6)+' mil，相对目标 '+sign(t.deltaMil,6)+' mil。'
+  if(t.retained)message+='保留线只计入整组极差，本次未调整。'
+  else{
+   const margin=+(source.toleranceMil-Math.abs(t.deltaMil)).toFixed(6)
+   message+='距原试算范围最近边界还剩 '+margin.toFixed(6)+' mil。'
+   if(t.changeMil!==undefined)message+='较未加框方案变化 '+sign(t.changeMil,6)+' mil。'
+  }
+  put('lengthDetail',message)
+ }
+ function draw(group,net){
+  current=group
+  for(const tab of groups.children)tab.setAttribute('aria-pressed',String(tab.dataset.group===group.group))
+  const range=Number(limit.value),fresh=group.items.filter(t=>!t.retained)
+  const outside=t=>!t.retained&&Math.abs(t.deltaMil)>range
+  const count=fresh.filter(outside).length
+  const radius=Math.ceil(1.12*Math.max(source.toleranceMil,...group.items.map(t=>Math.abs(t.deltaMil))))
+  put('lengthTarget',fmt(group.targetMil))
+  put('lengthTargetHint',group.group+' 组 · '+fresh.length+' 条新线，'+(8-fresh.length)+' 条保留')
+  put('lengthMax',fmt(group.maxDeviationMil))
+  put('lengthCount','±'+range+' mil 内 '+(fresh.length-count)+' / '+fresh.length+' 条新线')
+  el('lengthState').classList.toggle('alert',count>0)
+  put('lengthSpread',fmt(group.spreadMil))
+  put('lengthRange',group.longest+' − '+group.shortest)
+  put('lengthLeft','−'+radius)
+  put('lengthRight','+'+radius+' mil')
+  put('lengthBasis','推算依据为选通对平均线长 '+fmt(group.strobeMil)+' mil，加上同通道另 '+group.peers+
+   ' 组相对选通的长度差中位数 '+sign(group.offsetMil)+' mil。极差是同组八条线中最长与最短的差。只比较平面长度，未验证实际时序。')
+  container.replaceChildren()
+  for(const t of group.items){
+   const row=make('button','','line')
+   row.type='button';row.dataset.net=t.net
+   const cls=t.retained?'old':outside(t)?'out':''
+   const state=t.retained?'保留':outside(t)?'超出':'新线'
+   const axis=make('span','','axis')
+   axis.setAttribute('aria-hidden','true')
+   axis.style.setProperty('--gap',(50-50*range/radius)+'%')
+   axis.style.setProperty('--pos',(50+50*t.deltaMil/radius)+'%')
+   axis.append(make('i','','zone'),make('i','','dot '+cls))
+   const decimals=Math.abs(Math.abs(t.deltaMil)-range)>0&&Math.abs(Math.abs(t.deltaMil)-range)<.0005?6:3
+   row.append(make('span',t.net),make('span',state,'tag '+cls),make('span',fmt(t.lengthMil)),
+    make('span',sign(t.deltaMil,decimals),cls),axis)
+   row.setAttribute('aria-label',t.net+' '+(t.retained?'保留线':outside(t)?'新线超出试看范围':'新线')+
+    '，平面长度 '+t.lengthMil+' mil，偏差 '+sign(t.deltaMil,6)+' mil')
+   row.onclick=()=>choose(t)
+   container.append(row)
+  }
+  const worst=fresh.reduce((a,b)=>Math.abs(a.deltaMil)>=Math.abs(b.deltaMil)?a:b)
+  choose(group.items.find(t=>t.net===net)??worst)
+ }
+ function load(data,net){
+  source=data
+  limit.value=String(data.toleranceMil)
+  groups.replaceChildren()
+  for(const g of data.groups){
+   const b=make('button',g.group)
+   b.type='button';b.dataset.group=g.group
+   b.onclick=()=>draw(g)
+   groups.append(b)
+  }
+  draw(data.groups.find(g=>g.items.some(t=>t.net===net))??data.groups[0],net)
+ }
+ function show(group,net){
+  const next=source.groups.find(g=>g.group===group)
+  if(next&&next!==current)draw(next,net)
+  else if(net&&selected.net!==net){
+   const item=current.items.find(t=>t.net===net)
+   if(item)choose(item)
+  }
+ }
+ if(locate){
+  el('lengthLocate').hidden=false
+  el('lengthLocate').onclick=()=>locate(current.group,selected.net,selected.retained)
+ }
+ limit.onchange=()=>draw(current,selected.net)
+ return {load,show}
+}
+
+export function lengthTemplate(page){
+ const panel=readFileSync(new URL('inner-length-panel.html',import.meta.url),'utf8')
+ return page.replace('<!--LENGTH_PANEL-->',()=>panel).replace('/*LENGTH_VIEW*/',()=>mountLengthPanel.toString())
+}

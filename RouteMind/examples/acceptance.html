@@ -13,6 +13,7 @@ header,.tools{justify-content:space-between}
 header{border-bottom:1px solid #cedcd9;padding-bottom:16px}
 header b{font:700 26px Consolas,monospace;letter-spacing:-.06em;color:#08725e}
 header span{font-size:14px;font-weight:600}
+header a{color:#076959;text-underline-offset:3px;font:600 14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
 #score{font:600 15px Consolas,monospace;border-radius:40px;background:#d8f3e9;color:#126351;padding:6px 12px}
 h1{font-size:clamp(22px,3.3vw,38px);margin:23px 0 4px;line-height:1.3;letter-spacing:-.035em}
 p{margin:7px 0;color:#48606a}
@@ -47,7 +48,7 @@ code{display:block;padding:10px 14px;margin:6px 0;font-size:14px;color:#274b53;b
 @media(max-width:495px){body{font-size:15px}nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}nav button:last-child:nth-child(odd){grid-column:1/-1}#state{font-size:12px}header{gap:6px}.row{gap:8px}#score{padding:4px 8px}}
 </style>
 <main>
-<header><div class="row"><b>jhh</b><span>PCB 设计助手　/　离线验收</span></div><div id="score"></div></header>
+<header><div class="row"><b>jhh</b><span>PCB 设计助手　/　离线验收</span></div><div class="row"><!--MEMORY--><div id="score"></div></div></header>
 <h1>查看每次布线改了什么</h1>
 <p>切换案例、图层和前后状态。图中线段来自本次运行的合成测试，尺寸单位为 mil。</p>
 <nav id="cases" aria-label="选择测试案例"></nav>

@@ -10,6 +10,7 @@ import {channelGrid} from './bus-grid.mjs'
 import {turnProfile,turnPartition,turnSeeds} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
 import {innerLengths} from './inner-length.mjs'
+import {lengthTemplate} from './inner-length-view.mjs'
 import {matchLengths,length,total} from './bus-length.mjs'
 import {nativeBus,forwardBend,oldFillConflict} from './bus.mjs'
 import {openCopperSnapshot,verifiedCopperSnapshot} from './stitch-spacing.mjs'
@@ -861,9 +862,10 @@ export function innerDimension(a,b,box,widthMil,gapMil){
 }
 export function innerPage(report,context,review){
  const value=JSON.stringify({...report,context,review}).replaceAll('<','\\u003c')
- return readFileSync(new URL('./inner-bank.html',import.meta.url),'utf8')
+ const summary=report.type==='route-inner-bank'?innerLengths(report):null
+ return lengthTemplate(readFileSync(new URL('./inner-bank.html',import.meta.url),'utf8'))
   .replace('/*ANCHORS*/',()=>blockedAnchors.toString()).replace('/*PICK*/',()=>pickInnerSegment.toString())
   .replace('/*BOX*/',()=>readInnerBox.toString()).replace('/*DIM*/',()=>innerDimension.toString())
   .replace('/*TICKET*/',()=>innerTicket.toString())
-  .replace('/*DATA*/',()=>value)
+  .replace(/\/\*(DATA|LENGTHS)\*\//g,(_,k)=>k==='DATA'?value:JSON.stringify(summary).replaceAll('<','\\u003c'))
 }

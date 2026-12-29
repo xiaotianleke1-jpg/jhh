@@ -142,12 +142,12 @@ export function checkpoints(read=aggregate){
 const reports={
  badge:'badge-full/live/matrix-board-checked.html',near:'badge-holes/live/hole-detour-checked.html',
  h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
- inner:'h610-inner-a0123/review-auto/inner-checked.html',manual:'h610-inner-a0123/review-manual/inner-checked.html',
- preview:'h610-inner-guides/full.html',trySingle:'h610-inner-guides/single.html',tryTrio:'h610-inner-guides/trio.html',
- single:'h610-inner-a6/inner-checked.html',trio:'h610-inner-a456/inner-checked.html',held:'h610-inner-a3-blocked/index.html',
+ inner:'bank-review-quad/inner-checked.html',manual:'bank-review-quad-manual/inner-checked.html',
+ preview:'bank-review-quad/inner-bank.html',trySingle:'bank-review-single/inner-bank.html',tryTrio:'bank-review-trio/inner-bank.html',
+ single:'bank-review-single/inner-checked.html',trio:'bank-review-trio/inner-checked.html',held:'bank-review-blocked/index.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
-const demos={accept:'acceptance.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
+const demos={accept:'acceptance.html',memory:'memory.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
 export function overview(commit,local=false){
  assert.match(commit,/^[a-f0-9]{40}$/)
  const build=commit.slice(0,10),label='jhh-windows-x64-'+build
