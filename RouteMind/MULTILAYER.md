@@ -24,7 +24,7 @@ node .\solver\compare-runs.mjs $solver 'D:\复核\对比.html' 'D:\复核\自动
 
 ## 独立试算工具
 
-Windows 试用包带有 `solver/jhhsolver.exe` 和三个离线演示页。双击 `solver/demo/trace-gaps.html`，切换到方案 2，点击上方的路径变化，再切回方案 1。合成样例只供观察，未做原生复检。源码仓库需要先按下文构建。Node.js 测试版本为 24，真实工程还需可用的 `lceda-pro` 命令及完整原理图。下列命令在 RouteMind 目录执行，输出文件夹必须是新路径。
+Windows 试用包带有 `solver/jhhsolver.exe` ，包含三个多层布线演示页。双击 `demo/trace-gaps.html`，切换到方案 2，点击上方的路径变化，再切回方案 1。合成样例只供观察，未做原生复检。源码仓库需要先按下文构建。Node.js 测试版本为 24，真实工程还需可用的 `lceda-pro` 命令及完整原理图。下列命令在 RouteMind 目录执行，输出文件夹必须是新路径。
 
 ```powershell
 $solver = '.\solver\jhhsolver.exe'

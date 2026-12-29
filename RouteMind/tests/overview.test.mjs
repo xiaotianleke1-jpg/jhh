@@ -20,6 +20,11 @@ test('H610 summary links every source to the right predecessor including the sep
   ['h610-inner-a0123',o=>o.metrics.drc[3]=0],
   ['h610-inner-a0123',o=>o.metrics.unchanged=127],
   ['h610-inner-a0123',o=>o.paths[0].lengthMil+=30],
+  ['h610-inner-a0123-manual',o=>o.metrics.review.zones[0].gapMil=10],
+  ['h610-inner-a0123-manual',o=>o.metrics.source=aggregate('h610-nested').metrics.hash],
+  ['h610-inner-a0123-manual',o=>o.paths[1].lengthMil+=0.5],
+  ['h610-inner-a0123-manual',o=>o.metrics.review.changed.push('M_DATA_A15')],
+  ['h610-inner-a0123-manual',o=>o.metrics.drc[3]--],
   ['selection',o=>o.visible.headless=true]
  ]){
   assert.throws(()=>checkpoints(k=>{const o=aggregate(k);if(k===name)change(o);return o}))
@@ -35,10 +40,13 @@ test('portable start page contains only the shipped examples, local page uses th
   assert.equal((p.match(/<li><b>\d/g)||[]).length,8)
  }
  assert.doesNotMatch(page,/replay\/|jialicuan|packages\//i)
- assert.equal(new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1])).size,5)
- assert.equal((local.match(/href="replay\//g)||[]).length,8)
+ assert.equal(new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1])).size,6)
+ assert.match(page,/demo\/acceptance\.html/)
+ assert.equal((local.match(/href="replay\//g)||[]).length,9)
  assert.match(local,/h610-contacts\/recorded\/index\.html/)
- assert.match(local,/h610-inner-a0123\/reports-auto\/inner-checked\.html/)
+ assert.match(local,/h610-inner-a0123\/review-auto\/inner-checked\.html/)
+ assert.match(local,/h610-inner-a0123\/review-auto\/inner-bank\.html/)
+ assert.match(local,/h610-inner-a0123\/review-manual\/inner-checked\.html/)
  assert.doesNotMatch(local,/h610-contacts\/verified/)
  assert.throws(()=>overview('../folder'))
 })

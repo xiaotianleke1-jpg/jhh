@@ -76,10 +76,16 @@ export function build(exe,packages,replay){
  write(binary,readFileSync(exe))
  assert.equal(sha(readFileSync(binary)),solverDigest)
  const env={...process.env,TMP:sandbox,TEMP:sandbox}
+ execute(process.execPath,['examples/acceptance.mjs'],{cwd:root,env})
+ const checks=readdirSync(sandbox).filter(n=>/^jhh-[a-zA-Z0-9]+$/.test(n)&&existsSync(join(sandbox,n,'checks.json')))
+ assert.equal(checks.length,1)
+ const report=join(sandbox,checks[0])
+ assert.deepEqual(JSON.parse(readFileSync(join(report,'checks.json'),'utf8')).map(t=>t.id),['repair','window','cross','assist','blocked'])
  execute(process.execPath,['examples/demo.mjs'],{cwd:root,env})
  const demos=readdirSync(sandbox).filter(n=>/^routemind-[a-zA-Z0-9]+$/.test(n))
  assert.equal(demos.length,1)
  execute(process.execPath,['solver/demo.mjs',binary,'demo'],{cwd:root,env})
+ write(join(root,'demo','acceptance.html'),readFileSync(join(report,'index.html')))
  for(const name of ['pair.html','repair.html'])write(join(root,'demo',name),readFileSync(join(sandbox,demos[0],name)))
  for(const name of readdirSync(join(root,'demo'))){
   const page=readFileSync(join(root,'demo',name),'utf8')

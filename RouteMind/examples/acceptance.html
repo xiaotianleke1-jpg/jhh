@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jhh · 布线案例验收</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f4f4;color:#102f3b;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1210px;margin:auto;padding:clamp(12px,3.4vw,44px)}
+header,.row,.tools,.key,#choice,#layers{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.tools{justify-content:space-between}
+header{border-bottom:1px solid #cedcd9;padding-bottom:16px}
+header b{font:700 26px Consolas,monospace;letter-spacing:-.06em;color:#08725e}
+header span{font-size:14px;font-weight:600}
+#score{font:600 15px Consolas,monospace;border-radius:40px;background:#d8f3e9;color:#126351;padding:6px 12px}
+h1{font-size:clamp(22px,3.3vw,38px);margin:23px 0 4px;line-height:1.3;letter-spacing:-.035em}
+p{margin:7px 0;color:#48606a}
+button{font:inherit;cursor:pointer;border-radius:7px;background:white;border:1px solid #d1dddf;color:#294959;text-align:left}
+button:hover{border-color:#087865}
+button[aria-pressed=true]{background:#096b60;border-color:#096b60;color:white}
+button:focus-visible{outline:3px solid #d59223;outline-offset:3px}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin:23px 0 20px}
+nav button{font-weight:650;padding:12px 15px}
+nav small{display:block;opacity:.88;font:13px/1.5 Consolas,monospace}
+section{padding:clamp(12px,2.1vw,26px);background:white;border:1px solid #d8e1e3;border-radius:14px}
+h2{font-size:clamp(19px,2.2vw,27px);margin:0;line-height:1.45}
+#lead{margin:4px 0 18px}
+.layout{display:grid;grid-template-columns:minmax(0,2.7fr) minmax(240px,1fr);align-items:start;gap:24px}
+.tools{padding:0 0 10px}
+#choice,#layers{gap:5px}
+.tools button{padding:5px 10px;font-size:14px}
+figure{margin:0;min-width:0}
+svg{display:block;width:100%;border-radius:10px;background-color:#092735;background-image:radial-gradient(#224051 1px,transparent 1px);background-size:16px 16px;aspect-ratio:2/1}
+.key{font-size:13px;color:#536977;padding-top:12px;gap:5px 18px}
+.key span:before{content:"";background:var(--color);vertical-align:middle;display:inline-block;width:15px;height:4px;margin-right:6px;border-radius:4px}
+aside{min-width:0}
+aside small,footer{color:#48616d;font-size:14px}
+#result{display:block;color:#08725e;font-weight:750;font-size:clamp(19px,2.1vw,26px);margin:2px 0 15px;letter-spacing:-.035em}
+dl{margin:0}dl div{border-top:1px solid #e5eaeb;padding:9px 0;display:flex;flex-wrap:wrap;gap:3px 10px;justify-content:space-between;font-size:14px}
+dt{color:#48616d}dd{margin:0;font-weight:650}
+#state{font:600 13px Consolas,monospace;display:inline-block;padding:6px 9px;margin-top:12px;color:#845021;background:#fff0d8;border-radius:5px}
+footer{margin-top:14px}
+code{display:block;padding:10px 14px;margin:6px 0;font-size:14px;color:#274b53;background:#e5eeee;border-radius:6px;overflow-wrap:anywhere;user-select:all}
+[hidden]{display:none!important}
+@media(max-width:815px){.layout{grid-template-columns:1fr;gap:12px}nav{grid-template-columns:repeat(3,1fr)}nav button{padding:8px 10px}nav button:only-child{grid-column:1/-1}}
+@media(max-width:495px){body{font-size:15px}nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}nav button:last-child:nth-child(odd){grid-column:1/-1}#state{font-size:12px}header{gap:6px}.row{gap:8px}#score{padding:4px 8px}}
+</style>
+<main>
+<header><div class="row"><b>jhh</b><span>PCB 设计助手　/　离线验收</span></div><div id="score"></div></header>
+<h1>查看每次布线改了什么</h1>
+<p>切换案例、图层和前后状态。图中线段来自本次运行的合成测试，尺寸单位为 mil。</p>
+<nav id="cases" aria-label="选择测试案例"></nav>
+<section>
+<h2 id="heading"></h2><p id="lead"></p>
+<div class="layout">
+<figure>
+<div class="tools"><div id="choice" aria-label="比较前后状态"></div><div id="layers" aria-label="筛选铜层"></div></div>
+<svg id="board" role="img" aria-label="信号线和障碍物的几何对比图"></svg>
+<figcaption class="key" id="key"></figcaption>
+</figure>
+<aside aria-live="polite"><small>实际结果</small><strong id="result"></strong><dl id="metrics"></dl><span id="state"></span></aside>
+</div>
+</section>
+<footer>在含有 examples 文件夹的目录复现当前案例<code id="cmd"></code>
+通过表示程序符合本例预期。仍须在嘉立创 EDA 中复核实际工程、设计规则和电气性能。<br>#嘉立创EDA AI生态热身赛</footer>
+</main>
+<script>
+const data=/*CASES*/
+const get=id=>document.getElementById(id)
+const el=(tag,text)=>{const t=document.createElement(tag);t.textContent=text;return t}
+const signal=['#61e6ba','#f5c269','#6fbafa','#e8adff']
+let active=0,layer=1,view=1
+function switcher(id,items,index,action){
+ const box=get(id);box.replaceChildren()
+ items.forEach((label,k)=>{
+  const b=el('button',label)
+  if(id==='cases')b.prepend(el('small','0'+(k+1)+' / '+data[k].id))
+  b.setAttribute('aria-pressed',String(k===index))
+  b.onclick=()=>{action(k);paint();get(id).children[k].focus({preventScroll:true})}
+  box.append(b)
+ })
+}
+function paint(){
+ const d=data[active],blocked=d.id==='blocked',pair=!!d.avoid
+ const [x,y,w,h]=d.size,svg=get('board')
+ const layers=d.id==='cross'?[0,...d.layers]:d.layers
+ const show=t=>t.via||t.layer===layer||!layer&&d.layers.includes(t.layer)
+ get('score').textContent=data.length+' / '+data.length+' PASS'
+ get('heading').textContent=d.info[1];get('lead').textContent=d.info[3]
+ get('cmd').textContent='node examples/acceptance.mjs '+d.id
+ get('result').textContent=d.info[2];get('state').textContent=d.status
+ switcher('cases',data.map(d=>d.info[0]),active,k=>{active=k;view=1;layer=data[k].id==='cross'?0:1})
+ switcher('choice',d.labels,view,k=>view=k)
+ switcher('layers',layers.map(n=>n===0?'合看':n===1?'顶层':n===2?'底层':'内层 '+n),layers.indexOf(layer),k=>layer=layers[k])
+ get('layers').hidden=layers.length===1
+ svg.setAttribute('viewBox',[x,y,w,h].join(' '))
+ svg.setAttribute('aria-label',d.info[1]+'，'+d.labels[view])
+ svg.replaceChildren()
+ function add(type,attrs){
+  const s=document.createElementNS('http://www.w3.org/2000/svg',type)
+  for(const k in attrs)s.setAttribute(k,attrs[k])
+  svg.append(s)
+ }
+ const flip=v=>2*y+h-v
+ const items=(view?d.after:d.before).filter(show).sort((a,b)=>Number(a.via)-Number(b.via)||a.signal-b.signal)
+ const color=t=>t.signal<0?'#668090':d.id==='cross'&&t.layer===2?'#f4c66d':signal[t.signal]
+ for(const t of items){
+  if(!t.via)add('line',{x1:t.a[0],x2:t.b[0],y1:flip(t.a[1]),y2:flip(t.b[1]),'stroke-linecap':'round',stroke:color(t),'stroke-width':t.r*2})
+  else for(const n of [1,.44])add('circle',{cx:t.a[0],cy:flip(t.a[1]),r:t.r*n,fill:n===1?'#f1b667':'#092735'})
+ }
+ for(const [u,v] of d.pads||[])add('rect',{x:u-5,y:flip(v)-5,width:10,height:10,fill:'#e9eeef'})
+ for(const [u,v,U,V] of d.avoid||[])add('rect',{x:u,y:flip(V),width:U-u,height:V-v,fill:'#fe694e66',stroke:'#ff876d','stroke-width':1.5})
+ const key=get('key')
+ key.replaceChildren()
+ const tag=(label,c)=>{const e=el('span',label);e.style.setProperty('--color',c);key.append(e)}
+ for(const net of d.nets){
+  const item=items.find(t=>t.net===net&&!t.via)
+  if(item)tag(net,color(item))
+ }
+ if(d.id==='cross'&&!layer&&view)tag('底层 SIG0','#f4c66d')
+ if(items.some(t=>t.via))tag('过孔','#d59a34')
+ if(items.some(t=>!t.via&&t.signal<0))tag('其他铜线','#668090')
+ if(pair)tag('指定避让区','#fd735b')
+ const list=get('metrics'),m=d.metrics
+ list.replaceChildren()
+ const row=(label,value)=>{const r=el('div','');r.append(el('dt',label),el('dd',value));list.append(r)}
+ if(blocked){row('避让框','占满可用高度');row('输出候选','否');row('拒绝原因',m.reason)}
+ else if(pair){row('改道网络',m.rerouted+' 条');row('每条线长',m.lengths[0].toFixed(3)+' mil');row('长度差',m.skewMil+' mil')}
+ else{
+  row('变更图元',m.changed+' 个');row('新增过孔',m.addedVias+' 个')
+  row('检查网络',d.nets.length+' 条')
+  if(d.id!=='repair')row('每条网的连通分量',m.partsBefore[0]+' → '+m.partsAfter[0])
+ }
+}
+paint()
+</script>
+</html>

@@ -69,6 +69,27 @@ export function checkpoints(read=aggregate){
  })
  assert.equal(q.maxDeviationMil,+Math.max(...deviations).toFixed(6))
  assert.ok(q.maxDeviationMil<=5&&q.gaps.betweenMil>=4&&q.gaps.toExistingMil>=4)
+ const avoided=read('h610-inner-a0123-manual'),m=avoided.metrics
+ assert.equal(avoided.variant,'quad-manual')
+ assert.equal(avoided.original,quad.original)
+ assert.equal(avoided.removed,quad.removed)
+ for(const k of ['status','source','sheets','controlSha256','transitions','drc','ratlines','routeChanged',
+  'formatErrors','netsChecked','unchanged','files','stale','vias','gaps','maxDeviationMil','spreadMil'])
+  assert.deepEqual(m[k],q[k],k)
+ assert.deepEqual([m.files,m.lines,m.formatErrors],[21,1592,1380])
+ assert.notEqual(m.isolatedSha256,q.isolatedSha256)
+ assert.deepEqual(m.avoid,[[8730,-10249,8770,-10225]])
+ assert.deepEqual(m.review,{changed:['M_DATA_A6'],zones:[{net:'M_DATA_A6',part:33,gapMil:13.9}]})
+ assert.equal(avoided.paths.length,32)
+ assert.equal(avoided.paths.reduce((sum,t)=>sum+t.segments,0),m.lines)
+ for(const [i,t] of quad.paths.entries()){
+  const match=avoided.paths[i]
+  if(t.net!=='M_DATA_A6')assert.deepEqual(match,t)
+  else{
+   assert.deepEqual(match,{...t,segments:t.segments+2,lengthMil:3071.594854})
+   assert.equal(t.lengthMil,3069.938)
+  }
+ }
  assert.equal(inner.original,numbered.links.source)
  assert.equal(inner.metrics.source,manual.metrics.source)
  assert.equal(inner.metrics.avoid.length,0)
@@ -91,10 +112,11 @@ export function checkpoints(read=aggregate){
 const reports={
  badge:'badge-full/live/matrix-board-checked.html',near:'badge-holes/live/hole-detour-checked.html',
  h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
- inner:'h610-inner-a0123/reports-auto/inner-checked.html',manual:'h610-inner-a23/reports-manual/inner-checked.html',
+ inner:'h610-inner-a0123/review-auto/inner-checked.html',manual:'h610-inner-a0123/review-manual/inner-checked.html',
+ preview:'h610-inner-a0123/review-auto/inner-bank.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
-const demos={pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
+const demos={accept:'acceptance.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
 export function overview(commit,local=false){
  assert.match(commit,/^[a-f0-9]{40}$/)
  const build=commit.slice(0,10),label='jhh-windows-x64-'+build

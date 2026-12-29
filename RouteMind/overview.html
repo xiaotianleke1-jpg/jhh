@@ -63,7 +63,7 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <div class="row"><div><h1>PCB 设计助手</h1>
 <p>可以检查和试修已有工程，尝试多层布线，也可以在你手动画板时只看选中的线和孔。</p></div>
 <!--local--><a class="cta" href="{{folder}}index.html">打开试用包指南 ↗</a><!--end-->
-<!--package--><a class="cta" href="#demo">先看离线演示 ↓</a><!--end--></div>
+<!--package--><a class="cta" href="{{accept}}">查看五个验收案例 ↗</a><!--end--></div>
 </div></header>
 <main>
 <section aria-label="三个目标">
@@ -90,7 +90,7 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <h3>可以在画板时随时检查选区</h3>
 <div class="metric">1 – 32 <small>个线段或过孔</small></div>
 <p>在可见的四层测试窗口里选中 3 段线和 1 个过孔，找到了 3 项相关报错。另在六层后台副本中选中 5 个对象，从 773 项报错中筛出 6 项。可核对孔距、线长并对比两次检查。</p>
-<!--local--><div class="links"><a href="{{pick}}">四层选区</a><a href="{{vias}}">六层选区</a><a href="{{manual}}">手动画框避让</a></div><!--end-->
+<!--local--><div class="links"><a href="{{pick}}">四层选区</a><a href="{{vias}}">六层选区</a><a href="{{preview}}">点选与框选预览</a><a href="{{manual}}">32 条线避让前后对照</a></div><!--end-->
 <!--package--><div class="links"><a href="{{pair}}">合成示例 · 查看差分线</a><a href="{{log}}">选区记录</a></div><!--end-->
 </article>
 </div>
@@ -99,7 +99,7 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <summary>展开六层板各轮报错数和测试条件</summary>
 <ol class="chain">{{steps}}</ol>
 <p>以上各轮飞线都为 0。改动建立在测试假设上，包含对锁定孔、测试点和局部铺铜变化的模拟确认。真实项目须由设计者逐项作出判断。</p>
-<p>六层内存试验使用另一份副本。仅移除四组共 32 条内存数据线的内层走线，保留扇出和过孔。重新布线、重铺、独立重开后，飞线从 32 条降至 0，另外 128 条内存网络长度未变。原有 1,064 项 PCB 报错仍在。单线偏离本组目标最多 4.525 mil，尚未做时序验证。另用两组 16 条线验证了人工避让。各次结果单独统计。</p>
+<p>六层内存试验使用另一份副本。仅移除四组共 32 条内存数据线的内层走线，保留扇出和过孔。重新布线、重铺、独立重开后，飞线从 32 条降至 0，另外 128 条内存网络长度未变。原有 1,064 项 PCB 报错仍在。单线偏离本组目标最多 4.525 mil，尚未做时序验证。在同一缺线副本上加一个 40 × 24 mil 避让框后重算，只有 M_DATA_A6 改道，铜边到红框最近 13.9 mil。打开对照页，点击“框 1”，勾选叠加自动方案即可看出变化。</p>
 </details>
 </section>
 <section class="panel" id="try"><h2>第一次使用</h2>
@@ -113,6 +113,7 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 </section>
 <section class="panel" id="demo">
 <h2>无需打开工程的离线演示</h2>
+<p><a href="{{accept}}">查看五个验收案例</a>　可切换前后状态、分层看走线，并观察避让空间不足时程序如何停止。</p>
 <p>下面是小型合成样例，用来熟悉界面。多层求解器基于 EasyEDA Agent 改进。演示不含用户工程，也不代表真实样板的生产表现。</p>
 <div class="links demo"><a href="{{repair}}">局部修复</a><a href="{{four}}">四层布线</a><a href="{{six}}">六层布线</a><a href="{{gaps}}">绕行和补长</a><a href="{{pair}}">差分线复核</a></div>
 </section>
