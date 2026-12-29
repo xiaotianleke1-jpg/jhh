@@ -9,12 +9,13 @@ import {runAgent} from '../skills/routemind/scripts/agent.mjs'
 import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
 import {sameOpenByte} from '../skills/routemind/scripts/pair-pours.mjs'
-const [original,root,summary,folder,variant]=process.argv.slice(2)
+const [original,root,summary,folder,variant,manualDir,...extra]=process.argv.slice(2)
 const out=folder==='-'?undefined:folder
-assert.ok(original&&root&&summary&&(!variant||['manual','multi','multi-manual','quad'].includes(variant)))
-const quad=variant==='quad',multi=quad||variant?.startsWith('multi'),manual=variant?.endsWith('manual')
-const avoid=manual?[multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
-const actual=manual?join(root,'manual'):root
+assert.ok(original&&root&&summary&&(!variant||['manual','multi','multi-manual','quad','quad-manual'].includes(variant)))
+const quad=variant?.startsWith('quad'),multi=quad||variant?.startsWith('multi'),manual=variant?.endsWith('manual')
+const avoid=manual?[quad?[8730,-10249,8770,-10225]:multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
+assert.ok(!extra.length&&(!manualDir||manual),'仅手动避让复核可指定独立的第二份采集目录')
+const actual=manual?(manualDir||join(root,'manual')):root
 const previous=json(new URL('../evidence/blank-boards.json',import.meta.url))
 const old=project(original)
 assert.equal(old.b.digest,previous.h610.source)
@@ -73,7 +74,7 @@ assert.equal(report.status,'HOLD')
 assert.equal(report.source,sha(src))
 assert.equal(report.isolatedSha256,sha(final.isolated))
 assert.deepEqual(report.jobs.map(t=>t.net).sort(),names.toSorted())
-assert.equal(report.lines,quad?1590:multi?(manual?958:948):(manual?563:557))
+assert.equal(report.lines,quad?(manual?1592:1590):multi?(manual?958:948):(manual?563:557))
 assert.equal(report.vias,0)
 assert.equal(report.tracksBefore+skip.size,old.b.inventory.LINE)
 assert.equal(report.viasBefore,old.b.inventory.VIA)
@@ -118,7 +119,11 @@ for(const g of report.groups??[report]){
  assert.ok(Math.abs(Math.max(...lengths)-Math.min(...lengths)-g.spreadMil)<1e-6)
 }
 if(manual){
- const oldJobs=json(join(root,'planned.json')).jobs,point=multi?[8535,-11223]:[8392,-10714]
+ const prior=join(root,'planned.json')
+ const before=json(existsSync(prior)?prior:join(root,'recheck.json'))
+ assert.equal(before.source,report.source)
+ assert.deepEqual(before.avoid,[])
+ const oldJobs=before.jobs,point=quad?[8750,-10237]:multi?[8535,-11223]:[8392,-10714]
  assert.deepEqual(plan.review.previous,report.jobs.flatMap(t=>{
   const before=oldJobs.find(q=>q.net===t.net)
   return JSON.stringify(before.path)===JSON.stringify(t.path)?[]:[{net:t.net,path:before.path}]
@@ -127,9 +132,14 @@ if(manual){
  assert.ok(distance(oldJobs)<1&&distance(report.jobs)>18)
  const [x,y,X,Y]=avoid[0],corners=[[x,y],[x,Y],[X,Y],[X,y]]
  const gaps=corners.map((p,i)=>distance(report.jobs,p,corners[(i+1)%4])-report.widthMil/2)
- assert.ok(Math.abs(Math.min(...gaps)-(multi?14.9:13.9))<1e-6)
- assert.equal(plan.review.zones[0].gapMil,multi?14.9:13.9)
- if(multi){
+ const expectedGap=multi&&!quad?14.9:13.9
+ assert.ok(Math.abs(Math.min(...gaps)-expectedGap)<1e-6)
+ assert.equal(plan.review.zones[0].gapMil,expectedGap)
+ if(quad){
+  assert.deepEqual(plan.review.previous.map(t=>t.net),['M_DATA_A6'])
+  assert.equal(plan.review.zones[0].net,'M_DATA_A6')
+  assert.equal(report.shiftMil,undefined)
+ }else if(multi){
   assert.equal(report.shiftMil,-48)
   const changed=report.jobs.filter(t=>JSON.stringify(t.path)!==JSON.stringify(oldJobs.find(q=>q.net===t.net).path))
   assert.deepEqual(changed.map(t=>t.net),names.slice(4,12))
@@ -138,6 +148,7 @@ if(manual){
 const {jobs,box,boundaries,contours,mounts,...metrics}=report
 if(quad){
  metrics.obstacles={contours:contours.length,shapedPads:mounts.length,slots:mounts.filter(t=>t.slot).length}
+ if(manual)metrics.review={changed:plan.review.previous.map(t=>t.net),zones:plan.review.zones}
  metrics.maxDeviationMil=+Math.max(...jobs.map(t=>Math.abs(t.lengthMil-report.groups.find(g=>g.nets.includes(t.net)).timing.targetMil))).toFixed(6)
 }
 if(boundaries)metrics.boundaries=boundaries.map(({points,...stats})=>stats)

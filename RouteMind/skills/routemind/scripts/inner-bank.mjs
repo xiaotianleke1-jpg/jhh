@@ -749,8 +749,60 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
   stale:pre.rows.filter(stale).length,tracksBefore:b.inventory.LINE,viasBefore:a.vias.length,pads:a.pads.length,
   files:a.files.size,netsChecked:lens.size,unchanged:lens.size-v.jobs.length}
 }
+// Reuse the same small, dependency-free functions in the offline review
+// and in tests. The canvas only selects a segment, never authors a route.
+export function pickInnerSegment(jobs,point,limit,nets){
+ let best
+ for(const [index,t] of jobs.entries()){
+  if(nets&&!nets.includes(t.net))continue
+  for(let k=1;k<t.path.length;k++){
+   const [x,y]=t.path[k-1],[u,v]=t.path[k],a=u-x,b=v-y
+   const fraction=Math.max(0,Math.min(1,((point[0]-x)*a+(point[1]-y)*b)/(a*a+b*b||1)))
+   const distance=Math.hypot(point[0]-x-a*fraction,point[1]-y-b*fraction)
+   if(distance<=limit&&(!best||distance<best.distance))best={index,part:k-1,distance}
+  }
+ }
+ return best
+}
+export function readInnerBox(text,bounds,used){
+ if(used.length>=4)throw Error('最多四个避让区，请先撤回一个。')
+ const values=text.trim().replaceAll('−','-').split(/\s*[,，]\s*|\s+/)
+ if(values.length!==4||!values.every(s=>/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)&&Number.isFinite(+s)))
+  throw Error('请输入两角的四个坐标，单位为 mil。')
+ const [x,y,u,v]=values.map(Number)
+ const box=[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)]
+ if(x===u||y===v)throw Error('避让框的宽和高都须大于零。')
+ if(box[0]<bounds[0]||box[1]<bounds[1]||box[2]>bounds[2]||box[3]>bounds[3])throw Error('避让框超出当前布线窗口。')
+ if(used.some(area=>area.every((v,i)=>v===box[i])))throw Error('已存在相同的避让框。')
+ return box
+}
+// Render a measurement only when its distance agrees with zoneReview.
+// For a parallel run prefer the centre of the facing edge over a corner.
+export function innerDimension(a,b,box,widthMil,gapMil){
+ const [x,y,X,Y]=box
+ const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2]
+ const onSegment=p=>{
+  const u=b[0]-a[0],v=b[1]-a[1]
+  const t=Math.max(0,Math.min(1,((p[0]-a[0])*u+(p[1]-a[1])*v)/(u*u+v*v||1)))
+  return [a[0]+t*u,a[1]+t*v]
+ }
+ const onBox=([u,v])=>[Math.min(X,Math.max(x,u)),Math.min(Y,Math.max(y,v))]
+ const pairs=[mid([x,y],[X,Y]),[x,y],[X,y],[X,Y],[x,Y]].map(p=>{
+  const center=onSegment(p)
+  return [center,onBox(center)]
+ })
+ pairs.push([a,onBox(a)],[b,onBox(b)])
+ for(const [center,edge] of pairs){
+  const dx=edge[0]-center[0],dy=edge[1]-center[1],len=Math.hypot(dx,dy)
+  if(len>widthMil/2&&Math.abs(len-widthMil/2-gapMil)<=1e-6){
+   return {copper:[center[0]+widthMil*dx/(2*len),center[1]+widthMil*dy/(2*len)],edge}
+  }
+ }
+}
 export function innerPage(report,context,review){
  const value=JSON.stringify({...report,context,review}).replaceAll('<','\\u003c')
  return readFileSync(new URL('./inner-bank.html',import.meta.url),'utf8')
-  .replace('/*ANCHORS*/',()=>blockedAnchors.toString()).replace('/*DATA*/',()=>value)
+  .replace('/*ANCHORS*/',()=>blockedAnchors.toString()).replace('/*PICK*/',()=>pickInnerSegment.toString())
+  .replace('/*BOX*/',()=>readInnerBox.toString()).replace('/*DIM*/',()=>innerDimension.toString())
+  .replace('/*DATA*/',()=>value)
 }

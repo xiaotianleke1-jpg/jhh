@@ -19,7 +19,10 @@ button[aria-pressed=true],#save{background:#006864;color:white}button:disabled{o
 #comparison{border-top:1px solid #d8e1e6;margin-top:12px;padding-top:10px}
 label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 #widths{color:#794000;overflow-wrap:anywhere}#nets button{min-width:0;overflow-wrap:anywhere}
-#pin,#zones{overflow-wrap:anywhere;font-family:Consolas,monospace}#hint{color:#995010}#pin{padding:10px;background:#f5f7fa;border-radius:8px}
+#pin,#zones,#bounds,#location{overflow-wrap:anywhere;font-family:Consolas,monospace}#hint,#boxHelp{color:#995010}#pin{padding:10px;background:#f5f7fa;border-radius:8px}
+#coords{font:16px/1.6 Consolas,monospace;min-width:0;width:min(100%,370px);padding:6px 10px;border:1px solid #87a4ad;border-radius:6px}
+#coords[aria-invalid=true]{border-color:#b04225}#bounds{font-size:14px;color:#396075}
+#stats div,#view>div{min-width:0;overflow-wrap:anywhere}canvas{cursor:pointer}
 @media(max-width:850px){main{padding:9px}#view{grid-template-columns:1fr}#stats{grid-template-columns:1fr 1fr}#nets{grid-template-columns:repeat(2,1fr)}#nets button{display:block;font-size:13px}#nets span{display:block}}
 </style>
 <main><header><small>jhh　/　内存数据线　 ·　HOLD</small><h1 id="title"></h1><p id="result"></p><div id="stats"></div><p id="warning"></p></header>
@@ -37,6 +40,12 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 <section id="manual"><h2>修改布线避让区</h2>
 <p>开启框选后在图上拖动，最多四处。所有组的新线铜边距红框至少 12 mil，原有铜线保持原位。导出请求后在同一输入上重新计算，图中路径为上次试算结果。</p>
 <div class="row"><button id="draw" aria-pressed="false">框选避让区</button><button id="undo">撤回一个</button><button id="clear">清除全部</button></div>
+<form id="byCoord" autocomplete="off">
+<label for="coords">或输入两个对角点的坐标（x1, y1, x2, y2，单位为 mil）</label>
+<div class="row"><input type="text" id="coords" maxlength="120" spellcheck="false" aria-describedby="bounds boxHelp" placeholder="x1, y1, x2, y2">
+<button id="addBox" type="submit">添加避让框</button><button id="cancelEntry" type="button">清空输入</button></div>
+<div id="bounds"></div><div id="boxHelp" role="status"></div>
+</form>
 <div id="zones"></div><p id="hint" role="status"></p>
 <label><input id="fixed" type="checkbox"> 已对照图纸确认全部所列组的引脚、通道标识和锁定原因，允许在副本中接到现有过孔。</label>
 <label><input id="timing" type="checkbox"> 已核对选通极性和长度依据，理解平面长度不能代替时序验证。</label>
@@ -46,6 +55,9 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 <script>
 const d=/*DATA*/,job=d.jobs,verified=!!d.isolatedSha256
 const blockedAnchors=/*ANCHORS*/
+const pickInnerSegment=/*PICK*/
+const readInnerBox=/*BOX*/
+const innerDimension=/*DIM*/
 const anchors=job.map(t=>({net:t.net,ends:[t.path[0],t.path.at(-1)]}))
 const blocked=()=>blockedAnchors(anchors,zones,d.widthMil)
 const $=id=>document.getElementById(id),put=(id,t)=>$(id).textContent=t
@@ -63,12 +75,13 @@ put('widths',widths.size?'保留原有顶层扇出，仅在已有过孔处换层
 put('obstacles',(d.mounts?.length?'核对了 '+d.mounts.length+' 个异形通孔焊盘及钻孔，图中以保守外接圆表示。':'')+
  (d.contours?.length?'橙色标出 '+d.contours.length+' 个内层避让轮廓（'+[...new Set(d.contours.map(t=>t.kind))].join('、')+'），新线铜边至少避开 '+d.contours[0].clearanceMil+' mil。':''))
 const canvas=$('board'),ctx=canvas.getContext('2d'),zones=d.avoid.slice()
-let selected=-1,focus=false,part=0,box=d.box,drawing=false,start=null,preview=null,project,back
+let selected=-1,focus=false,part=0,box=d.box,drawing=false,start=null,preview=null,project,back,pointOfInterest
 put('title',d.group+'　'+d.from+' → '+d.to+(verified?' · 复检记录':' · 试算预览'))
 put('result',verified?'独立重开后飞线 '+d.ratlines[0]+' → '+d.ratlines.at(-1)+'，PCB 报错 '+d.drc[0]+' → '+d.drc.at(-1)+'。保留 '+d.formatErrors+' 项格式错误，单独统计。':'尚未重铺或原生复检。可点击网名核对整条路径。')
 for(const [key,val] of [['内层 ID / 线宽',d.layer+' / '+d.widthMil+' mil'],d.groups?['字节组 / 数据线',groups.length+' / '+job.length]:['目标长度 · mil',fmt(d.timing.targetMil)],[d.groups?'最大组内极差 · mil':'组内极差 · mil',fmt(d.spreadMil)],['线段 / 新过孔',d.lines+' / 0']]){
  const e=document.createElement('div'),b=document.createElement('b');e.textContent=key;b.textContent=val;e.append(b);$('stats').append(e)
 }
+put('bounds','窗口范围　X '+d.box[0]+' 至 '+d.box[2]+'，Y '+d.box[1]+' 至 '+d.box[3]+' mil')
 put('warning',(d.risk.channel?'器件存在通道标识差异。':'')+(d.risk.reversedStrobe?'选通对正负标志与网名后缀相反，保留原设置。':'')+(d.risk.locked?'原有锁定图元均保留。':'')+'须核实引脚对应、信号回流、耦合、阻抗和时序。此副本不能直接投产。')
 put('basis',groups.map(g=>g.group+' 以 '+g.strobe.name+' 的平均平面长度 '+fmt(g.timing.strobeMil)+' mil 为参考。同通道 '+g.timing.peers.length+' 组数据线相对选通的长度差中位数为 '+fmt(g.timing.offsetMil)+' mil，目标 '+fmt(g.timing.targetMil)+' mil，组内极差 '+fmt(g.spreadMil)+' mil。').join('\n')+'\n各组独立计算，试算容差 ±'+d.toleranceMil+' mil。未计入过孔、封装或介质传播延时。')
 put('evidence','新线之间最小净距 '+fmt(d.gaps.betweenMil)+' mil。至已建模的原有走线、孔和异网焊盘最小净距 '+fmt(d.gaps.toExistingMil)+' mil。'+(verified?'核对 '+d.netsChecked+' 条内存网络，另外 '+d.unchanged+' 条原生长度未变。':'仍须通过原生间距检查。'))
@@ -95,14 +108,14 @@ if(d.review){
  for(const [i,v] of (d.review.zones||[]).entries()){
   const b=document.createElement('button')
   b.textContent='框 '+(i+1)+' · '+v.net+' · 净距 '+fmt(v.gapMil)+' mil'
-  b.onclick=()=>{selected=job.findIndex(t=>t.net===v.net);active=d.groups?groupOf(job[selected]):null;part=v.part;boundary=null;focus=true;zoneIndex=i;paint()}
+  b.onclick=()=>{selected=job.findIndex(t=>t.net===v.net);active=d.groups?groupOf(job[selected]):null;part=v.part;boundary=null;pointOfInterest=null;focus=true;zoneIndex=i;paint()}
   $('distances').append(b)
  }
 }
 function paint(){
  const t=job[selected],zoom=focus&&t
- const tag=zoom?t.path[part]:null
- box=zoom?[tag[0]-175,tag[1]-116,tag[0]+175,tag[1]+116]:d.box
+ const tag=t?.path[part],origin=pointOfInterest||tag
+ box=zoom?[origin[0]-175,origin[1]-116,origin[0]+175,origin[1]+116]:d.box
  if(zoneIndex>=0){
   const [a,b,c,e]=d.avoid[zoneIndex],x=(a+c)/2,y=(b+e)/2
   const gap=d.review.zones[zoneIndex].gapMil+d.widthMil
@@ -117,7 +130,7 @@ function paint(){
  const w=canvas.width=Math.max(720,Math.round(canvas.clientWidth*2)),h=canvas.height=Math.round(w/1.5)
  const [x,y,X,Y]=box,k=.95*Math.min(w/(X-x),h/(Y-y)),mx=(x+X)/2,my=(y+Y)/2
  project=([a,b])=>[w/2+k*(a-mx),h/2-k*(b-my)]
- back=e=>{const rect=canvas.getBoundingClientRect();return [mx+((e.clientX-rect.left)/rect.width-.5)*w/k,my-((e.clientY-rect.top)/rect.height-.5)*h/k].map((v,i)=>+Math.min(d.box[i+2],Math.max(d.box[i],v)).toFixed(2))}
+ back=(e,clamp=true)=>{const rect=canvas.getBoundingClientRect();return [mx+((e.clientX-rect.left)/rect.width-.5)*w/k,my-((e.clientY-rect.top)/rect.height-.5)*h/k].map((v,i)=>clamp?Math.min(d.box[i+2],Math.max(d.box[i],+v.toFixed(2))):v)}
  ctx.lineCap='round';ctx.lineJoin='round'
  const path=(pts,color,size)=>{ctx.strokeStyle=color;ctx.lineWidth=Math.max(size*k,1);ctx.beginPath();ctx.moveTo(...project(pts[0]));for(const p of pts.slice(1))ctx.lineTo(...project(p));ctx.stroke()}
  const disc=(p,size,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(...project(p),k*size/2,0,Math.PI*2);ctx.fill()}
@@ -135,14 +148,14 @@ function paint(){
  }
  ctx.globalAlpha=1
  if($('overlay').checked&&prior.size){
-  ctx.setLineDash([9,7])
+  ctx.save();ctx.setLineDash([16,11]);ctx.lineCap='butt'
   for(const [net,pts] of prior){
    if(t&&t.net!==net||boundary&&!boundary.nets.includes(net)||active&&!active.nets.includes(net))continue
-   path(pts,'#ffffffb8',1.25)
+   path(pts,'#ffffffca',Math.min(1.25,5/k))
   }
-  ctx.setLineDash([])
+  ctx.restore()
  }
- if(zoom){path(t.path.slice(part,part+2),'#fff',1.8);disc(tag,3,'#fff')}
+ if(t){path(t.path.slice(part,part+2),'#fff',1.8);disc(tag,3,'#fff')}
  if(boundary){
   path(boundary.points,'#fff',.65)
   for(const p of boundary.points)disc(p,1.6,'#fff')
@@ -151,9 +164,28 @@ function paint(){
   const [u,v]=project([z[0],z[3]]),w=(z[2]-z[0])*k,h=(z[3]-z[1])*k
   ctx.fillStyle='rgba(251,95,85,.33)';ctx.fillRect(u,v,w,h);ctx.strokeStyle='#ff675f';ctx.lineWidth=3;ctx.strokeRect(u,v,w,h)
  }
- put('location',zoom?'第 '+(part+1)+' / '+(t.path.length-1)+' 段　'+tag.join(', ')+' → '+t.path[part+1].join(', ')+' mil':'内层 ID '+d.layer+'　·　点击网名高亮，放大后可逐段定位。')
+ if(zoneIndex>=0){
+  const gap=d.review.zones[zoneIndex].gapMil,mark=innerDimension(tag,t.path[part+1],d.avoid[zoneIndex],d.widthMil,gap)
+  if(mark){
+   const [a,b]=project(mark.copper),[c,e]=project(mark.edge),angle=Math.atan2(e-b,c-a)
+   const dx=Math.sin(angle)*8,dy=-Math.cos(angle)*8
+   ctx.save();ctx.strokeStyle='#ffda6e';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,e)
+   for(const [u,v] of [[a,b],[c,e]]){ctx.moveTo(u-dx,v-dy);ctx.lineTo(u+dx,v+dy)}
+   ctx.stroke()
+   const label='铜边净距 '+fmt(gap)+' mil',px=Math.ceil(14*w/canvas.clientWidth)
+   ctx.font='600 '+px+'px "Microsoft YaHei",sans-serif'
+   const span=ctx.measureText(label).width,offset=.5*px
+   const tx=Math.max(2*offset,Math.min(w-span-2*offset,(a+c)/2+offset*1.5))
+   let ty=(b+e)/2
+   if(Math.abs(e-b)<Math.abs(c-a))ty+=ty>h/2?-px*1.4:px*1.4
+   ty=Math.max(px,Math.min(h-px,ty))
+   ctx.fillStyle='#0a2131ef';ctx.fillRect(tx-offset,ty-px*.8,span+px,px*1.6)
+   ctx.fillStyle='#ffda6e';ctx.textBaseline='middle';ctx.fillText(label,tx,ty);ctx.restore()
+  }
+ }
+ put('location',t?t.net+'　第 '+(part+1)+' / '+(t.path.length-1)+' 段　'+tag.join(', ')+' → '+t.path[part+1].join(', ')+' mil':'内层 ID '+d.layer+'　·　点击亮色走线选中最近一段，或点网名高亮，再放大查看细节。')
  put('current',active?active.strobe.name+' · 目标 '+fmt(active.timing.targetMil)+' mil · 极差 '+fmt(active.spreadMil)+' mil':d.groups?'显示全部网络，避让区对所有组生效。':'')
- put('pin',t?groupOf(t).group+'　'+t.source+' → '+t.via+' → '+t.dest+'。'+(t.path.length-1)+' 段，补长弯 '+t.jogs+' 处。与本组目标相差 '+fmt(t.lengthMil-groupOf(t).timing.targetMil)+' mil。':'选择一条网络，查看起止引脚、过孔和长度。')
+ put('pin',t?t.net+' · '+groupOf(t).group+'　'+t.source+' → '+t.via+' → '+t.dest+'。'+(t.path.length-1)+' 段，补长弯 '+t.jogs+' 处。与本组目标相差 '+fmt(t.lengthMil-groupOf(t).timing.targetMil)+' mil。':'各线相对本组目标的最大绝对偏差为 '+fmt(Math.max(...job.map(q=>Math.abs(q.lengthMil-groupOf(q).timing.targetMil))))+' mil。组内极差取最长线减最短线。')
  if(t&&widths.has(t.net))$('pin').append(' '+widthText(widths.get(t.net))+'。')
  if(boundary){
   put('location',boundary.nets.map((n,i)=>n+' 第 '+(boundary.parts[i]+1)+' 段').join(' 与 ')+'，铜边净距 '+fmt(boundary.gapMil)+' mil。白线连接两条走线的中心线。')
@@ -172,12 +204,15 @@ for(const [i,j] of job.entries()){
  const e=document.createElement('button'),name=document.createElement('span')
  name.textContent=j.net;e.style.setProperty('--color',colors[i]);e.append(name,document.createTextNode(fmt(j.lengthMil)))
  if(prior.has(j.net))e.dataset.change='yes'
- e.onclick=()=>{selected=i;part=0;focus=false;boundary=null;zoneIndex=-1;paint()};$('nets').append(e)
+ e.onclick=()=>{selected=i;part=0;focus=false;boundary=null;zoneIndex=-1;pointOfInterest=null;paint()};$('nets').append(e)
 }
-$('all').onclick=()=>{selected=-1;focus=false;boundary=null;zoneIndex=-1;paint()};$('zoom').onclick=()=>{focus=true;part=0;zoneIndex=-1;paint()}
-$('prev').onclick=()=>{part--;zoneIndex=-1;paint()};$('next').onclick=()=>{part++;zoneIndex=-1;paint()}
+$('all').onclick=()=>{selected=-1;focus=false;boundary=null;zoneIndex=-1;paint()};$('zoom').onclick=()=>{focus=true;zoneIndex=-1;paint()}
+$('prev').onclick=()=>{part--;zoneIndex=-1;pointOfInterest=null;paint()};$('next').onclick=()=>{part++;zoneIndex=-1;pointOfInterest=null;paint()}
+function disarm(){
+ $('fixed').checked=$('timing').checked=$('widthConfirm').checked=false;$('save').disabled=true
+}
 function reset(){
- $('fixed').checked=$('timing').checked=$('widthConfirm').checked=false;$('save').disabled=true;$('undo').disabled=$('clear').disabled=!zones.length
+ disarm();$('undo').disabled=$('clear').disabled=!zones.length
  put('zones',zones.map(z=>z.join(', ')).join('　/　')||'未设置避让区')
  const changed=JSON.stringify(zones)!==JSON.stringify(d.avoid)
  $('comparison').hidden=!d.review||changed
@@ -186,13 +221,46 @@ function reset(){
  put('hint',conflicts.length?'避让框过于靠近固定端点 '+conflicts.join('、')+'。请撤回并重新框选。':changed?'避让区已修改，需重新计算。':'')
  paint()
 }
-$('draw').onclick=()=>{drawing=!drawing;$('draw').setAttribute('aria-pressed',String(drawing));canvas.style.touchAction=drawing?'none':'pan-y';canvas.style.cursor=drawing?'crosshair':'default'}
+$('draw').onclick=()=>{drawing=!drawing;$('draw').setAttribute('aria-pressed',String(drawing));canvas.style.touchAction=drawing?'none':'pan-y';canvas.style.cursor=drawing?'crosshair':'pointer'}
 $('undo').onclick=()=>{zones.pop();reset()};$('clear').onclick=()=>{zones.length=0;reset()}
+canvas.onclick=e=>{
+ if(drawing||start||preview)return
+ const r=canvas.getBoundingClientRect()
+ const unit=Math.max((box[2]-box[0])/r.width,(box[3]-box[1])/r.height)/.95
+ const hit=pickInnerSegment(job,back(e,false),Math.max(6*unit,d.widthMil/2),boundary?.nets??active?.nets)
+ if(!hit)return
+ selected=hit.index;part=hit.part;boundary=null;zoneIndex=-1
+ pointOfInterest=back(e,false)
+ if(d.groups)active=groupOf(job[selected])
+ paint()
+}
+const coords=$('coords')
+coords.oninput=()=>{
+ disarm();coords.removeAttribute('aria-invalid')
+ put('boxHelp',coords.value.trim()?'坐标尚未添加。请先添加避让框或清空输入，再确认导出。':'')
+}
+$('cancelEntry').onclick=()=>{coords.value='';coords.oninput()}
+$('byCoord').onsubmit=e=>{
+ e.preventDefault()
+ if(verified||start)return
+ disarm()
+ try{zones.push(readInnerBox(coords.value,d.box,zones))}
+ catch(error){coords.setAttribute('aria-invalid','true');put('boxHelp',error.message);return}
+ coords.value='';coords.oninput();reset()
+}
 canvas.onpointerdown=e=>{if(!verified&&drawing&&zones.length<4){start=back(e);canvas.setPointerCapture(e.pointerId)}}
 canvas.onpointermove=e=>{if(start){const [x,y]=start,[u,v]=back(e);preview=[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)];paint()}}
-canvas.onpointerup=e=>{if(!start)return;canvas.onpointermove(e);if(preview[2]>preview[0]&&preview[3]>preview[1])zones.push(preview);start=preview=null;reset()}
+canvas.onpointerup=e=>{
+ if(!start)return
+ canvas.onpointermove(e)
+ let error=''
+ try{zones.push(readInnerBox(preview.join(','),d.box,zones))}
+ catch(e){error=e.message}
+ start=preview=null;reset()
+ if(error)put('hint',error+' '+$('hint').textContent)
+}
 canvas.onpointercancel=()=>{start=preview=null;reset()}
-const ready=()=>!verified&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!widths.size||$('widthConfirm').checked)
+const ready=()=>!verified&&!start&&!coords.value.trim()&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!widths.size||$('widthConfirm').checked)
 $('fixed').onchange=$('timing').onchange=$('widthConfirm').onchange=()=>{$('save').disabled=!ready()}
 $('save').onclick=()=>{
  if(!ready()||$('save').disabled)return

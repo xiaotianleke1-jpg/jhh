@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fanoutWidths,innerTicket,checkInnerTicket,innerClearance,innerPage} from '../skills/routemind/scripts/inner-bank.mjs'
+import {fanoutWidths,innerTicket,checkInnerTicket,innerClearance,innerPage,pickInnerSegment,readInnerBox,innerDimension} from '../skills/routemind/scripts/inner-bank.mjs'
 import {turnOrders,turnPartition,turnProfile} from '../skills/routemind/scripts/inner-turn.mjs'
 import {throughObstacle,mountPath,innerGuard} from '../skills/routemind/scripts/inner-mounts.mjs'
 import {padRegions} from '../skills/routemind/scripts/pour-region.mjs'
@@ -12,6 +12,45 @@ const link=(net,at,to)=>({net,at,drill:{r:3},pad:{a:to,b:to,center:to,r:4},path:
 const blank={shapes:[],features:[],guards:[],arcs:[]}
 const line=(a,b,net)=>({a,b,net,layer:15,r:2})
 
+test('hit testing chooses finite segments, respects group filters and keeps stable endpoint ties',()=>{
+ const paths=[{net:'P',path:[[1,1],[7,1],[10,4]]},{net:'N',path:[[1,3],[6,3]]}]
+ assert.deepEqual(pickInnerSegment(paths,[8,2],1),{index:0,part:1,distance:0})
+ assert.deepEqual(pickInnerSegment(paths,[7,1],1),{index:0,part:0,distance:0})
+ assert.equal(pickInnerSegment(paths,[5,2.8],2).index,1)
+ assert.equal(pickInnerSegment(paths,[5,2.8],2,['P']).index,0)
+ assert.equal(pickInnerSegment(paths,[10,4],1,['N']),undefined)
+ assert.equal(pickInnerSegment(paths,[5,2.8],2,[]),undefined)
+ assert.equal(pickInnerSegment(paths,[12,6],2),undefined)
+ assert.equal(pickInnerSegment(paths,[-1,1],2).distance,2)
+})
+test('coordinate entry accepts Chinese punctuation in either corner order and rejects ambiguous boxes',()=>{
+ const bounds=[8700,-10300,8800,-10200],area=[8730,-10249,8770,-10225]
+ const parse=(str,used=[])=>readInnerBox(str,bounds,used)
+ const raw=' 8770， −10225, 8730.00  -10249 '
+ assert.deepEqual(parse(raw),area)
+ assert.deepEqual(parse(bounds.join(',')),bounds)
+ assert.deepEqual(parse('8730.25 -10249 8770.5 -10225'),[8730.25,-10249,8770.5,-10225])
+ for(const bad of ['',',8730 -10249 8770 -10225','8730,, 8770 -10225','8730 -10249 8770 -10225,',
+  '8730 -10249 8770 -10225mm','8.73e3 -10249 8770 -10225','8730 -10249 NaN -10225',
+  '8730 -10249 8730 -10225','8730 -10225 8770 -10225','8600 -10249 8770 -10225','8730 -10249 8770 -10190'])
+  assert.throws(()=>parse(bad))
+ assert.throws(()=>parse(raw,[area]),/相同/)
+ assert.throws(()=>parse(raw,Array(4).fill(bounds)),/四个/)
+ const html=innerPage({jobs:[]},[])
+ assert.doesNotMatch(html,/\/\*(?:PICK|BOX|DATA|ANCHORS|DIM)\*\//)
+ assert.match(html,/readInnerBox\(coords\.value,d\.box,zones\)/)
+ assert.match(html,/!coords\.value\.trim\(\)/)
+})
+
+test('zone dimension touches the copper edge and refuses inconsistent or stale clearances',()=>{
+ const box=[8730,-10249,8770,-10225]
+ const mark=innerDimension([8715,-10265],[8971,-10265],box,4.2,13.9)
+ assert.deepEqual(mark,{edge:[8750,-10249],copper:[8750,-10262.9]})
+ assert.equal(innerDimension([8715,-10265],[8971,-10265],box,4.2,16),undefined)
+ assert.deepEqual(innerDimension([2,2],[2,7],[6,4,9,8],2,3),{copper:[3,6],edge:[6,6]})
+ assert.deepEqual(innerDimension([0,0],[3,4],[6,8,8,10],2,4),{copper:[3.6,4.8],edge:[6,8]})
+ assert.equal(innerDimension([0,0],[1,0],[0,0,1,1],2,0),undefined)
+})
 test('fanout transition must be uniform, confined to the via, and accepted by both width rules',()=>{
  const all={A:[{r:2.45,layer:1},{r:2.45,layer:1},{via:true,r:8}],B:[{r:2.1,layer:1}]}
  const result=(shapes=all,rule={},track={})=>fanoutWidths(['A','B'],shapes,4.2,
