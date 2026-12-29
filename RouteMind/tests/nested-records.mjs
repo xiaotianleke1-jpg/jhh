@@ -1,5 +1,6 @@
 // Replays local offline sessions. Only aggregate metrics belong in Git.
 import assert from 'node:assert/strict'
+import {savedManifestMatches} from './nested-manifest.mjs'
 import {existsSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {json,project,write} from '../skills/routemind/scripts/agent-host.mjs'
@@ -25,7 +26,9 @@ const {p:fixed,data:retained}=session('retained'),{p:end,data:last}=session('pou
 const saved=project(join(root,'rebuild')),raw=json(join(root,'rebuild','repour.json'))
 const request=json(join(root,'selected.json')),expected=json(join(root,'recheck.json'))
 assert.equal(b.digest,previous.metrics.hash)
-for(const q of [fixed,saved,end]){
+assert.equal(saved.schematic.digest,sch.digest)
+assert.ok(savedManifestMatches(p.meta,saved.meta))
+for(const q of [fixed,end]){
  assert.equal(q.schematic.digest,sch.digest)
  assert.ok(q.meta===p.meta)
 }

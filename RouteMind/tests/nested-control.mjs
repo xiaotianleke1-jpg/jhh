@@ -1,6 +1,7 @@
 // Compare a second, unedited repour with the same-engine trial.
 // This is a diagnostic attribution test, not permission to accept changes.
 import assert from 'node:assert/strict'
+import {savedManifestMatches} from './nested-manifest.mjs'
 import {readdirSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {project,write,json} from '../skills/routemind/scripts/agent-host.mjs'
@@ -22,7 +23,8 @@ const before=open(join(checked,'source')),trial=open(join(checked,'poured')),aft
 const raw=json(join(control,'rebuild','repour.json')),saved=project(join(control,'rebuild'))
 const {candidate}=isolatePours(before.p.src,saved.src,raw,true,true,true)
 assert.ok(candidate===after.p.src&&trial.p.b.digest===verified.repourCheck.hash&&before.p.b.digest===verified.source)
-for(const q of [saved,trial.p,after.p])assert.ok(q.schematic.digest===before.p.schematic.digest&&q.meta===before.p.meta)
+assert.ok(saved.schematic.digest===before.p.schematic.digest&&savedManifestMatches(before.p.meta,saved.meta))
+for(const q of [trial.p,after.p])assert.ok(q.schematic.digest===before.p.schematic.digest&&q.meta===before.p.meta)
 const parents=[before.data.net.value.target,raw.value.target,after.data.net.value.target,trial.data.net.value.target].map(t=>t.parentProjectUuid)
 assert.ok(parents.every(Boolean)&&new Set(parents).size===4)
 for(const state of [raw.value.before,raw.value.after]){

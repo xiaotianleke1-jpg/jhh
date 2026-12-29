@@ -39,9 +39,25 @@ node --max-old-space-size=6144 $agent $board --request 'D:/Reviews/jhh-nested-dr
 
 第二组的两个过孔彼此也有一项间距冲突。SSD2 的 76 和 77 两个同心非金属化孔仍保留。原生检查没有单独列出这对孔，因此钻孔重叠对数和孔距报错数需要分别查看。
 
-复算需要保留四个独立会话的本地记录。仓库只包含[试验摘要](evidence/h610-nested.json)。
+### 试修与重铺对照
+
+用相同的嘉立创版本、板图、原理图及 162 条测量网络做对照。表中的“额外光绘变化”指剔除已核对的过孔曝光、解析光圈号并消除生成时间戳后，其余铜层指令与原板不同的层数。
+
+| 路径 | PCB 报错 | 飞线 | 额外光绘变化 | 用途 |
+| --- | ---: | ---: | ---: | --- |
+| 原板 | 777 | 0 | 0 | 输入 |
+| 原板仅重铺 | 777 | 0 | 0 | 单独对照，21 份制版输出规范化后均相同 |
+| 省去三个锁定过孔，保留原有铺铜 | 773 | 0 | 0 | retained，待设计者复核 |
+| 省去同样三个过孔，再重铺 | 773 | 0 | 6 | 拦截，不采用 |
+
+保留原铺铜的副本中，孔距报错从 776 降到 772，另有一项网表错误和 1,380 项格式错误。过孔从 6,640 个降到 6,637 个，金属化钻孔从 7,796 个降到 7,793 个。32,427 段走线保持不变。重铺对照中，层 2、16、17、18 出现不同的轮廓有向边。层 1 和 15 也有指令差异。只比较规则检查的报错数会漏掉这些差异。一次对照无法说明嘉立创内部算法改变边界的原因。
+
+原板、保留铺铜、改孔后重铺、重开共四份独立会话记录，其中原板和保留铺铜记录来自前一轮采集。回放时重新核对源文件、原理图、组选择、网表和板图摘要。未改孔的另两份独立会话用于分析重铺本身的影响。嘉立创保存中间工程时会更改清单格式，因此另行核对工程关联和配置转换。两个重开结果仍沿用原清单。仓库仅提供[试修摘要](evidence/h610-nested.json)及[未改孔对照](evidence/h610-nested-control.json)。
+
+复算时传入本地记录根目录。下面的 `checked` 包含试修的四个会话，其同级目录 `unchanged` 包含未改孔重铺及重开会话。
 
 ```powershell
 node --test tests/nested-drills.test.mjs
-node --max-old-space-size=6144 tests/nested-records.mjs 'D:/Reviews/drills' 'evidence/h610-nested.json'
+node --max-old-space-size=6144 tests/nested-records.mjs 'D:/Reviews/checked' 'evidence/h610-nested.json'
+node --max-old-space-size=6144 tests/nested-control.mjs 'D:/Reviews' 'evidence/h610-nested-control.json'
 ```

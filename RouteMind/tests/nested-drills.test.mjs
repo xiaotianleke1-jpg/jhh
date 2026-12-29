@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {savedManifestMatches} from './nested-manifest.mjs'
 import assert from 'node:assert/strict'
 import {board,via,line} from '../examples/fixtures.mjs'
 import {sha,parseBoard} from '../skills/routemind/scripts/copper.mjs'
@@ -87,4 +88,23 @@ test('review page embeds an inert payload and disables export by default',()=>{
  const html=nestedPage({...plan,blocked:[{reason:'</script><img src=x>'}]})
  assert.ok(!html.includes('<img src=x>')&&html.includes('id="save" disabled'))
  assert.ok(html.includes('jhh-nested-drills.json'))
+})
+test('allow offline serialization changes in the intermediate manifest only, preserving board and default sheet bindings',()=>{
+ const a={default_sheet:'',config:'{"type":"META"}||{"defaultSheet":"page"}|',profile:{
+  pcbs:{board:{uuid:'board',board:'b1',title:'PCB',zIndex:null,version:'1',updateTime:11}},
+  schematics:{drawing:{uuid:'drawing',board:'b1',version:'1',updateTime:11}},owner:{uuid:'upstream',nickname:'example'}}}
+ const c=structuredClone(a)
+ c.config={defaultSheet:'page',settings:{}}
+ c.default_sheet='page'
+ c.profile.owner={uuid:'offline'}
+ c.profile.pcbs.board.version='2'
+ delete c.profile.pcbs.board.zIndex
+ c.profile.simulations={}
+ const check=t=>savedManifestMatches(JSON.stringify(a),JSON.stringify(t))
+ assert.ok(check(c))
+ for(const mutate of [t=>t.profile.pcbs.board.board='another',t=>t.default_sheet='changed',t=>t.config.settings.x=1,
+  t=>delete t.profile.schematics.drawing,t=>t.profile.simulations.add=1,t=>t.profile.owner.other=true]){
+  const q=structuredClone(c);mutate(q)
+  assert.equal(check(q),false)
+ }
 })

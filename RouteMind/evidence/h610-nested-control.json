@@ -1,0 +1,136 @@
+{
+  "input": "3bd7445b37910a24b1a5a6a48c316a6e75cd476ff4cdb52e35cbe2990babd33f",
+  "unchangedAfterRepour": "4d6dd3c2e17f8d2169aa78a6d9af58e2ff17b99e79b5a59ee9ae850ab7ef11a3",
+  "originalDRC": 777,
+  "controlDRC": 777,
+  "controlRatlines": 0,
+  "changedFiles": 0,
+  "layers": [
+    {
+      "id": 1,
+      "controlChanged": false,
+      "trialMatchesControl": false,
+      "controlVsSource": {
+        "before": 0,
+        "after": 0,
+        "repeats": [
+          3330,
+          3330
+        ]
+      },
+      "trialVsControl": {
+        "before": 0,
+        "after": 0,
+        "repeats": [
+          3330,
+          3332
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "controlChanged": false,
+      "trialMatchesControl": false,
+      "controlVsSource": {
+        "before": 0,
+        "after": 0,
+        "repeats": [
+          4127,
+          4127
+        ]
+      },
+      "trialVsControl": {
+        "before": 10,
+        "after": 9,
+        "repeats": [
+          4127,
+          4122
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "controlChanged": false,
+      "trialMatchesControl": false,
+      "controlVsSource": {
+        "before": 0,
+        "after": 0,
+        "repeats": [
+          3697,
+          3697
+        ]
+      },
+      "trialVsControl": {
+        "before": 0,
+        "after": 0,
+        "repeats": [
+          3697,
+          3698
+        ]
+      }
+    },
+    {
+      "id": 16,
+      "controlChanged": false,
+      "trialMatchesControl": false,
+      "controlVsSource": {
+        "before": 0,
+        "after": 0,
+        "repeats": [
+          4805,
+          4805
+        ]
+      },
+      "trialVsControl": {
+        "before": 15,
+        "after": 14,
+        "repeats": [
+          4805,
+          4820
+        ]
+      }
+    },
+    {
+      "id": 17,
+      "controlChanged": false,
+      "trialMatchesControl": false,
+      "controlVsSource": {
+        "before": 0,
+        "after": 0,
+        "repeats": [
+          3262,
+          3262
+        ]
+      },
+      "trialVsControl": {
+        "before": 14,
+        "after": 15,
+        "repeats": [
+          3262,
+          3253
+        ]
+      }
+    },
+    {
+      "id": 18,
+      "controlChanged": false,
+      "trialMatchesControl": false,
+      "controlVsSource": {
+        "before": 0,
+        "after": 0,
+        "repeats": [
+          5207,
+          5207
+        ]
+      },
+      "trialVsControl": {
+        "before": 15,
+        "after": 14,
+        "repeats": [
+          5207,
+          5214
+        ]
+      }
+    }
+  ]
+}
