@@ -1,4 +1,4 @@
-// Rebuild missing inner routes of complete data bytes on a populated board.
+// Rebuild inner routes for complete bytes or a subset of a single byte.
 // Fanout, vias, pin assignments, clocks, strobes and all existing copper
 // primitives remain fixed. The timing proxy is strictly planar length.
 import {isDeepStrictEqual as eq} from 'node:util'
@@ -8,6 +8,7 @@ import {boardRules} from './terminals.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
 import {turnProfile,turnPartition,turnSeeds} from './inner-turn.mjs'
+import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
 import {matchLengths,length,total} from './bus-length.mjs'
 import {nativeBus,forwardBend,oldFillConflict} from './bus.mjs'
 import {openCopperSnapshot,verifiedCopperSnapshot} from './stitch-spacing.mjs'
@@ -18,7 +19,7 @@ import {separation} from './features.mjs'
 import {drawnTracks,matchTracks,compareProbe} from './terminal-plots.mjs'
 import {orderedPourStrokes} from './tie-plots.mjs'
 import {inspected,stableFindings,formatData} from './legacy.mjs'
-import {isolatePours,isolateOpenByte,sameOpenByte} from './pair-pours.mjs'
+import {isolatePours,isolateOpenByte,sameInnerControl} from './pair-pours.mjs'
 import {sha,parseBoard,lineDistance} from './copper.mjs'
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -92,7 +93,7 @@ export function fanoutWidths(names,all,width,track,profile){
  }
  return result
 }
-function ruleSet(s,netlist,lane,layer){
+function ruleSet(s,netlist,lane,layer,active=lane.data){
  const idx=boardRules(s.b),nets=lane.data,sel=n=>idx.selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',n]]))
  const rule=sel(nets[0])?.ruleKeyValue
  const read=key=>{
@@ -122,7 +123,7 @@ function ruleSet(s,netlist,lane,layer){
    eq(sel(n)?.ruleKeyValue,rule)&&netlist.designRule.netRule[n]?.ruleMap?.TrackPhysics===rule.TRACK,
    '当前数据网专用规则不一致 '+n)
  }
- const transitions=fanoutWidths(nets,Object.groupBy(s.b.shapes,t=>t.net),width,w.content[0],profile.strokeValue[1])
+ const transitions=fanoutWidths(active,Object.groupBy(s.b.shapes,t=>t.net),width,w.content[0],profile.strokeValue[1])
  return {family,netType,width,rule,min:limit.netLenMin,max:limit.netLenMax,...(transitions.length?{transitions}:{})}
 }
 function endpoints(s,data,scan,net,items){
@@ -170,6 +171,8 @@ function endpoints(s,data,scan,net,items){
 
 export function innerGroups(map,names){
  const missing=new Set(names),lanes=map.lanes.filter(t=>t.data.some(n=>missing.has(n)))
+ if(names.length>0&&names.length<8&&names.length===missing.size&&lanes.length===1&&
+  lanes[0].data.length===8&&new Set(lanes[0].data).size===8&&names.every(n=>lanes[0].data.includes(n)))return lanes
  check(lanes.length>=1&&lanes.length<=4&&names.length===lanes.length*8&&missing.size===names.length&&
   eq(lanes.flatMap(t=>t.data).sort(),names.toSorted()),'飞线不对应完整的数据字节组')
  return lanes
@@ -180,10 +183,11 @@ function study(src,data,sch){
  const s=openCopperSnapshot(b,data,names),scan=schematicCheck(src,data,sch)
  const {all,lens}=byNet(b,data,map),nl=data.net.value.netlist
  check(s.rows.filter(e=>e.errorType==='Connection Error').length===names.length*2,'不能混入其他断路')
- return lanes.map(lane=>studyLane({s,map,scan,all,lens,nl,data,b},lane))
+ return lanes.map(lane=>studyLane({s,map,scan,all,lens,nl,data,b,names},lane))
 }
-function studyLane({s,map,scan,all,lens,nl,data,b},lane){
- const links=lane.data.map(n=>endpoints(s,data,scan,n,all[n]))
+function studyLane({s,map,scan,all,lens,nl,data,b,names},lane){
+ const active=lane.data.filter(n=>names.includes(n))
+ const links=active.map(n=>endpoints(s,data,scan,n,all[n]))
  const {from,to}=links[0],pins=Object.groupBy(data.pads.value.components.flatMap(c=>c.pads.map(t=>({...t,ref:c.ref}))),t=>t.net)
  const netInfo=n=>b.nets.get(n)
  const [p,n]=lane.strobe,strobe=nl.differentialPair[netInfo(p)?.differentialName]
@@ -192,18 +196,19 @@ function studyLane({s,map,scan,all,lens,nl,data,b},lane){
   '选通对标识与网表不一致')
  const layers=new Set(lane.strobe.flatMap(n=>all[n].filter(t=>!t.via&&t.layer!==1).map(t=>t.layer)))
  check(layers.size===1,'选通信号没有唯一布线内层')
- const [layer]=layers,rules=ruleSet(s,nl,lane,layer)
+ const [layer]=layers,rules=ruleSet(s,nl,lane,layer,active)
  check(links.every(t=>t.from===from&&t.to===to),'扇出器件不一致')
  const samePath=net=>pins[net]?.length===2&&pins[net].some(t=>t.ref===from&&t.layer===1)&&
    pins[net].some(t=>t.ref===to&&t.layer===12&&t.plated)&&netInfo(net).equalLengthGroupName===rules.family&&
    all[net].filter(t=>t.via).length===1&&all[net].some(t=>t.layer===layer)&&all[net].every(t=>t.via||t.layer===layer||t.layer===1)
  check(lane.strobe.every(samePath),'选通对或器件路径不符')
+ const partial=active.length<8?partialMembers(lane,active,lens,samePath):undefined
  const timing=bankLength(map,lane,lens,t=>[...t.data,...t.strobe].every(samePath))
  check(timing.targetMil-5>=rules.min&&timing.targetMil+5<=rules.max,'推算目标超出工程长度规则')
  const risk={channel:links.some(t=>t.channel),reversedStrobe:strobe.positiveNet!==p,
   locked:links.some(t=>all[t.net].some(q=>q.value.locked))}
  const connector=data.pads.value.components.find(t=>t.ref===to)
- return {s,map,scan,links,lens,lane,from,to,layer,rules,timing,risk,strobe,connector}
+ return {s,map,scan,links,lens,lane,from,to,layer,rules,timing,risk,strobe,connector,partial}
 }
 // Require an auditable rectangular board, no unresolved obstruction on the
 // routing layer, and matching through pads from physical and plotted copper.
@@ -297,7 +302,8 @@ export function innerClearance(tracks,layer,r,scope){
  for(const t of tracks){
   const {path,net,link}=t
   const target=r.targets?r.targets.get(net):r.targetMil
-  check(eq(path[0],link.at)&&eq(path.at(-1),link.pad.center)&&Math.abs(total(t)-target)<=r.toleranceMil,'线端或长度未达要求 '+net)
+  check(eq(path[0],link.at)&&eq(path.at(-1),link.pad.center),'固定线端有变化 '+net)
+  check(Math.abs(total(t)-target)<=r.toleranceMil,'长度未达要求 '+net+'，当前 '+round(total(t))+' mil，目标 '+target+' ± '+r.toleranceMil+' mil')
   for(let i=1;i<path.length;i++){
    const a=path[i-1],b=path[i],dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1])
    check(dist(a,b)>.1&&(!dx||!dy||near(dx,dy))&&[a,b].every(([x,y])=>x>=x0&&x<=x1&&y>=y0&&y<=y1),'走线角度或范围不符')
@@ -343,7 +349,7 @@ export function innerClearance(tracks,layer,r,scope){
    added.push(item)
   }
  }
- return {toExistingMil:round(toOther),betweenMil:round(between)}
+ return {toExistingMil:round(toOther),betweenMil:tracks.length===1?null:round(between)}
 }
 // Walk inwards from both margins. Adjacent connectors can exchange order
 // when they are staggered. Re-route with congestion costs only after every
@@ -404,6 +410,17 @@ function solve(plan,r,scope,partition,profile){
    }
    return {tracks,gaps:innerClearance(tracks,layer,r,scope)}
   }catch(e){issue=e.message}
+ }
+ if(plan.partial){
+  for(const {paths,grid} of partialSeeds(plan,db,r)){
+   best=Math.max(best,paths.length)
+   if(paths.length!==links.length)continue
+   for(const quick of [true,false]){
+    const candidate=finish(paths,grid,0,quick)
+    if(candidate)return candidate
+   }
+  }
+  throw new NoInnerPath(plan.lane.channel+'/'+plan.lane.index+' 最多找到 '+best+' / '+links.length+' 条路径，未通过本次补线检查。'+issue)
  }
  if(profile)for(const seed of turnSeeds(profile,links,db,scope.box,r,!!partition)){
   best=seed.paths.length
@@ -527,14 +544,18 @@ export function zoneReview(jobs,baseline,avoid,widthMil){
  })
  return {previous,zones}
 }
+function innerPolicy(plan,multi){
+ return {stepMil:1,widthMil:plan.rules.width,layer:plan.layer,marginMil:multi?240:170,
+  padGapMil:4.15,clearanceMil:4.05,edgeMil:12,toleranceMil:5,pitchMil:12}
+}
 export function innerPlan(src,data,sch,avoid=[]){
  check(Array.isArray(avoid)&&avoid.length<=4,'最多四个避让区')
  const plans=study(src,data,sch),plan=plans[0],multi=plans.length>1
  const {s,lane,rules,from,to,layer}=plan
  check(plans.every(t=>t.layer===layer&&t.rules.width===rules.width&&t.rules.family===rules.family&&
   t.lane.channel===lane.channel&&t.from===from&&t.to===to),'联合布线需要相同通道、器件、内层、线宽和等长分组')
- const r={stepMil:1,widthMil:rules.width,layer,marginMil:multi?240:170,padGapMil:4.15,clearanceMil:4.05,edgeMil:12,
-  toleranceMil:5,pitchMil:12}
+ const r=innerPolicy(plan,multi)
+ if(plan.partial)check(sameInnerControl(s.rats,s.rats),'请核实同组缺线的原生飞线、坐标和长度')
  const all=plans.flatMap(t=>t.links)
  const scope=corridor({s,links:all},r,avoid),[x,y,X,Y]=scope.box
  check(avoid.every(([a,b,c,d])=>a>=x&&b>=y&&c<=X&&d<=Y),'避让框超出布线窗口')
@@ -571,12 +592,14 @@ export function innerPlan(src,data,sch,avoid=[]){
   ...(transitions.length?{transitions}:{}),
   box:scope.box,group:groups.map(t=>t.group).join(' + '),from,to,layer,widthMil:r.widthMil,
   ...(multi?{groups,...(shiftMil?{shiftMil}:{}),boundaries:innerBoundaries(groups,jobs,r.widthMil)}:{strobe:plan.strobe,timing:plan.timing,rules}),risk,toleranceMil:r.toleranceMil,
-  gaps,spreadMil:Math.max(...groups.map(t=>t.spreadMil)),
+  ...(plan.partial?{partial:plan.partial}:{}),
+  gaps,spreadMil:plan.partial?partialSpread(plan.partial,jobs):Math.max(...groups.map(t=>t.spreadMil)),
   lines:jobs.reduce((v,j)=>v+j.added.length,0),vias:0,jobs}
  const visible=q=>Math.max(q.a[0],q.b[0])+q.r>=x&&Math.min(q.a[0],q.b[0])-q.r<=X&&
   Math.max(q.a[1],q.b[1])+q.r>=y&&Math.min(q.a[1],q.b[1])-q.r<=Y
  const context=scope.db.shapes.filter(q=>q.via||q.layer===layer).concat(scope.contacts).filter(visible)
-  .map(q=>[...q.a,...q.b,2*q.r,plans.some(t=>t.lane.strobe.includes(q.net))])
+  .map(q=>[...q.a,...q.b,2*q.r,plans.some(t=>t.lane.strobe.includes(q.net)),
+   ...(plan.partial?.retained.some(t=>t.net===q.net)?[q.net]:[])])
  let review
  if(avoid.length){
   // Keep all original editor restrictions. Strip only appended manual
@@ -596,11 +619,12 @@ export function innerPlan(src,data,sch,avoid=[]){
 
 export function innerTicket(report){
  return {action:'route-inner-bank',sha256:report.source,sheets:report.sheets,group:report.group,
+  ...(report.partial?{reviewedSubset:structuredClone(report.partial)}:{}),
   ...(report.transitions?.length?{reviewedWidths:structuredClone(report.transitions)}:{}),
   avoid:report.avoid,confirmFixedEndpoints:true,acknowledgeTiming:true}
 }
 export function checkInnerTicket(request,report){
- check(eq(request,innerTicket(report)),'请求需要对应的板图、图纸、内存组、过孔处线宽变化及人工确认')
+ check(eq(request,innerTicket(report)),'请求需要对应的板图、图纸、内存组、保留线路、过孔处线宽变化及人工确认')
 }
 // Native display labels use the list position. The actual id, both error
 // objects, measured values, layer, geometry and rule remain strictly bound.
@@ -688,7 +712,7 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  const ref=openCopperSnapshot(parseBoard(control.isolated),control.last,nets)
  const baseline=isolateOpenByte(src,control.saved,control.raw,a.rats)
  const final=isolatePours(candidate,saved,raw,true,true,true)
- check(baseline.candidate===control.isolated&&final.candidate===isolated&&sameOpenByte(ref.rats,a.rats),'重铺缓存或对照飞线不符')
+ check(baseline.candidate===control.isolated&&final.candidate===isolated&&sameInnerControl(ref.rats,a.rats),'重铺缓存或对照飞线不符')
  const sessions=[data.net.value.target,control.raw.value.target,control.last.net.value.target,raw.value.target,last.net.value.target].map(t=>t.parentProjectUuid)
  check(sessions.every(Boolean)&&new Set(sessions).size===5,'要求五次独立会话')
  check(eq(data.lines.value.shapes,control.last.lines.value.shapes),'对照组已经改变原有走线')
@@ -697,14 +721,25 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  for(const stage of [...stages(control.raw),ref])check(eq(controlFindings,stableFindings(stage.rows)),'只重铺对照组报错变化')
  const expected=a.rows.filter(e=>e.errorType!=='Connection Error')
  const lanes=innerGroups(map,nets)
+ const subset=nets.length<8
+ check(sameInnerControl(a.rats,a.rats)&&v.toleranceMil===5,'不能核对缺线端点或补线长度容差')
  const transitions=lanes.flatMap(lane=>{
-  const spec=ruleSet(a,data.net.value.netlist,lane,v.layer)
+  const spec=ruleSet(a,data.net.value.netlist,lane,v.layer,lane.data.filter(net=>nets.includes(net)))
   check(v.widthMil===spec.width,'复检内层线宽与原始专用规则不符')
   return spec.transitions??[]
  })
  check(eq(v.transitions??[],transitions),'过孔处的线宽变化记录与原板不符')
  check(a.rats.length===nets.length&&a.rows.length===expected.length+2*nets.length&&
-  v.group===lanes.map(t=>t.channel+'/'+t.index).join(' + '),'输入不是完整的数据组断路')
+  v.group===lanes.map(t=>t.channel+'/'+t.index).join(' + '),'输入与待补的数据组不符')
+ if(subset){
+  const [origin]=study(src,data,sch)
+  check(!v.groups&&eq(v.partial,origin.partial)&&eq(v.timing,origin.timing)&&eq(v.rules,origin.rules)&&
+   v.layer===origin.layer&&v.spreadMil===partialSpread(origin.partial,v.jobs)&&
+   v.jobs.every(t=>Math.abs(t.lengthMil-origin.timing.targetMil)<=5+1e-6),'同组保留走线、补线目标或极差改变')
+  const policy={...innerPolicy(origin,false),targetMil:origin.timing.targetMil}
+  const restored=v.jobs.map(j=>({...j,link:origin.links.find(t=>t.net===j.net)}))
+  check(eq(v.gaps,innerClearance(restored,v.layer,policy,corridor(origin,policy,v.avoid))),'补线间距复算不符')
+ }else check(!v.partial,'完整组不能带部分补线授权')
  if(lanes.length>1){
   check(eq(v.groups?.map(g=>g.nets),lanes.map(l=>l.data))&&
    eq(v.boundaries,innerBoundaries(v.groups,v.jobs,v.widthMil)),'组间边界与复检走线不符')

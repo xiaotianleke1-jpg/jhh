@@ -734,15 +734,18 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  }
  const innerRequest=request?.action==='route-inner-bank';
  let inner;
- if(!draftStep&&map&&schematic&&!trial&&!constraints&&(innerRequest||!request&&[8,16,24,32].includes(report.ratlines)&&
+ if(!draftStep&&map&&schematic&&!trial&&!constraints&&(innerRequest||!request&&
+    (report.ratlines>0&&report.ratlines<8&&map.lanes.some(l=>report.opens.every(r=>l.data.includes(r.net)))||
+     [8,16,24,32].includes(report.ratlines))&&
     report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&b.shapes.some(t=>t.net===r.net&&t.via)))){
-  inner=attempt('保留过孔的内存整组布线',()=>{
+  inner=attempt(report.ratlines<8?'保留同组走线的内存补线':'保留过孔的内存整组布线',()=>{
    log('核对 '+report.ratlines+' 条飞线的扇出、过孔和插槽，按各组选通长度搜索内层路径');
    const next=innerPlan(src,data,schematic,request?.avoid);
    if(request)checkInnerTicket(request,next.report);
    const v=next.report;
-   page('inner-bank.html','查看内存整组路径、补长和避让区',innerPage(v,next.context,next.review));
-   report.inner={group:v.group,layer:v.layer,count:v.jobs.length,lines:v.lines,spread:v.spreadMil};
+   page('inner-bank.html',v.partial?'查看同组保留线、补线路径与长度':'查看内存整组路径、补长和避让区',innerPage(v,next.context,next.review));
+   report.inner={group:v.group,layer:v.layer,count:v.jobs.length,lines:v.lines,spread:v.spreadMil,
+    ...(v.partial?{retained:v.partial.retained.length}:{})};
    return next;
   });
  }

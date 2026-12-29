@@ -25,6 +25,11 @@ test('H610 summary links every source to the right predecessor including the sep
   ['h610-inner-a0123-manual',o=>o.paths[1].lengthMil+=0.5],
   ['h610-inner-a0123-manual',o=>o.metrics.review.changed.push('M_DATA_A15')],
   ['h610-inner-a0123-manual',o=>o.metrics.drc[3]--],
+  ['h610-inner-a6',o=>o.metrics.spreadMil=0],
+  ['h610-inner-a6',o=>o.metrics.gaps.betweenMil=0],
+  ['h610-inner-a456',o=>o.metrics.partial.retained[0].net='M_DATA_A4'],
+  ['h610-inner-a456',o=>o.paths[0].segments++],
+  ['h610-inner-a3-blocked',o=>o.metrics.candidate=true],
   ['selection',o=>o.visible.headless=true]
  ]){
   assert.throws(()=>checkpoints(k=>{const o=aggregate(k);if(k===name)change(o);return o}))
@@ -42,7 +47,10 @@ test('portable start page contains only the shipped examples, local page uses th
  assert.doesNotMatch(page,/replay\/|jialicuan|packages\//i)
  assert.equal(new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1])).size,6)
  assert.match(page,/demo\/acceptance\.html/)
- assert.equal((local.match(/href="replay\//g)||[]).length,9)
+ assert.equal((local.match(/href="replay\//g)||[]).length,12)
+ assert.match(local,/h610-inner-a456\/inner-checked\.html/)
+ assert.match(local,/h610-inner-a6\/inner-checked\.html/)
+ assert.match(local,/h610-inner-a3-blocked\/index\.html/)
  assert.match(local,/h610-contacts\/recorded\/index\.html/)
  assert.match(local,/h610-inner-a0123\/review-auto\/inner-checked\.html/)
  assert.match(local,/h610-inner-a0123\/review-auto\/inner-bank\.html/)

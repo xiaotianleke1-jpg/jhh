@@ -12,6 +12,8 @@
 | 让程序试布复杂板 | 先阅读[整板试布](RouteMind/MATRIX-BOARD.md)与[内存线重布](RouteMind/INNER-BANK.md#四组相邻内存数据线联合试布) | 在给定器件位置的四层板上布通 74 条网络。六层 H610 测试副本保留扇出与过孔，联合重布人为移除的 32 条内存数据线，飞线 32 → 0 |
 | 自己画，随时检查 | 在嘉立创 PCB 中选中 1 至 32 个直线段或普通过孔，双击 [jhh-selection.cmd](RouteMind/jhh-selection.cmd) | [选区报告](RouteMind/SELECTION.md)列出相关间距、对象编号及网络长度，可比较两次手工检查。需要保留空间时可画避让框重新试布 |
 
+**只缺几条内存线时**，可以[保留同组已经画好的走线](RouteMind/INNER-BANK.md#同组只缺一条或几条)。在六层公开样板中只补 A6，或者补 A4 至 A6，重开后都没有飞线。另一例只缺 A3，程序因长度超出试算目标而停止。三份副本独立验证。
+
 完整的[验收表与判定方法](RouteMind/ACCEPTANCE.md)列出输入、预期结果和未验证项。[AI 宿主复现步骤](RouteMind/AGENT-RUN.md)给出任务提示词和工具命令。
 
 ## 安装与运行

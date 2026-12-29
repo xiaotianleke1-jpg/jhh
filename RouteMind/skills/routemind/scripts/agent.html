@@ -484,8 +484,9 @@ if(r.array&&!r.failed&&(!t||t.type==='route-pad-array')){
 }
 if(r.inner&&!r.failed){
  $('title').textContent=r.inner.group+' 内存数据线'+(t?'复检完成':'布线预览')
- $('result').textContent=r.inner.count+' 条数据线 · 内层 ID '+r.inner.layer+' · 新增 '+r.inner.lines+' 段走线 · 新增 0 个过孔'
+ $('result').textContent=(r.inner.retained?'仅补 '+r.inner.count+' 条，同组保留 '+r.inner.retained+' 条':r.inner.count+' 条数据线')+' · 内层 ID '+r.inner.layer+' · 新增 '+r.inner.lines+' 段走线 · 新增 0 个过孔'
  $('why').textContent=(t?'PCB 报错 '+t.drc[0]+' → '+t.drc.at(-1)+'，飞线 '+t.ratlines[0]+' → '+t.ratlines.at(-1)+'。':'先检查端点、长度依据和避让区。')+'保留原有网表、通道和格式提示，需复核选通极性和实际时序。'
+ if(r.inner.retained)$('why').append(' 含保留线的八线组极差为 '+r.inner.spread.toFixed(3)+' mil。')
 }
 if(r.nested&&!r.failed&&(!t||t.type==='review-nested-drills')){
  const s=r.nested

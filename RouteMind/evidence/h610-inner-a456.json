@@ -1,0 +1,210 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "original": "176aa4d6f7b84aac623b2735dcd61404f0028f4986656bde767536b030eb47c8",
+  "removed": 226,
+  "condition": "Controlled H610 copy only. Removed all inner traces of M_DATA_A4, M_DATA_A5, M_DATA_A6. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.",
+  "variant": "trio",
+  "metrics": {
+    "type": "route-inner-bank",
+    "status": "HOLD",
+    "source": "3afbbd5b3c12f44e138c47666da89093442ee6b29cdfd6fed3ad9f8fa8ac98be",
+    "sheets": "203685381395e14619bb64dd5ca4a1a333e93108ba4e71ac9b0a56a636d4fd13",
+    "hash": "0dbb279ef46a001be4fed5e4a04e7171d850de1b7d7a10eaedd2f01bd020f52d",
+    "avoid": [],
+    "group": "A/0",
+    "from": "CPU1",
+    "to": "DIMMA1",
+    "layer": 15,
+    "widthMil": 4.2,
+    "strobe": {
+      "name": "DP28",
+      "positiveNet": "M_DQS_A_DN0",
+      "negativeNet": "M_DQS_A_DP0"
+    },
+    "timing": {
+      "strobeMil": 3105.429216,
+      "offsetMil": -32.303345,
+      "targetMil": 3073.125871,
+      "peers": [
+        {
+          "group": "A/1",
+          "offsetMil": -20.053081
+        },
+        {
+          "group": "A/2",
+          "offsetMil": -36.390919
+        },
+        {
+          "group": "A/3",
+          "offsetMil": -8.877651
+        },
+        {
+          "group": "A/4",
+          "offsetMil": -26.70075
+        },
+        {
+          "group": "A/5",
+          "offsetMil": -36.075433
+        },
+        {
+          "group": "A/6",
+          "offsetMil": -38.090903
+        },
+        {
+          "group": "A/7",
+          "offsetMil": -32.303345
+        }
+      ]
+    },
+    "rules": {
+      "family": "DDR_DATA_A_50ohm",
+      "netType": "DDR3Data_50ohm",
+      "width": 4.2,
+      "rule": {
+        "SAFE": "50ohm_A",
+        "TRACK": "50ohm_A",
+        "NET_LENGTH": "50OHM_A"
+      },
+      "min": 0,
+      "max": 50000
+    },
+    "risk": {
+      "channel": true,
+      "reversedStrobe": true,
+      "locked": true
+    },
+    "toleranceMil": 5,
+    "partial": {
+      "routed": [
+        "M_DATA_A4",
+        "M_DATA_A5",
+        "M_DATA_A6"
+      ],
+      "retained": [
+        {
+          "net": "M_DATA_A0",
+          "lengthMil": 3066.025484
+        },
+        {
+          "net": "M_DATA_A1",
+          "lengthMil": 3095.786313
+        },
+        {
+          "net": "M_DATA_A2",
+          "lengthMil": 3147.479345
+        },
+        {
+          "net": "M_DATA_A3",
+          "lengthMil": 3123.560317
+        },
+        {
+          "net": "M_DATA_A7",
+          "lengthMil": 3076.640958
+        }
+      ]
+    },
+    "gaps": {
+      "toExistingMil": 4,
+      "betweenMil": 4.285281
+    },
+    "spreadMil": 81.453861,
+    "lines": 159,
+    "vias": 0,
+    "isolatedSha256": "71f56d003bae7266f9607bb71b9a9f8728c2bce85d7f6acd420729c849119fcc",
+    "controlSha256": "a11a2e6c28eaa5fa2c5afa5b8af866141eda708bc0b6c4c0432c657c45bbe30b",
+    "ratlines": [
+      3,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1070,
+      1067,
+      1064,
+      1064
+    ],
+    "formatErrors": 1380,
+    "rebuilt": 109,
+    "controlChanged": [
+      1,
+      2,
+      15,
+      16,
+      17,
+      18
+    ],
+    "routeChanged": [
+      15
+    ],
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 11219,
+        "added": 0
+      },
+      {
+        "layer": 2,
+        "existing": 4627,
+        "added": 0
+      },
+      {
+        "layer": 15,
+        "existing": 4961,
+        "added": 159
+      },
+      {
+        "layer": 16,
+        "existing": 266,
+        "added": 0
+      },
+      {
+        "layer": 17,
+        "existing": 11106,
+        "added": 0
+      },
+      {
+        "layer": 18,
+        "existing": 22,
+        "added": 0
+      }
+    ],
+    "stale": 3,
+    "tracksBefore": 32201,
+    "viasBefore": 6646,
+    "pads": 6529,
+    "files": 21,
+    "netsChecked": 160,
+    "unchanged": 157,
+    "maxDeviationMil": 0.590418
+  },
+  "paths": [
+    {
+      "net": "M_DATA_A4",
+      "source": "CPU1.AN51",
+      "dest": "DIMMA1.155",
+      "beforeMil": 20.656097,
+      "lengthMil": 3072.940301,
+      "jogs": 4,
+      "segments": 54
+    },
+    {
+      "net": "M_DATA_A5",
+      "source": "CPU1.AM51",
+      "dest": "DIMMA1.10",
+      "beforeMil": 18.243355,
+      "lengthMil": 3073.716289,
+      "jogs": 4,
+      "segments": 60
+    },
+    {
+      "net": "M_DATA_A6",
+      "source": "CPU1.AN49",
+      "dest": "DIMMA1.157",
+      "beforeMil": 20.656097,
+      "lengthMil": 3072.94305,
+      "jogs": 3,
+      "segments": 45
+    }
+  ]
+}

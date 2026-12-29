@@ -8,10 +8,13 @@ import {innerPlan,innerTicket,verifyInner} from '../skills/routemind/scripts/inn
 import {runAgent} from '../skills/routemind/scripts/agent.mjs'
 import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
-import {sameOpenByte} from '../skills/routemind/scripts/pair-pours.mjs'
+import {sameInnerControl} from '../skills/routemind/scripts/pair-pours.mjs'
+import {subsetSamples} from '../examples/inner-challenge.mjs'
+import {inspected} from '../skills/routemind/scripts/legacy.mjs'
 const [original,root,summary,folder,variant,manualDir,...extra]=process.argv.slice(2)
 const out=folder==='-'?undefined:folder
-assert.ok(original&&root&&summary&&(!variant||['manual','multi','multi-manual','quad','quad-manual'].includes(variant)))
+const subset=[...subsetSamples.values()].find(t=>t.variant===variant)
+assert.ok(original&&root&&summary&&(!variant||subset||['manual','multi','multi-manual','quad','quad-manual'].includes(variant)))
 const quad=variant?.startsWith('quad'),multi=quad||variant?.startsWith('multi'),manual=variant?.endsWith('manual')
 const avoid=manual?[quad?[8730,-10249,8770,-10225]:multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
 assert.ok(!extra.length&&(!manualDir||manual),'仅手动避让复核可指定独立的第二份采集目录')
@@ -20,12 +23,13 @@ const previous=json(new URL('../evidence/blank-boards.json',import.meta.url))
 const old=project(original)
 assert.equal(old.b.digest,previous.h610.source)
 const mapping=laneMap(old.src)
-const indices=quad?[0,1,2,3]:multi?[2,3]:[2]
-const names=mapping.lanes.filter(t=>t.channel==='A'&&indices.includes(t.index)).flatMap(t=>t.data)
-assert.equal(names.length,8*indices.length)
+const indices=subset?[0]:quad?[0,1,2,3]:multi?[2,3]:[2]
+const members=mapping.lanes.filter(t=>t.channel==='A'&&indices.includes(t.index)).flatMap(t=>t.data)
+assert.equal(members.length,8*indices.length)
+const names=subset?subset.numbers.map(i=>members[i]):members
 const removed=old.b.shapes.filter(t=>names.includes(t.net)&&t.type==='LINE'&&t.layer===15)
 const skip=new Set(removed.map(t=>t.index))
-assert.equal(skip.size,quad?2718:multi?1799:1072)
+assert.equal(skip.size,subset?subset.removed:quad?2718:multi?1799:1072)
 assert.ok(removed.every(t=>t.value.locked))
 function capture(dir){
  const p=project(dir)
@@ -35,6 +39,44 @@ function capture(dir){
 }
 const first=capture(join(root,'source'))
 assert.ok(first.p.src===old.b.rows.filter((_,i)=>!skip.has(i)).join('\n'))
+assert.deepEqual(first.data.drc.value.before.ratlines.map(t=>t.net).sort(),names.toSorted())
+function publish(record){
+ if(existsSync(summary))assert.deepEqual(json(summary),record)
+ else write(summary,record)
+ old.unchanged()
+ first.p.unchanged()
+}
+if(variant==='blocked'){
+ // There is intentionally no saved candidate to open in this case.
+ // Repeat the entire preview path, including presentation of the refusal.
+ const {src,meta,schematic}=first.p
+ let reason
+ assert.throws(()=>innerPlan(src,first.data,schematic),e=>{
+  reason=e.message
+  return /长度未达要求 M_DATA_A3/.test(reason)
+ })
+ if(out){
+  const refuse=()=>assert.fail('被拦截的补线不得改板或进入重铺')
+  const inspect=(path,manifest,text,nets,run,cam,sch)=>{
+   assert.ok(basename(path)==='source'&&manifest===meta&&src===text&&cam&&sch.digest===schematic.digest)
+   assert.deepEqual(nets,laneNets(mapping))
+   mkdirSync(path);return {data:first.data}
+  }
+  const {report}=runAgent(join(root,'source'),{out,inspect,rebuild:refuse,controlRebuild:refuse,formats:refuse})
+  assert.ok(!report.trial&&!report.inner&&report.notes.some(t=>t.reason===reason))
+  assert.equal(report.ratlines,1)
+  assert.equal(report.drc,1066)
+  for(const name of ['inner-bank.html','selected.json','recheck.json','rebuild','poured'])
+   assert.ok(!existsSync(join(out,name)))
+ }
+ assert.equal(inspected(first.data.drc,first.data.net.value.target).rows.length,1066)
+ publish({upstream:previous.upstream,original:old.b.digest,removed:skip.size,variant,
+  condition:'Controlled copy only. Only the inner tracks of M_DATA_A3 were removed. No accepted route. No candidate or repour.',
+  metrics:{status:'HOLD',source:sha(src),sheets:schematic.digest,missing:names,ratlines:1,drc:1066,candidate:false,reason}})
+ console.log('blocked',names,reason)
+}else verifySuccessfulExercise()
+
+function verifySuccessfulExercise(){
 const load=(path,sub,name)=>{
  const {p,data}=capture(join(path,name))
  assert.ok(p.meta===first.p.meta)
@@ -57,7 +99,7 @@ if(out){
   dir(path,name);return {data:stage.last}
  }
  const controlRebuild=(path,manifest,text,rats,sch)=>{
-  assert.ok(manifest===meta&&sch.digest===schematic.digest&&text===src&&sameOpenByte(rats,first.data.drc.value.before.ratlines))
+  assert.ok(manifest===meta&&sch.digest===schematic.digest&&text===src&&sameInnerControl(rats,first.data.drc.value.before.ratlines))
   dir(path,'control');return control
  }
  const rebuild=(path,manifest,text,run,sch)=>{
@@ -69,12 +111,12 @@ if(out){
  assert.deepEqual(report,json(join(out,'recheck.json')))
  for(const name of ['index','inner-bank','inner-checked'])assert.ok(readFileSync(join(out,name+'.html'),'utf8').includes('</html>'))
 }else report=verifyInner(src,first.data,schematic,plan,control,final)
-if(quad)assert.deepEqual(report,json(join(actual,'recheck.json')))
+if(quad||subset)assert.deepEqual(report,json(join(actual,'recheck.json')))
 assert.equal(report.status,'HOLD')
 assert.equal(report.source,sha(src))
 assert.equal(report.isolatedSha256,sha(final.isolated))
 assert.deepEqual(report.jobs.map(t=>t.net).sort(),names.toSorted())
-assert.equal(report.lines,quad?(manual?1592:1590):multi?(manual?958:948):(manual?563:557))
+assert.equal(report.lines,subset?(variant==='single'?47:159):quad?(manual?1592:1590):multi?(manual?958:948):(manual?563:557))
 assert.equal(report.vias,0)
 assert.equal(report.tracksBefore+skip.size,old.b.inventory.LINE)
 assert.equal(report.viasBefore,old.b.inventory.VIA)
@@ -85,7 +127,16 @@ assert.deepEqual(report.routeChanged,[15])
 assert.equal(report.netsChecked,160)
 assert.equal(report.formatErrors,1380)
 assert.equal(report.unchanged,160-names.length)
-assert.ok(report.gaps.toExistingMil>=4&&report.gaps.betweenMil>=4)
+assert.ok(report.gaps.toExistingMil>=4&&(names.length===1?report.gaps.betweenMil===null:report.gaps.betweenMil>=4))
+if(subset){
+ assert.deepEqual(expected,json(join(actual,'selected.json')))
+ assert.deepEqual(report.partial.routed,names)
+ assert.deepEqual(report.partial.retained.map(t=>t.net),members.filter(n=>!names.includes(n)))
+ assert.equal(report.group,'A/0')
+ assert.equal(report.timing.peers.length,7)
+ assert.equal(report.files,21)
+ assert.equal(report.plots.find(t=>t.layer===15).added,report.lines)
+}
 if(multi){
  assert.deepEqual(report.groups.map(g=>g.group),indices.map(i=>'A/'+i))
  assert.deepEqual(report.groups.map(g=>g.timing.peers.length),indices.map(()=>8-indices.length))
@@ -112,16 +163,28 @@ if(multi){
 }
 for(const g of report.groups??[report]){
  const members=report.jobs.filter(t=>!g.nets||g.nets.includes(t.net))
- assert.equal(members.length,8)
+ assert.equal(members.length,subset?names.length:8)
  assert.ok(members.every(q=>Math.abs(q.lengthMil-g.timing.targetMil)<=report.toleranceMil))
  assert.ok(g.timing.peers.every(t=>!report.group.split(' + ').includes(t.group)))
  const lengths=members.map(t=>t.lengthMil)
+ if(subset)lengths.push(...report.partial.retained.map(t=>t.lengthMil))
+ assert.equal(lengths.length,8)
  assert.ok(Math.abs(Math.max(...lengths)-Math.min(...lengths)-g.spreadMil)<1e-6)
 }
 if(manual){
  const prior=join(root,'planned.json')
- const before=json(existsSync(prior)?prior:join(root,'recheck.json'))
+ let before=json(existsSync(prior)?prior:join(root,'recheck.json'))
+ // The first public eight-wire exercise captured {hash,jobs} only.
+ // Recover the missing metadata by solving the exact same unblocked input
+ // again, and accept it only when every stored point, ID and hash agrees.
+ if(!multi&&!Object.hasOwn(before,'source')){
+  const repeated=innerPlan(src,first.data,schematic,[]).report
+  assert.deepEqual(before,{hash:repeated.hash,jobs:repeated.jobs.map(({net,added,path})=>({net,added,path}))})
+  assert.equal(repeated.hash,json(new URL('../evidence/h610-inner.json',import.meta.url)).metrics.hash)
+  before=repeated
+ }
  assert.equal(before.source,report.source)
+ assert.equal(before.sheets,report.sheets)
  assert.deepEqual(before.avoid,[])
  const oldJobs=before.jobs,point=quad?[8750,-10237]:multi?[8535,-11223]:[8392,-10714]
  assert.deepEqual(plan.review.previous,report.jobs.flatMap(t=>{
@@ -146,6 +209,7 @@ if(manual){
  }
 }
 const {jobs,box,boundaries,contours,mounts,...metrics}=report
+if(subset)metrics.maxDeviationMil=+Math.max(...jobs.map(t=>Math.abs(t.lengthMil-report.timing.targetMil))).toFixed(6)
 if(quad){
  metrics.obstacles={contours:contours.length,shapedPads:mounts.length,slots:mounts.filter(t=>t.slot).length}
  if(manual)metrics.review={changed:plan.review.previous.map(t=>t.net),zones:plan.review.zones}
@@ -153,9 +217,8 @@ if(quad){
 }
 if(boundaries)metrics.boundaries=boundaries.map(({points,...stats})=>stats)
 const record={upstream:previous.upstream,original:old.b.digest,removed:skip.size,
- condition:'Controlled H610 copy only. Removed all inner traces of '+(quad?'bytes A/0 through A/3':multi?'bytes A/2 and A/3':'byte A/2')+'. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
+ condition:'Controlled H610 copy only. Removed all inner traces of '+(subset?names.join(', '):quad?'bytes A/0 through A/3':multi?'bytes A/2 and A/3':'byte A/2')+'. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
  variant:variant||'automatic',metrics,paths:jobs.map(({net,source,dest,beforeMil,lengthMil,jogs,added})=>({net,source,dest,beforeMil,lengthMil,jogs,segments:added.length}))}
-if(existsSync(summary))assert.deepEqual(json(summary),record)
-else write(summary,record)
-old.unchanged()
+publish(record)
 console.log(record.variant,metrics.group,report.drc,report.ratlines,metrics.spreadMil,'mil',metrics.routeChanged)
+}

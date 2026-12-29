@@ -71,6 +71,27 @@ export function sameOpenByte(rats,expected){
     expected.every(t=>t.net&&t.startId&&t.endId&&t.start&&t.end&&!t.locked)&&
     Array.isArray(rats)&&rats.length===expected.length&&same(indexed(rats),indexed(expected));
 }
+// This narrower case never accepts a half-selected set of a larger
+// control. Every missing net must share one channel and one byte, with
+// unique native primitives, physically distinct endpoints and finite data.
+export function sameInnerControl(rats,expected){
+ if(!Array.isArray(expected)||!Array.isArray(rats)||expected.length!==rats.length||!expected.length)return false
+ if(expected.length>=8)return sameOpenByte(rats,expected)
+ const groups=new Set(),ids=new Set(),nets=new Set(),anchors=new Set()
+ for(const t of expected){
+  const m=typeof t?.net==='string'&&/^M_DATA_([A-Z])(0|[1-9]\d*)$/.exec(t.net)
+  if(!m||!Number.isSafeInteger(+m[2])||t.locked!==false||
+    ![t.primitiveId,t.startId,t.endId].every(v=>typeof v==='string'&&v.length&&v.trim()===v))return false
+  groups.add(m[1]+'/'+Math.floor(+m[2]/8))
+  ids.add(t.primitiveId);nets.add(t.net);anchors.add(t.startId);anchors.add(t.endId)
+  const {start:a,end:b}=t
+  if(![a?.x,a?.y,b?.x,b?.y,t.length].every(Number.isFinite)||t.length<=0||
+    Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-t.length)>1e-5)return false
+ }
+ const ordered=a=>a.toSorted((x,y)=>x.net.localeCompare(y.net,'en'))
+ return groups.size===1&&ids.size===expected.length&&nets.size===expected.length&&anchors.size===2*expected.length&&
+   rats.every(t=>typeof t?.net==='string')&&same(ordered(expected),ordered(rats))
+}
 // Control only. All pad-to-pad edges and native IDs must be preserved,
 // including repetitions of a net along a row of devices.
 export function sameOpenArray(rats,expected){
@@ -93,7 +114,7 @@ export function isolateOpenArray(original,saved,raw,expected){
  return isolate(original,saved,raw,true,true,true,expected.length)
 }
 export function isolateOpenByte(original,saved,raw,expected){
-  check(sameOpenByte(raw?.value?.before?.ratlines,expected)&&sameOpenByte(raw?.value?.after?.ratlines,expected),
+  check(sameInnerControl(raw?.value?.before?.ratlines,expected)&&sameInnerControl(raw?.value?.after?.ratlines,expected),
     '未布对照组的飞线发生变化');
   return isolate(original,saved,raw,true,true,true,expected.length);
 }

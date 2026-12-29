@@ -91,6 +91,36 @@ export function checkpoints(read=aggregate){
   }
  }
  assert.equal(inner.original,numbered.links.source)
+ const a6=read('h610-inner-a6'),trio=read('h610-inner-a456'),denied=read('h610-inner-a3-blocked')
+ for(const [item,ids,cut,added,spread] of [[a6,[6],78,47,123.798533],[trio,[4,5,6],226,159,81.453861]]){
+  const v=item.metrics,number=ids.length,nets=ids.map(i=>'M_DATA_A'+i)
+  assert.equal(item.original,quad.original)
+  assert.equal(v.sheets,q.sheets)
+  assert.deepEqual([item.removed,v.lines,v.vias,v.files,v.status],[cut,added,0,21,'HOLD'])
+  assert.deepEqual(v.ratlines,[number,0,0,0])
+  assert.deepEqual(v.drc,number===1?[1066,1064,1064,1064]:[1070,1067,1064,1064])
+  assert.deepEqual(v.routeChanged,[15])
+  assert.equal(v.netsChecked,160)
+  assert.equal(v.unchanged,160-number)
+  assert.equal(v.formatErrors,1380)
+  assert.deepEqual(v.partial.routed,nets)
+  assert.deepEqual(item.paths.map(t=>t.net),nets)
+  assert.deepEqual(v.partial.retained.map(t=>t.net),Array.from({length:8},(_,i)=>'M_DATA_A'+i).filter(n=>!nets.includes(n)))
+  assert.equal(item.paths.reduce((n,t)=>n+t.segments,0),added)
+  assert.equal(v.maxDeviationMil,+Math.max(...item.paths.map(t=>Math.abs(t.lengthMil-v.timing.targetMil))).toFixed(6))
+  assert.ok(v.maxDeviationMil<=5&&v.gaps.toExistingMil>=4&&(number===1?v.gaps.betweenMil===null:v.gaps.betweenMil>=4))
+  const lens=[...v.partial.retained,...item.paths].map(t=>t.lengthMil)
+  assert.equal(v.spreadMil,+(Math.max(...lens)-Math.min(...lens)).toFixed(6))
+  assert.equal(v.spreadMil,spread)
+ }
+ const held=denied.metrics
+ assert.equal(denied.original,quad.original)
+ assert.equal(denied.removed,18)
+ assert.equal(held.sheets,q.sheets)
+ assert.deepEqual(held.missing,['M_DATA_A3'])
+ assert.deepEqual([held.status,held.candidate,held.ratlines,held.drc],['HOLD',false,1,1066])
+ assert.match(held.reason,/长度未达要求 M_DATA_A3/)
+ assert.equal(new Set([a6.metrics.source,trio.metrics.source,held.source,q.source]).size,4)
  assert.equal(inner.metrics.source,manual.metrics.source)
  assert.equal(inner.metrics.avoid.length,0)
  assert.equal(manual.metrics.avoid.length,1)
@@ -114,6 +144,7 @@ const reports={
  h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
  inner:'h610-inner-a0123/review-auto/inner-checked.html',manual:'h610-inner-a0123/review-manual/inner-checked.html',
  preview:'h610-inner-a0123/review-auto/inner-bank.html',
+ single:'h610-inner-a6/inner-checked.html',trio:'h610-inner-a456/inner-checked.html',held:'h610-inner-a3-blocked/index.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
 const demos={accept:'acceptance.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
