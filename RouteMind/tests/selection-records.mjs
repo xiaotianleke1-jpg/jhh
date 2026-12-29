@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {json,project,write} from '../skills/routemind/scripts/agent-host.mjs'
-import {selectionReport} from '../skills/routemind/scripts/selection.mjs'
+import {selectionReport,selectionPage} from '../skills/routemind/scripts/selection.mjs'
 import {inspected} from '../skills/routemind/scripts/legacy.mjs'
 import {sha} from '../skills/routemind/scripts/copper.mjs'
 const [root,output]=process.argv.slice(2)
@@ -59,7 +59,30 @@ for(const [name,source,expected] of [
  sourceBoard.unchanged()
  p.unchanged()
 }
-const record={script,samples:summary}
+// The third sample used an actual visible offline CLI window, --list and
+// --session. Compare the saved report with a second call to the native
+// reader, then with the separate headless sample. Only session IDs vary.
+const visible=join(root,'selection-badge-visible'),original=join(root,'selection-badge-precise')
+const info=json(join(visible,'source-info.json')),v=project(visible),ref=project(original)
+assert.deepEqual(info,{source:summary[0].board,script,ids:json(join(original,'source-info.json')).ids,
+ mode:'OFFLINE',origin:'cli',headless:false,listed:true,sameSelection:true,reportMatches:true})
+assert.equal(v.b.digest,ref.b.digest)
+assert.equal(v.schematic.digest,ref.schematic.digest)
+const saved=json(join(visible,'guide','selection.json'))
+const repeat=selectionReport(json(join(visible,'selection-native.json')))
+const baseline=selectionReport(json(join(original,'selection-native.json')))
+assert.deepEqual(saved,JSON.parse(JSON.stringify(repeat)))
+const lf=s=>s.replaceAll('\r\n','\n')
+assert.equal(lf(readFileSync(join(visible,'guide','index.html'),'utf8')),lf(selectionPage(repeat)))
+assert.notEqual(repeat.target.tabId,baseline.target.tabId)
+assert.notEqual(repeat.target.parentProjectUuid,baseline.target.parentProjectUuid)
+const scope=({target:{tabId,parentProjectUuid,...target},...rest})=>({target,...rest})
+assert.deepEqual(scope(repeat),scope(baseline))
+v.unchanged()
+ref.unchanged()
+const record={script,samples:summary,visible:{sample:'badge',board:v.b.digest,selected:saved.selected.length,
+ issues:saved.issues.length,networks:saved.lengths.length,mode:'OFFLINE',origin:'cli',headless:false,
+ listed:info.listed,sameSelection:info.sameSelection,reportMatches:true,headlessMatches:true}}
 if(existsSync(output))assert.deepEqual(json(output),record)
 else write(output,record)
 console.log('Selection evidence confirmed',summary.map(t=>[t.sample,t.issues,t.total]))

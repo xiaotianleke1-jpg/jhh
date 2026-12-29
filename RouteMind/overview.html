@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · PCB 设计助手</title>
+<style>
+:root{color-scheme:light;--navy:#132e3b;--green:#006455;--gray:#526672;--rule:#d6e1e0;--cream:#f3f6f5}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif;background:var(--cream);color:var(--navy)}
+main,header>div{width:min(1120px,92%);margin:auto}
+header{background:var(--navy);color:white}
+header>div{padding:24px 0 34px}
+.brand,.row,.links{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.brand{font-size:14px;letter-spacing:.035em;color:#b9d6d8}
+.brand b{color:#75e4bd;font:bold 32px/1.25 ui-monospace,Consolas,monospace;letter-spacing:-1px}
+.brand small{margin-left:auto;font-size:13px}
+.row{justify-content:space-between;gap:18px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,4.3vw,40px);letter-spacing:.02em;line-height:1.35;margin:15px 0 6px}
+header p{color:#d4e7ea;max-width:680px;font-size:16px}
+h2{font-size:23px;line-height:1.5}
+h3{font-size:19px;line-height:1.5}
+section{margin:26px 0}
+a{color:var(--green);text-decoration-thickness:1px;text-underline-offset:4px;font-weight:600}
+a:hover{text-decoration-thickness:2px}
+a:focus-visible,summary:focus-visible{outline:3px solid #d5811b;outline-offset:4px}
+.cta{display:inline-block;background:#8df3ce;color:#073e38;padding:10px 17px;text-decoration:none;border-radius:7px}
+.cta:hover{background:#c7f9e8}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:15px}
+article,.panel,details{border:1px solid var(--rule);border-radius:11px;background:white;padding:21px}
+article{display:flex;flex-direction:column;align-items:start}
+.tag,code,.metric,.chain b{font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+.tag{font-size:14px;color:var(--green);font-weight:bold;margin-bottom:6px}
+.metric{font-size:clamp(24px,2.65vw,32px);font-weight:700;line-height:1.25;margin-top:16px;letter-spacing:-.04em}
+.metric small{font:500 14px system-ui,"Microsoft YaHei",sans-serif;letter-spacing:normal;color:var(--gray)}
+article p,.panel p,details p{font-size:15px;margin:12px 0;color:var(--gray)}
+article .links{margin-top:auto}
+article a,details a,.panel a{font-size:15px}
+.links{row-gap:5px}
+.tip{font-size:15px;color:#833416;background:#fff6e8;border-left:4px solid #d67423;padding:13px 17px;margin-top:15px}
+summary{font-weight:650;cursor:pointer}
+details{padding:15px 21px;margin-top:12px}
+.chain{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:14px 0;padding:0;list-style:none}
+.chain li{font-size:14px;padding:10px 12px;background:var(--cream);border-radius:5px}
+.chain li:last-child{background:#fff0e7;color:#903514}
+.chain li:nth-last-child(2){color:var(--green);background:#e5f8ef}
+.chain b{display:block;font-size:21px}
+code{font-size:.94em;color:#15403b;background:#eef5f2;padding:.18em .38em;border-radius:4px;overflow-wrap:anywhere}
+ol{padding-left:1.5em;margin:12px 0}
+li{padding:4px 0}
+.links.demo a{border:1px solid #c1d6ce;background:white;padding:8px 13px;border-radius:6px;text-decoration:none}
+.links.demo a:hover{background:#e1f5ee}
+footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color:var(--gray)}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.chain{grid-template-columns:repeat(2,1fr)}.metric{font-size:29px}header>div{padding:18px 0 24px}}
+@media(max-width:450px){header p,body{font-size:15px}.brand small{margin:0}.chain{gap:6px}.chain li{padding:7px;font-size:13px}article,.panel,details{padding:15px}.row{gap:9px}section{margin:19px 0}.grid{gap:10px}.links{gap:10px}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="brand"><b>jhh</b><span>嘉立创 EDA 专业版</span><small>试用版 · {{build}}</small></div>
+<div class="row"><div><h1>PCB 设计助手</h1>
+<p>可以检查和试修已有工程，尝试多层布线，也可以在你手动画板时只看选中的线和孔。</p></div>
+<!--local--><a class="cta" href="{{folder}}index.html">打开试用包指南 ↗</a><!--end-->
+<!--package--><a class="cta" href="#demo">先看离线演示 ↓</a><!--end--></div>
+</div></header>
+<main>
+<section aria-label="三个目标">
+<h2>三个目标做到哪了</h2>
+<div class="grid">
+<article>
+<span class="tag">01 / 检查与试修</span>
+<h3>能定位问题，能修一部分</h3>
+<div class="metric">1,064 → 773 <small>项 PCB 报错</small></div>
+<p>六层 H610 公开样板在独立副本中分轮试修，模拟设计者确认采样短接和锁定孔处理。仍有 772 项孔距报错、1 项网表报错，另有 1,380 项格式错误。四层样板的 3 项定位孔间距报错全部消除。</p>
+<!--local--><div class="links"><a href="{{near}}">四层改道结果</a><a href="{{h610}}">六层复核结果</a></div><!--end-->
+<!--package--><div class="links"><a href="{{repair}}">合成示例 · 局部修复</a></div><!--end-->
+</article>
+<article>
+<span class="tag">02 / 自动布线</span>
+<h3>已有布局的四层板能整板试布</h3>
+<div class="metric">621 → 0 <small>条飞线</small></div>
+<p>四层 Prompt Badge 保留 295 个器件的位置，移除走线、过孔和铺铜缓存后，预布 48 组阵列，再由嘉立创完成布线。74 条网络布通，PCB 报错从 695 降至 0。原理图警告仍在。</p>
+<!--local--><div class="links"><a href="{{badge}}">四层整板结果</a><a href="{{inner}}">六层内存重布</a></div><!--end-->
+<!--package--><div class="links"><a href="{{six}}">合成示例 · 六层布线</a></div><!--end-->
+</article>
+<article>
+<span class="tag">03 / 人工画板辅助</span>
+<h3>可以在画板时随时检查选区</h3>
+<div class="metric">1 – 32 <small>个线段或过孔</small></div>
+<p>在可见的四层测试窗口里选中 3 段线和 1 个过孔，找到了 3 项相关报错。另在六层后台副本中选中 5 个对象，从 773 项报错中筛出 6 项。可核对孔距、线长并对比两次检查。</p>
+<!--local--><div class="links"><a href="{{pick}}">四层选区</a><a href="{{vias}}">六层选区</a><a href="{{manual}}">手动画框避让</a></div><!--end-->
+<!--package--><div class="links"><a href="{{pair}}">合成示例 · 查看差分线</a><a href="{{log}}">选区记录</a></div><!--end-->
+</article>
+</div>
+<div class="tip"><strong>另一次试修已被拦截。</strong> 在 773 项报错的副本上试移 145 个锁定孔后，报错虽降至 570，仍有 1,897 段铺铜指令变化无法确认局限在移孔附近。这个数字是指令差异数，不能当作新增报错数。请保留前一步结果供复核。<!--local--> <a href="{{stop}}">查看拦截报告</a><!--end--></div>
+<details id="history">
+<summary>展开六层板各轮报错数和测试条件</summary>
+<ol class="chain">{{steps}}</ol>
+<p>以上各轮飞线都为 0。改动建立在测试假设上，包含对锁定孔、测试点和局部铺铜变化的模拟确认。真实项目须由设计者逐项作出判断。</p>
+<p>六层内存试验使用另一份副本。保留扇出与过孔，移除两组共 16 条内存数据线的内层走线。自动方案和手动画避让框的方案都恢复了 16 条连接，原有 1,064 项报错未变。这个结果不能与上表累加。</p>
+</details>
+</section>
+<section class="panel" id="try"><h2>第一次使用</h2>
+<p>需要 Windows、Node.js 22 或更新版本和能调用 <code>lceda-pro</code> 的嘉立创 EDA 专业版桌面端。解压后在文件夹里双击启动器。</p>
+<ol>
+<li><b>查整板</b>　双击 <code>jhh.cmd</code>，选择已保存的目录工程 <code>.eprj3</code>，第一次选择“否”只检查。先读报告，再决定是否在新副本中试修。</li>
+<li><b>检查正在画的局部</b>　在 PCB 页面选中走线或过孔，双击 <code>jhh-selection.cmd</code>，等报告生成后再继续编辑。每次都需手动触发，程序不改板。</li>
+<li><b>试布或调线</b>　在整板报告里找到符合当前工程的操作，预览后导出 JSON 请求，拖给 <code>jhh.cmd</code> 并指定同一份工程。原件保留，试算另存。</li>
+</ol>
+<p>解压版默认保存到包内 <code>runs</code>。<!--local--> 本机源码版仍写入 <code>D:\jialicuan\jhh\runs</code>。 <a href="{{archive}}">本机 ZIP 包</a><!--end--></p>
+</section>
+<section class="panel" id="demo">
+<h2>无需打开工程的离线演示</h2>
+<p>下面是小型合成样例，用来熟悉界面。多层求解器基于 EasyEDA Agent 改进。演示不含用户工程，也不代表真实样板的生产表现。</p>
+<div class="links demo"><a href="{{repair}}">局部修复</a><a href="{{four}}">四层布线</a><a href="{{six}}">六层布线</a><a href="{{gaps}}">绕行和补长</a><a href="{{pair}}">差分线复核</a></div>
+</section>
+<footer>所有工程结论均为 HOLD，需人工复核。DRC 是设计规则检查，飞线表示软件判定尚未接通的连接。两者清零仍需复核供电、阻抗和时序。尚未打样或通电验证。</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,71 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {existsSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmdirSync,unlinkSync} from 'node:fs'
+import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {aggregate,checkpoints,overview} from '../overview.mjs'
+import {outputBase} from '../skills/routemind/scripts/agent-host.mjs'
+import {included} from '../windows.mjs'
+import {bundledSolver} from '../solver/bundled.mjs'
+const commit='ac'.repeat(20)
+
+test('H610 summary links every source to the right predecessor including the separate repeat',()=>{
+ assert.deepEqual(checkpoints(),[1064,1000,993,838,837,777,773,570])
+ for(const [name,change] of [
+  ['h610-via-field',o=>o.metrics.source=aggregate('h610-end-boundary').metrics.hash],
+  ['h610-nested',o=>o.metrics.repourCheck.rejected=false],
+  ['h610-contacts',o=>o.metrics.reviewOnly=false],
+  ['prompt-badge-full',o=>o.hardwareTested=true],
+  ['h610-inner-a23-manual',o=>o.metrics.ratlines[3]=1],
+  ['selection',o=>o.visible.headless=true]
+ ]){
+  assert.throws(()=>checkpoints(k=>{const o=aggregate(k);if(k===name)change(o);return o}))
+ }
+})
+test('portable start page contains only the shipped examples, local page uses the blocked report',()=>{
+ const page=overview(commit),local=overview(commit,true)
+ for(const p of [page,local]){
+  assert.match(p,/已被拦截/)
+  assert.match(p,/HOLD/)
+  assert.match(p,/尚未打样/)
+  assert.doesNotMatch(p,/\{\{|<script|(?:https?|file):\/\//i)
+  assert.equal((p.match(/<li><b>\d/g)||[]).length,8)
+ }
+ assert.doesNotMatch(page,/replay\/|jialicuan|packages\//i)
+ assert.equal(new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1])).size,5)
+ assert.equal((local.match(/href="replay\//g)||[]).length,8)
+ assert.match(local,/h610-contacts\/recorded\/index\.html/)
+ assert.doesNotMatch(local,/h610-contacts\/verified/)
+ assert.throws(()=>overview('../folder'))
+})
+test('archives accept only expected source paths and exclude project material and machine settings',()=>{
+ for(const file of ['jhh-selection.cmd','jhh-runtime.cmd','skills/routemind/LICENSE.upstream',
+  'solver/UPSTREAM-LICENSE','evidence/selection.json','skills/routemind/scripts/native-selection.js.txt'])assert.ok(included(file),file)
+ for(const file of ['.env','.jhh-output.local','../README.md','skills/../secrets.md','runs/out.json','evidence/.env',
+  'tests/raw.epcb2','examples/My.eprj3','solver/untrusted.exe','x:/config.json','solver\\src.go','a b.cmd','runs.log'])
+  assert.equal(included(file),false,file)
+ assert.equal(bundledSolver(new URL('../solver/example.json',import.meta.url)),undefined)
+})
+test('portable output follows the package directory in paths with spaces, absolute settings keep priority',t=>{
+ const dir=mkdtempSync(join(process.cwd(),'jhh test 路径-')),file=join(dir,'.jhh-output.local'),dest=join(dir,'runs')
+ const config=pathToFileURL(file)
+ t.after(()=>{if(existsSync(file))unlinkSync(file);if(existsSync(dest))rmdirSync(dest);rmdirSync(dir)})
+ writeFileSync(file,'./runs\r\n',{flag:'wx'})
+ assert.throws(()=>outputBase(config))
+ mkdirSync(dest)
+ assert.equal(outputBase(config),dest)
+ writeFileSync(file,'../runs')
+ assert.throws(()=>outputBase(config))
+ writeFileSync(file,dir+'\r\n')
+ assert.equal(outputBase(config),dir)
+})
+test('every Windows entry point discovers a runtime before invoking a script and scopes changes locally',()=>{
+ for(const name of ['jhh','jhh-selection','jhh-draft','jhh-constraints']){
+  const script=readFileSync(new URL('../'+name+'.cmd',import.meta.url),'utf8')
+  assert.match(script,/setlocal DisableDelayedExpansion/)
+  assert.ok(script.includes('call "%~dp0jhh-runtime.cmd"'))
+  assert.ok(script.includes('& $env:JHH_NODE $env:JHH_'))
+  assert.doesNotMatch(script,/\bnode \$env:/)
+  if(name!=='jhh-selection')assert.ok(script.includes("$base -ceq './runs'"))
+ }
+})

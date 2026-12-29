@@ -38,12 +38,13 @@ export function project(input){
   check(schematicSource(root,src)?.digest===schematic?.digest,'原理图已变化，请重新检查');
  }};
 }
-// Only this installation uses the optional local output directory.
+// A local installation can name an absolute directory. In a portable
+// package only the literal ./runs is relative, always to the config.
 // An explicit --out always takes precedence.
-export function outputBase(){
- const config=new URL('../../../.jhh-output.local',import.meta.url);
+export function outputBase(config=new URL('../../../.jhh-output.local',import.meta.url)){
  let base;
  try{base=read(config).trim()}catch(e){if(e.code==='ENOENT')return tmpdir();throw e}
+ if(base==='./runs')base=fileURLToPath(new URL('./runs',config));
  check(isAbsolute(base)&&statSync(base).isDirectory(),'请检查 .jhh-output.local 中的输出目录');
  return base;
 }

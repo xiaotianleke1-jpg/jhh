@@ -1,5 +1,6 @@
 // Single-board local workflow. A trial is never copied back to the source.
-import {existsSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {bundledSolver} from '../../../solver/bundled.mjs';
 import {createRequire} from 'node:module';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -122,9 +123,8 @@ export function runAgent(input,options={}){
   !options.constraints&&!options.routeBlank,'--space-stitches 需要单独配合 --repour');
  check(!options.connectOnly||options.draft,'--connect-only 需要 --draft');
  if(!options.solver){
-  const bundled=fileURLToPath(new URL('../../../solver/jhhsolver.exe',import.meta.url));
-  if(existsSync(bundled)&&sha(readFileSync(bundled))==='d3f91d6656d6a4c69a11d6d7eea059e792c4e4344d6be89b1af796f0e0f3eef5')
-   options={...options,solver:bundled};
+  const bundled=bundledSolver();
+  if(bundled)options={...options,solver:bundled};
  }
  if(Object.hasOwn(options,'constraints')){
   check(options.constraints&&options.solver&&!options.request&&!options.trial,'布线条件需要指定多层求解器且不能与单次请求混用');

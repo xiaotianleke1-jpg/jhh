@@ -1,0 +1,111 @@
+// Read only the shareable aggregates. Do not embed any user's board in the guide.
+import assert from 'node:assert/strict'
+import {readFileSync,statSync,writeFileSync} from 'node:fs'
+import {resolve,dirname,sep} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+export const aggregate=name=>JSON.parse(readFileSync(new URL('./evidence/'+name+'.json',import.meta.url),'utf8'))
+export function checkpoints(read=aggregate){
+ const numbered=read('h610-numbered-links'),end=read('h610-end-boundary')
+ const nested=read('h610-nested').metrics,contacts=read('h610-contacts').metrics
+ const sequence=[numbered.links,numbered.spacing.result,read('h610-locked-vias').result,end.metrics,
+  read('h610-via-field').metrics,nested,contacts]
+ assert.equal(end.strictRejected,true)
+ assert.equal(end.metrics.repeat.files,21)
+ assert.equal(end.metrics.repeat.errors,end.metrics.drc[1])
+ assert.equal(end.metrics.repeat.ratlines,0)
+ for(const [index,v] of sequence.entries()){
+  assert.equal(v.status,'HOLD')
+  assert.deepEqual(v.ratlines,[0,0])
+  assert.match(v.hash,/^[a-f0-9]{64}$/)
+  if(index){
+   const prev=sequence[index-1]
+   // The repeat of the explicitly reviewed five-command change, not the
+   // original blocked trial, is the actual input to the next step.
+   assert.equal(v.source,prev===end.metrics?prev.repeat.hash:prev.hash)
+   assert.equal(v.drc[0],prev.drc[1])
+  }
+ }
+ const steps=[sequence[0].drc[0],...sequence.map(t=>t.drc[1])]
+ assert.deepEqual(steps,[1064,1000,993,838,837,777,773,570])
+ assert.equal(nested.proofCopy,'retained')
+ assert.equal(nested.repourCheck.rejected,true)
+ assert.equal(nested.holes[1],772)
+ assert.equal(nested.formatErrors,1380)
+ assert.equal(contacts.reviewOnly,true)
+ assert.equal(contacts.artwork.outside,1897)
+ assert.equal(contacts.changed,145)
+ const full=read('prompt-badge-full'),holes=read('prompt-badge-holes'),selection=read('selection')
+ assert.deepEqual([full.components,full.networks,full.groups],[295,74,48])
+ assert.equal(full.baselineWithoutGuidesOrKeepouts.drc,holes.errors)
+ for(const sample of [full,holes]){
+  assert.equal(sample.status,'HOLD')
+  assert.equal(sample.electricalSignoff,false)
+  assert.equal(sample.hardwareTested,false)
+ }
+ for(const mode of ['automatic','manual']){
+  assert.deepEqual(full[mode].drc,[695,0])
+  assert.deepEqual(full[mode].ratlines,[621,0])
+  assert.deepEqual(holes[mode].drc,[3,0])
+  assert.deepEqual(holes[mode].ratlines,[0,0])
+ }
+ const inner=read('h610-inner-a23'),manual=read('h610-inner-a23-manual')
+ assert.equal(inner.original,numbered.links.source)
+ assert.equal(inner.metrics.source,manual.metrics.source)
+ assert.equal(inner.metrics.avoid.length,0)
+ assert.equal(manual.metrics.avoid.length,1)
+ for(const sample of [inner,manual]){
+  assert.equal(sample.metrics.status,'HOLD')
+  assert.deepEqual(sample.metrics.ratlines,[16,0,0,0])
+  assert.deepEqual(sample.metrics.drc,[1096,1150,1064,1064])
+  assert.equal(sample.metrics.vias,0)
+ }
+ const [b,h]=selection.samples,w=selection.visible
+ assert.equal(b.board,holes.source)
+ assert.equal(h.board,nested.hash)
+ assert.equal(h.total,nested.drc[1])
+ assert.deepEqual([h.issues,b.issues,w.issues],[6,3,3])
+ assert.equal(w.board,b.board)
+ assert.deepEqual([w.headless,w.listed,w.sameSelection,w.reportMatches,w.headlessMatches],[false,true,true,true,true])
+ return steps
+}
+const reports={
+ badge:'badge-full/live/matrix-board-checked.html',near:'badge-holes/live/hole-detour-checked.html',
+ h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
+ inner:'h610-inner-a23/reports-auto/inner-checked.html',manual:'h610-inner-a23/reports-manual/inner-checked.html',
+ pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
+}
+const demos={pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
+export function overview(commit,local=false){
+ assert.match(commit,/^[a-f0-9]{40}$/)
+ const build=commit.slice(0,10),label='jhh-windows-x64-'+build
+ const pack=local?'packages/'+label+'/':''
+ const names={build,folder:local?pack:'.',archive:'packages/'+label+'.zip',log:'evidence/selection.json'}
+ for(const [key,page] of Object.entries(reports))names[key]='replay/'+page
+ for(const [key,page] of Object.entries(demos))names[key]=pack+'demo/'+page
+ const summary=checkpoints()
+ const titles=['已导入样板','模拟确认采样短接','调整未锁定孔','模拟确认锁定孔','复核一处线端','调整过孔阵列','保留原铺铜的复核副本','已拦截的移孔试验']
+ names.steps=summary.map((n,i)=>'<li><b>'+n.toLocaleString('en-US')+'</b>'+titles[i]+'</li>').join('')
+ const template=readFileSync(new URL('overview.html',import.meta.url),'utf8')
+ const page=template.replace(/<!--local-->([\s\S]*?)<!--end-->/g,(_,v)=>local?v:'')
+  .replace(/<!--package-->([\s\S]*?)<!--end-->/g,(_,v)=>local?'':v)
+  .replace(/\{\{(\w+)\}\}/g,(_,key)=>{assert.ok(Object.hasOwn(names,key),key);return names[key]})
+ assert.ok(!page.includes('{{')&&!page.includes('<!--local-->')&&!page.includes('<!--package-->'))
+ return page
+}
+export function writeOverview(dest,commit,local=false){
+ const base=dirname(resolve(dest)),page=overview(commit,local)
+ const links=[...page.matchAll(/href="([^"#][^"]*)"/g)].map(m=>m[1])
+ for(const link of links){
+  const path=resolve(base,link)
+  assert.ok(path.startsWith(base+sep),'Unexpected path '+link)
+  assert.ok(statSync(path).isFile(),link)
+ }
+ writeFileSync(dest,page,{flag:'wx'})
+ return links.length
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ const [dest,commit,mode]=process.argv.slice(2)
+ assert.ok(dest&&commit&&['--local','--package'].includes(mode),'node overview.mjs <new.html> <commit> --local|--package')
+ console.log(writeOverview(dest,commit,mode==='--local'),'local links checked')
+}

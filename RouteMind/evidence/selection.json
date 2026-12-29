@@ -37,5 +37,19 @@
       "geometricLengthControl": 1,
       "mode": "Selection in a new headless offline test copy; no user window."
     }
-  ]
+  ],
+  "visible": {
+    "sample": "badge",
+    "board": "3f93d35ee9909a064e2f96ee07371d81a3ff2bd321121e2820da8b2be45ce601",
+    "selected": 4,
+    "issues": 3,
+    "networks": 3,
+    "mode": "OFFLINE",
+    "origin": "cli",
+    "headless": false,
+    "listed": true,
+    "sameSelection": true,
+    "reportMatches": true,
+    "headlessMatches": true
+  }
 }
