@@ -9,6 +9,7 @@ import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
 import {turnProfile,turnPartition,turnSeeds} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
+import {innerLengths} from './inner-length.mjs'
 import {matchLengths,length,total} from './bus-length.mjs'
 import {nativeBus,forwardBend,oldFillConflict} from './bus.mjs'
 import {openCopperSnapshot,verifiedCopperSnapshot} from './stitch-spacing.mjs'
@@ -548,9 +549,9 @@ function innerPolicy(plan,multi){
  return {stepMil:1,widthMil:plan.rules.width,layer:plan.layer,marginMil:multi?240:170,
   padGapMil:4.15,clearanceMil:4.05,edgeMil:12,toleranceMil:5,pitchMil:12}
 }
-export function innerPlan(src,data,sch,avoid=[]){
+function innerScope(plans,avoid){
  check(Array.isArray(avoid)&&avoid.length<=4,'最多四个避让区')
- const plans=study(src,data,sch),plan=plans[0],multi=plans.length>1
+ const plan=plans[0],multi=plans.length>1
  const {s,lane,rules,from,to,layer}=plan
  check(plans.every(t=>t.layer===layer&&t.rules.width===rules.width&&t.rules.family===rules.family&&
   t.lane.channel===lane.channel&&t.from===from&&t.to===to),'联合布线需要相同通道、器件、内层、线宽和等长分组')
@@ -561,6 +562,12 @@ export function innerPlan(src,data,sch,avoid=[]){
  check(avoid.every(([a,b,c,d])=>a>=x&&b>=y&&c<=X&&d<=Y),'避让框超出布线窗口')
  const blocked=blockedAnchors(all.map(t=>({net:t.net,ends:[t.at,t.pad.center]})),avoid,r.widthMil)
  check(!blocked.length,'避让框过于靠近固定端点，请调整后重试 '+blocked.join('、'))
+ return {r,scope,all,multi}
+}
+export function innerPlan(src,data,sch,avoid=[]){
+ const plans=study(src,data,sch),plan=plans[0]
+ const {s,lane,rules,from,to,layer}=plan
+ const {r,scope,all,multi}=innerScope(plans,avoid),[x,y,X,Y]=scope.box
  const ordered=plans.toSorted((a,b)=>mid(a.links.map(t=>t.pad.center[1]))-mid(b.links.map(t=>t.pad.center[1])))
  const targets=new Map()
  const regions=ordered.map((t,i)=>{
@@ -614,6 +621,7 @@ export function innerPlan(src,data,sch,avoid=[]){
    review={unavailable:true}
   }
  }
+ innerLengths(report)
  return {report,candidate,context,review}
 }
 
@@ -700,15 +708,59 @@ export function compareRoutePlots(start,end,done,added,layer,comparePours,matrix
  if(comparePours)check(changed.every(id=>id===layer),'与只重铺对照相比，非布线层铺铜也发生变化 '+changed.join('、'))
  return {changed,counts}
 }
+// Reconstruct the checks from the native input. A self-consistent report
+// with an altered target, a different pin or a shortened fanout must fail.
+export function restoreInnerTracks(plans,v){
+ const groups=v.groups??[v],root=plans[0]
+ check(v.type==='route-inner-bank'&&v.vias===0&&groups.length===plans.length&&
+  v.from===root.from&&v.to===root.to&&v.layer===root.layer&&v.widthMil===root.rules.width,
+  '布线器件、线层或线宽与工程不符')
+ check(eq(v.partial,root.partial)&&eq(v.transitions??[],plans.flatMap(t=>t.rules.transitions??[])),
+  '同组保留走线或过孔处的线宽变化记录与原板不符')
+ const risks=Object.fromEntries(Object.keys(root.risk).map(k=>[k,plans.some(t=>t.risk[k])]))
+ check(eq(risks,v.risk),'复核提示与原板不符')
+ const links=new Map(),targets=new Map()
+ for(const [i,plan] of plans.entries()){
+  const {lane,strobe,timing,rules,risk}=plan,g=groups[i]
+  check(g.group===lane.channel+'/'+lane.index&&eq(g.strobe,strobe)&&eq(g.timing,timing)&&
+   eq(g.rules,rules)&&eq(g.risk,risk),'字节组、选通对、推算目标或专用规则与原板不符')
+  if(v.groups){
+   const count=v.jobs.filter(t=>lane.data.includes(t.net)).reduce((n,j)=>n+j.added.length,0)
+   check(eq(g.nets,lane.data)&&g.lines===count,'字节组网络或新增线段数量不符')
+  }
+  for(const link of plan.links){
+   links.set(link.net,link)
+   targets.set(link.net,timing.targetMil)
+  }
+ }
+ innerLengths(v)
+ check(links.size===v.jobs.length,'补线数量与原板不符')
+ const tracks=v.jobs.map(t=>{
+  const link=links.get(t.net)
+  check(link&&t.source===link.source&&t.dest===link.dest&&t.via===link.drill.id&&
+   t.viaDiameter===link.drill.r*2&&t.padDiameter===link.pad.r*2&&eq(t.fanout,link.path),
+   '原有扇出、引脚或过孔不符 '+t.net)
+  const track={...t,link}
+  check(t.beforeMil===round(length(link.path))&&t.lengthMil===round(total(track))&&
+   t.added.length===t.path.length-1,'原有扇出或补线长度不符 '+t.net)
+  return track
+ })
+ return {tracks,targets}
+}
 export function verifyInner(src,data,sch,plan,control,rebuild){
  const {report:v,candidate}=plan
  const {raw,saved,isolated,last}=rebuild
- const map=laneMap(src),b=parseBoard(src),nets=v.jobs.map(t=>t.net),add=v.jobs.flatMap(t=>t.added)
+ const plans=study(src,data,sch),{s:a,map,lens}=plans[0],{b}=a
+ const nets=v.jobs.map(t=>t.net),add=v.jobs.flatMap(t=>t.added)
  const seen=new Set(add)
- check(v.source===b.digest&&v.sheets===sch.digest&&v.hash===sha(candidate)&&seen.size===v.lines,'复检输入不符')
+ check(v.source===b.digest&&v.sheets===sch.digest&&v.hash===sha(candidate)&&seen.size===v.lines&&seen.size===add.length,'复检输入不符')
+ const {tracks,targets}=restoreInnerTracks(plans,v)
+ const {r,scope}=innerScope(plans,v.avoid)
+ check(eq(v.box,scope.box)&&eq(v.gaps,innerClearance(tracks,r.layer,{...r,targets},scope)),'布线范围或间距复算不符')
+ check(eq(v.boundaries,v.groups?innerBoundaries(v.groups,v.jobs,r.widthMil):undefined),'组间边界与复检走线不符')
  const emitted=insert(b,{layer:v.layer,widthMil:v.widthMil},v.jobs)
- check(emitted.candidate===candidate&&eq(emitted.jobs.flatMap(t=>t.added),add),'候选与原板间出现规划外改动')
- const a=openCopperSnapshot(b,data,nets),z=verifiedCopperSnapshot(parseBoard(isolated),last)
+ check(emitted.candidate===candidate&&eq(emitted.jobs,v.jobs.map(({net,added,path})=>({net,added,path}))),'候选与原板间出现规划外改动')
+ const z=verifiedCopperSnapshot(parseBoard(isolated),last)
  const ref=openCopperSnapshot(parseBoard(control.isolated),control.last,nets)
  const baseline=isolateOpenByte(src,control.saved,control.raw,a.rats)
  const final=isolatePours(candidate,saved,raw,true,true,true)
@@ -720,35 +772,8 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  const controlFindings=stableFindings(a.rows)
  for(const stage of [...stages(control.raw),ref])check(eq(controlFindings,stableFindings(stage.rows)),'只重铺对照组报错变化')
  const expected=a.rows.filter(e=>e.errorType!=='Connection Error')
- const lanes=innerGroups(map,nets)
- const subset=nets.length<8
- check(sameInnerControl(a.rats,a.rats)&&v.toleranceMil===5,'不能核对缺线端点或补线长度容差')
- const transitions=lanes.flatMap(lane=>{
-  const spec=ruleSet(a,data.net.value.netlist,lane,v.layer,lane.data.filter(net=>nets.includes(net)))
-  check(v.widthMil===spec.width,'复检内层线宽与原始专用规则不符')
-  return spec.transitions??[]
- })
- check(eq(v.transitions??[],transitions),'过孔处的线宽变化记录与原板不符')
- check(a.rats.length===nets.length&&a.rows.length===expected.length+2*nets.length&&
-  v.group===lanes.map(t=>t.channel+'/'+t.index).join(' + '),'输入与待补的数据组不符')
- if(subset){
-  const [origin]=study(src,data,sch)
-  check(!v.groups&&eq(v.partial,origin.partial)&&eq(v.timing,origin.timing)&&eq(v.rules,origin.rules)&&
-   v.layer===origin.layer&&v.spreadMil===partialSpread(origin.partial,v.jobs)&&
-   v.jobs.every(t=>Math.abs(t.lengthMil-origin.timing.targetMil)<=5+1e-6),'同组保留走线、补线目标或极差改变')
-  const policy={...innerPolicy(origin,false),targetMil:origin.timing.targetMil}
-  const restored=v.jobs.map(j=>({...j,link:origin.links.find(t=>t.net===j.net)}))
-  check(eq(v.gaps,innerClearance(restored,v.layer,policy,corridor(origin,policy,v.avoid))),'补线间距复算不符')
- }else check(!v.partial,'完整组不能带部分补线授权')
- if(lanes.length>1){
-  check(eq(v.groups?.map(g=>g.nets),lanes.map(l=>l.data))&&
-   eq(v.boundaries,innerBoundaries(v.groups,v.jobs,v.widthMil)),'组间边界与复检走线不符')
-  for(const [i,g] of v.groups.entries()){
-   const l=lanes[i],members=v.jobs.filter(t=>g.nets.includes(t.net))
-   check(g.group===l.channel+'/'+l.index&&members.length===8&&
-    members.every(t=>Math.abs(t.lengthMil-g.timing.targetMil)<=v.toleranceMil+1e-6),'组内长度与复检目标不符')
-  }
- }
+ check(sameInnerControl(a.rats,a.rats)&&a.rats.length===nets.length&&
+  a.rows.length===expected.length+2*nets.length,'缺线端点或待补的网络数量不符')
  const lines=last.lines.value.shapes,positions=new Map(lines.map(([id],i)=>[id,i]))
  const change=new Map(data.lines.value.shapes.map(([id],i)=>[id,positions.get(id)-i]))
  check([...change.values()].every(n=>n>=0&&n<=add.length)&&eq(data.lines.value.shapes,lines.filter(t=>!seen.has(t[0]))),'原有走线被改动')
@@ -758,7 +783,7 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
   check(!q.rats.length&&eq(stableFindings(expected),innerFindings(rows,expected,change)),'新增违规或原有错误无法对应')
  }
  const fmt=(p,b,d)=>formatData(p,b,d.fmt).problems.map(({offset,...t})=>t)
- const base=fmt(src,b,data),{lens}=byNet(b,data,map)
+ const base=fmt(src,b,data)
  const strip=({projectId,...rest})=>rest
  const scan=(p,d)=>{const {project,...fields}=schematicCheck(p,d,sch);return fields}
  const first=scan(src,data)
