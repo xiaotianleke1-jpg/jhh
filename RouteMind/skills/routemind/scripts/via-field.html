@@ -16,11 +16,14 @@ button span{display:block;font-size:13px;opacity:.86}.row{display:flex;align-ite
 #trace{background:#eff5fa;padding:10px;border-radius:6px}#review{display:block;border-radius:6px;background:#fff4db;padding:10px}
 section,details{margin:14px 0}section label{display:block;margin:6px 0}input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#017666}
 #warning{font-size:14px;color:#ffdaa5}summary{cursor:pointer}[hidden]{display:none!important}
+#artwork{border-left:5px solid #497b8d}#artwork.blocked{border-color:#b34519;background:#fff5ef}
+#artwork summary{font-weight:bold;padding:7px 0}#artwork p{font-size:14px}#artwork ul{padding-left:20px}
 @media(max-width:790px){main{padding:9px}.grid{grid-template-columns:minmax(0,1fr)}#list{max-height:165px}header,article,aside,section,details{padding:12px}}
 </style>
 <main>
 <header><small>jhh　/　密集孔阵列　·　HOLD</small><h1 id="title"></h1><p id="summary"></p>
 <p id="warning">仅在副本上试算。保持原孔径、锁定状态和走线，单孔最多移动 8 mil，受孔径和原铜环外半径限制。请核实电流、热设计及回流路径。</p></header>
+<section id="artwork" hidden><h2 id="verdict"></h2><p id="explain"></p></section>
 <div class="grid">
 <aside><input id="search" type="search" placeholder="网名、过孔或走线编号" aria-label="查找孔组"><select id="filter" aria-label="筛选孔组"><option value="">全部组</option><option value="trace">涉及固定走线</option><option value="partial">还有未解孔距问题</option><option value="selected">已核对</option></select>
 <p id="count"></p><div id="list"></div></aside>
@@ -37,6 +40,7 @@ section,details{margin:14px 0}section label{display:block;margin:6px 0}input[typ
 <section id="actions"><h2 id="status"></h2>
 <label><input type="checkbox" id="approve">同意在独立副本中调整上述锁定孔组，保留设计规则和孔径。</label>
 <label id="traceConsent"><input type="checkbox" id="contact">已核对涉及的固定走线、铜层连接和移动前后钻孔覆盖，接受这些位置的试算。</label>
+<label id="extendedConsent" hidden><input type="checkbox" id="expanded"><span id="contactSummary"></span></label>
 <div class="row"><button id="save" disabled>导出已核对的方案</button><button id="reset">清空选择</button></div>
 <p>将 JSON 拖回 jhh.cmd，选择原工程并允许重铺。本页方案与普通锁定孔方案分开试算。复检通过后，请在 poured 副本上继续人工核对。</p></section>
 <details><summary id="unavailable"></summary><ul id="skips"></ul></details>
@@ -47,6 +51,13 @@ const selected=new Set(v?.items||[]),jobs=plan.jobs.filter(t=>!v||selected.has(t
 const serial=id=>plan.serial[id],members=j=>[...j.changes,...j.anchors]
 const describe=id=>serial(id)===id?id:'报错 '+serial(id)+'（ID '+id+'）'
 const fmt=n=>String(+n.toFixed(4)),label=p=>p.map(fmt).join(', '),distance=t=>Math.hypot(t.from[0]-t.to[0],t.from[1]-t.to[1])
+const longMove=t=>distance(t)>Math.min(8,t.hole,t.width/2),withRing=t=>t.tracks.some(a=>a.ring)
+if(plan.rings){
+ put('warning','扩展复核仅限副本。每孔最大移距取铜环外径、两倍孔径和 16 mil 中的最小值。黄点表示引线与铜环内的共同铜区。请复核锁定原因、回流、热设计和工艺。')
+ $('filter').add(new Option('超出普通移距的孔组','long'))
+ $('filter').add(new Option('靠铜环接触细线的孔组','annular'))
+ $('legend').append(' 黄点为当前孔与所选层走线共同覆盖的圆，显示尺寸按比例绘制。')
+}
 let focus=jobs[0],mode='both',zoom=false
 const svg=(kind,attrs)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',kind);for(const k in attrs)el.setAttribute(k,attrs[k]);$('map').append(el);return el}
 function paint(){
@@ -71,6 +82,13 @@ function paint(){
   if(mode!=='prior'){disc(q.to,q.width/2,'#42d9af2a','#5be1bf');disc(q.to,q.hole/2,'#122837','#7ff8d8')}
   if(mode==='both')seg(q.from,q.to,'#f8ffff',2)
  }
+ for(const q of t.tracks)if(q.ring&&(!layer||q.layer===layer)){
+  for(const hit of q.ring.sites){
+   const before=hit.via[0]===t.from[0]&&hit.via[1]===t.from[1]
+   if(mode==='prior'&&!before||mode==='after'&&before)continue
+   disc(hit.center,q.ring.radius,before?'#ffd26480':'#ffd264','#ffe7a4',1).setAttribute('data-witness',q.id)
+  }
+ }
  const pin=mode==='prior'?t.from:t.to
  disc(pin,t.width/2+1,'none','#fff',2.5)
  const tag=svg('text',{x:px(pin),y:py(pin)-k*(t.width/2+1)-5,'text-anchor':'middle',fill:'white','font-size':16,stroke:'#0c2335','stroke-width':4,'paint-order':'stroke'})
@@ -80,7 +98,13 @@ function paint(){
  put('extent',describe(t.id)+'　('+label(t.from)+') → ('+label(t.to)+') mil，移动 '+fmt(distance(t))+' mil。孔径 '+t.hole+' mil，铜环外径 '+t.width+' mil。')
  const layers=[...new Set([...t.layers,...t.extra.map(a=>a[1]),...t.tracks.map(a=>a.layer)])]
  const tracks=t.tracks.filter(a=>!layer||a.layer===layer)
- put('trace','接触层号 '+layers.join('、')+'。'+(tracks.length?tracks.map(a=>a.id+'（L'+a.layer+'，线宽 '+a.width+' mil）'+(a.cover>=1?'覆盖钻孔的最小余量 '+fmt(a.cover)+' mil':'为同层附加接触，另有宽线覆盖钻孔')).join('。'):'所选层没有与此孔接触的走线。'))
+ const contact=a=>{
+  if(!a.ring)return a.cover>=1?'覆盖钻孔的最小余量 '+fmt(a.cover)+' mil':'为同层附加接触，另有宽线覆盖钻孔'
+  const at=p=>label(a.ring.sites.find(s=>s.via[0]===p[0]&&s.via[1]===p[1]).center)
+  return '铜环与走线共同覆盖的圆半径 '+fmt(a.ring.radius)+' mil，圆心 ('+at(t.from)+') → ('+at(t.to)+')'
+ }
+ put('trace','接触层号 '+layers.join('、')+'。'+(tracks.length?tracks.map(a=>a.id+'（L'+a.layer+'，线宽 '+a.width+' mil）'+contact(a)).join('。'):'所选层没有与此孔接触的走线。'))
+ if(plan.rings&&longMove(t))$('extent').append(' 此孔超出普通移距，请重点复核。')
  put('gaps',j.details.filter(a=>a.ids.includes(t.id)).map(a=>a.ids.map(describe).join(' ↔ ')+'　'+a.before+' → '+a.after+' mil').join('。'))
 }
 function choose(j){
@@ -90,7 +114,7 @@ function choose(j){
  const layers=[...new Set(j.changes.flatMap(t=>t.tracks.map(q=>q.layer)))].sort((a,b)=>a-b)
  $('layer').replaceChildren(new Option('所有接触走线','0'),...layers.map(l=>new Option('引线层 '+l,l)))
  $('layer').disabled=!layers.length
- $('via').replaceChildren(...j.changes.map(t=>new Option(describe(t.id)+' · '+fmt(distance(t))+' mil',t.id)))
+ $('via').replaceChildren(...j.changes.map(t=>new Option(describe(t.id)+' · '+fmt(distance(t))+' mil'+(withRing(t)?' · 铜环':'')+(plan.rings&&longMove(t)?' · 扩展':''),t.id)))
  put('identifiers','图中标注工程 ID。搜索同时匹配原板报错编号和 ID。'+(j.anchors.length?'本组固定孔包括 '+j.anchors.map(t=>describe(t.id)).join('、')+'。':''))
  put('net',j.net+' · '+j.changes.length+' 个移孔')
  put('facts',(v?'已消除 ':'预计消除 ')+j.pairs.length+' 项孔距报错，所选孔对最小净距 '+fmt(Math.min(...j.details.map(d=>d.before)))+' → '+fmt(Math.min(...j.details.map(d=>d.after)))+' mil。规则要求 '+plan.rule.gap+' mil。本组剩余 '+j.remaining+' 项。')
@@ -102,12 +126,17 @@ function buttonState(){
  const chosen=jobs.filter(j=>selected.has(j.key)),touch=chosen.some(traced)
  put('status','已核对 '+chosen.length+' 组 · '+chosen.flatMap(j=>j.changes).length+' 个过孔 · '+chosen.flatMap(j=>j.pairs).length+' 项孔距报错')
  $('traceConsent').hidden=!touch
- $('save').disabled=!!v||!chosen.length||!$('approve').checked||touch&&!$('contact').checked
+ if(plan.rings){
+  const changes=chosen.flatMap(j=>j.changes)
+  $('extendedConsent').hidden=!changes.length
+  put('contactSummary','我已复核扩展移孔范围。其中 '+changes.filter(longMove).length+' 孔超出普通移距，'+changes.filter(withRing).length+' 孔涉及铜环与固定细线接触。')
+ }
+ $('save').disabled=!!v||!chosen.length||!$('approve').checked||touch&&!$('contact').checked||!!plan.rings&&!$('expanded').checked
 }
 function render(){
  const mode=$('filter').value,q=$('search').value.trim().toLowerCase()
  const visible=jobs.filter(j=>[j.net,j.key,...members(j).map(t=>serial(t.id)),...j.changes.flatMap(t=>t.tracks.map(w=>w.id))].join(' ').toLowerCase().includes(q)&&
-  (!mode||(mode==='trace'?traced(j):mode==='partial'?j.remaining:selected.has(j.key))))
+  (!mode||(mode==='trace'?traced(j):mode==='partial'?j.remaining:mode==='long'?j.changes.some(longMove):mode==='annular'?j.changes.some(withRing):selected.has(j.key))))
  $('list').replaceChildren()
  put('count','显示 '+visible.length+' / '+jobs.length+' 组')
  if(!visible.includes(focus))choose(visible[0])
@@ -124,26 +153,50 @@ $('via').onchange=()=>{$('layer').value='0';paint()}
 $('layer').onchange=paint
 $('zoom').onclick=()=>{zoom=!zoom;paint()}
 $('search').oninput=$('filter').onchange=render
-function reset(){ $('approve').checked=$('contact').checked=false;render() }
+function reset(){ $('approve').checked=$('contact').checked=$('expanded').checked=false;render() }
 $('confirm').onchange=()=>{
  if(v||!focus)return
  if($('confirm').checked)selected.add(focus.key);else selected.delete(focus.key)
  reset()
 }
 $('reset').onclick=()=>{selected.clear();$('confirm').checked=false;reset()}
-$('approve').onchange=$('contact').onchange=buttonState
+$('approve').onchange=$('contact').onchange=$('expanded').onchange=buttonState
 $('save').onclick=()=>{
  buttonState()
  if(v||$('save').disabled)return
  const chosen=jobs.filter(j=>selected.has(j.key))
  const request={action:'review-locked-vias',sha256:plan.sha256,sheets:plan.sheets,copyOnly:true,acceptPositionChanges:true,
-  acceptStackRemoval:false,field:true,acceptTraceReview:chosen.some(traced),reviewed:chosen.map(j=>({key:j.key,digest:j.digest}))}
+  acceptStackRemoval:false,field:true,acceptTraceReview:chosen.some(traced),
+  ...(plan.rings?{rings:true,acceptContactReview:true,acceptAnnular:chosen.some(j=>j.changes.some(withRing)),
+   acceptLongMove:chosen.some(j=>j.changes.some(longMove))}:{}),
+  reviewed:chosen.map(j=>({key:j.key,digest:j.digest}))}
  const url=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}))
- const link=document.createElement('a');link.href=url;link.download='jhh-via-field.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+ const link=document.createElement('a');link.href=url;link.download=plan.rings?'jhh-via-contacts.json':'jhh-via-field.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
 $('actions').hidden=!!v
-put('title',v?'密集孔阵列复检':'密集孔阵列 · 按组复核')
+put('title',(plan.rings?'铜环接触与扩展移孔':'密集孔阵列')+(v?'复检':' · 按组复核'))
 put('summary',v?'PCB 报错 '+v.drc.join(' → ')+'，飞线 '+v.ratlines.join(' → ')+'。核对了 '+v.traceCount+' 条接触走线。':'共 '+jobs.length+' 组候选，涉及 '+jobs.flatMap(j=>j.changes).length+' 个孔。框内显示本组计划，单独选择后试修。')
+if(plan.rings&&v)$('summary').append(' 其中 '+v.longMoves+' 孔超出普通移距，核对 '+v.annular+' 处铜环接触。最大移距 '+v.maxTravelMil+' mil。')
+if(v?.artwork){
+ const a=v.artwork,box=$('artwork')
+ box.hidden=false
+ if(v.reviewOnly){
+  box.classList.add('blocked')
+  put('title','扩展移孔 · 已拦截重铺副本')
+  put('warning',v.warning)
+ }
+ put('verdict',v.reviewOnly?'超出局部范围的变化须先核实':'铺铜变化范围复核')
+ put('explain','逐层对比过孔曝光以外的正片填充和描边。以每个新旧孔中心为准，'+a.outside+' 段变化无法限定在单个半径 '+a.radiusMil+' mil 的圆内。圆弧按整圆保守估计。计数含移除和新增，反映制版指令的差异。')
+ const add=(parent,tag,value)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el}
+ for(const layer of a.layers){
+  const n=layer.stroke.outside+layer.fill.outside
+  const item=add(box,'details','')
+  add(item,'summary','L'+layer.id+'　填充 −'+layer.fill.removed+' / +'+layer.fill.added+'　描边 −'+layer.stroke.removed+' / +'+layer.stroke.added+'　范围外 '+n+' 段')
+  add(item,'p','估算最远距离上界 '+layer.extent+' mil。填充区重复点 '+layer.repeats.join(' → ')+'。'+(n?'下列坐标为范围外变化的前 '+layer.outside.length+' 段，单位 mil。':''))
+  const list=add(item,'ul','')
+  for(const t of layer.outside)add(list,'li',(t.delta>0?'新增':'减少')+' × '+Math.abs(t.delta)+(t.widthMil?'　描边 '+t.widthMil:'　填充')+'　('+label(t.at)+') → ('+label(t.to)+')'+(t.center?'　圆心 ('+label(t.center)+')':''))
+ }
+}
 put('unavailable','未形成完整方案的孔组 · '+plan.blocked.length)
 for(const t of plan.blocked){const li=document.createElement('li');li.textContent=t.net+' · '+t.reason+' · '+t.ids.join('、');$('skips').append(li)}
 choose(focus);render()

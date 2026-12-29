@@ -1,0 +1,237 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "sample": "H610, original imported six-layer project, no injected faults",
+  "assumptions": [
+    "Public sample only. All 16 sense contacts intentionally shorted. Third probe points may be removed. Not evidence of user or designer approval.",
+    "Only for a disposable public H610 test copy. Assumed 4 drill stacks redundant and 42 groups eligible for locked-position changes. No claim of designer approval or production readiness.",
+    "Public test copy only. Assumed permission to try one locked endpoint. Separate channel ID control. Trial rejected due to changed copper.",
+    "Disposable public copy only. Modelled explicit acceptance of the exact local positive pour change after the strict rejection. No design or production approval.",
+    "Public test copy only. Assumed review of 26 locked via groups and fixed traces. No electrical, thermal, or manufacturing approval.",
+    "Public sample, simulated review of two plated pads. Retain original pours. No manufacturing approval.",
+    "Disposable public sample only. Simulated review of 29 locked via groups including annular contacts and longer travel. Reject repour due to differences outside the affected area."
+  ],
+  "independentSessions": 3,
+  "groups": 29,
+  "annularGroups": 4,
+  "unchanged": 12,
+  "remainingCoincidentPair": "SSD2.76 / SSD2.77",
+  "retainedNetDifferences": 1064,
+  "metrics": {
+    "type": "review-locked-vias",
+    "status": "HOLD",
+    "source": "ae4325f90f4060c9cce0b885a4d100b26dd6941dfb928c523251c463891b645f",
+    "hash": "9f7d8e217069bd215d476480c4a5aa3d6c64567742b99db42d3b66f4ea83b4bd",
+    "changed": 145,
+    "holes": [
+      772,
+      569
+    ],
+    "drc": [
+      773,
+      570
+    ],
+    "ratlines": [
+      0,
+      0
+    ],
+    "minimumMil": 11.9516,
+    "ruleMil": 11.8,
+    "maxTravelMil": 15.0333,
+    "overlaps": 0,
+    "fixed": 759,
+    "other": 4,
+    "layers": 6,
+    "drills": 6637,
+    "viaFlashes": 39822,
+    "links": 375,
+    "transient": 566,
+    "pours": 109,
+    "formatErrors": 1380,
+    "warning": "有铺铜边界或描边差异无法限定在已选孔位附近。仅保留检查记录，请勿采用本次重铺副本。",
+    "lockedBefore": 6351,
+    "lockedAfter": 6351,
+    "removed": 0,
+    "sites": 0,
+    "retained": [],
+    "overlapCounts": [
+      0,
+      0
+    ],
+    "fixedFiles": 12,
+    "fillLinks": 49,
+    "fixedMarks": 7670,
+    "field": true,
+    "withTraces": 12,
+    "traceCount": 12,
+    "rings": true,
+    "artwork": {
+      "radiusMil": 40,
+      "layers": [
+        {
+          "id": 1,
+          "changed": true,
+          "repeats": [
+            3330,
+            3351
+          ],
+          "fill": {
+            "removed": 434,
+            "added": 476,
+            "outside": 103
+          },
+          "stroke": {
+            "removed": 120,
+            "added": 148,
+            "outside": 120
+          },
+          "extent": 2195.234
+        },
+        {
+          "id": 2,
+          "changed": true,
+          "repeats": [
+            4127,
+            4141
+          ],
+          "fill": {
+            "removed": 396,
+            "added": 427,
+            "outside": 96
+          },
+          "stroke": {
+            "removed": 99,
+            "added": 116,
+            "outside": 67
+          },
+          "extent": 4101.059
+        },
+        {
+          "id": 15,
+          "changed": true,
+          "repeats": [
+            3697,
+            3705
+          ],
+          "fill": {
+            "removed": 616,
+            "added": 670,
+            "outside": 170
+          },
+          "stroke": {
+            "removed": 142,
+            "added": 159,
+            "outside": 98
+          },
+          "extent": 2773.273
+        },
+        {
+          "id": 16,
+          "changed": true,
+          "repeats": [
+            4805,
+            4846
+          ],
+          "fill": {
+            "removed": 834,
+            "added": 886,
+            "outside": 245
+          },
+          "stroke": {
+            "removed": 205,
+            "added": 208,
+            "outside": 135
+          },
+          "extent": 3046.06
+        },
+        {
+          "id": 17,
+          "changed": true,
+          "repeats": [
+            3262,
+            3242
+          ],
+          "fill": {
+            "removed": 405,
+            "added": 452,
+            "outside": 94
+          },
+          "stroke": {
+            "removed": 103,
+            "added": 119,
+            "outside": 96
+          },
+          "extent": 3676.514
+        },
+        {
+          "id": 18,
+          "changed": true,
+          "repeats": [
+            5207,
+            5251
+          ],
+          "fill": {
+            "removed": 1358,
+            "added": 1413,
+            "outside": 464
+          },
+          "stroke": {
+            "removed": 307,
+            "added": 310,
+            "outside": 209
+          },
+          "extent": 3046.06
+        }
+      ],
+      "outside": 1897
+    },
+    "reviewOnly": true,
+    "longMoves": 38,
+    "annular": 9,
+    "contactRadiusMil": 1.85,
+    "measured": [
+      {
+        "net": "+3V3_AUX",
+        "length": 878.427137
+      },
+      {
+        "net": "+3V3_DUAL",
+        "length": 22812.278427
+      },
+      {
+        "net": "+5V_DUAL",
+        "length": 7424.104254
+      },
+      {
+        "net": "+VCCIN_AUX_CPU",
+        "length": 5057.948792
+      },
+      {
+        "net": "+VCCPRIM_P82V",
+        "length": 2439.75609
+      },
+      {
+        "net": "GND",
+        "length": 504073.81466
+      },
+      {
+        "net": "P5V_A",
+        "length": 1093.199738
+      },
+      {
+        "net": "VCC12",
+        "length": 6771.729488
+      },
+      {
+        "net": "VCC3_3",
+        "length": 27736.916965
+      },
+      {
+        "net": "V_SM",
+        "length": 11513.328503
+      }
+    ],
+    "tracks": 32427,
+    "lengths": 170,
+    "pairCount": 156
+  }
+}

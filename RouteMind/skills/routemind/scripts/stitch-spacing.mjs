@@ -7,12 +7,13 @@ import {inspected,formatData,stableFindings} from './legacy.mjs'
 import {camFiles,drillFile,plotStream,fileDigests} from './cam-files.mjs'
 import {hostVias,viaFlashes} from './via-verify.mjs'
 import {matchHoles} from './cam.mjs'
-import {inside,copperRegions} from './pour-region.mjs'
+import {inside,copperRegions,regionLookup} from './pour-region.mjs'
 import {isolatePours} from './pair-pours.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {polygonFlashes} from './pad-profile.mjs'
 import {separation} from './features.mjs'
 import {lockedGroups} from './locked-groups.mjs'
+import {fieldLimit} from './via-field.mjs'
 const check=(v,m)=>{if(!v)throw Error(m)}
 const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])
 const offset=(p,q)=>p.map((x,i)=>x-q[i])
@@ -86,8 +87,8 @@ export const openCopperSnapshot=(b,data,nets)=>snapshot(b,data,nets)
 function polygons(s){
  return new Map([...s.layers].map(([layer,t])=>[layer,copperRegions(t,s.origin)]))
 }
-function containing(regions,p){
- return [...regions].filter(([,rs])=>rs.some(r=>inside(r,p,.15))).map(([layer])=>layer)
+function containing(regions,p,hit=inside){
+ return [...regions].filter(([,rs])=>rs.some(r=>hit(r,p,.15))).map(([layer])=>layer)
 }
 function viaEdge(v,w){return dist(v.a,w.a)-radius(v)-radius(w)}
 function holeRules(b){
@@ -166,7 +167,30 @@ export function spread(members,fixed,gap){
  check(limits.every(({a,b,min})=>dist(a.p,b.p)>=min-.001),'没有满足相邻孔距的位置')
  return pts.slice(0,members.length).map(q=>q.p)
 }
-function ranges(b){
+// The radius of a rounded corner is not an inset along the entire side.
+// Require the actual mill path, including all four arcs, the start point
+// and its stroke. A cutout or extra stroke disables this shortcut.
+export function roundedOutline(outline,width,origin,plot){
+ const [shape,left,top,w,h,angle,r]=outline
+ if(!plot||shape!=='R'||outline.length!==7||angle!==0||!origin?.every(Number.isFinite)||
+  ![left,top,w,h,r,width].every(Number.isFinite)||width<=0||r<=0||2*r>=Math.min(w,h))return
+ const t=plotStream(plot).commands
+ if(!t.includes('G04 Scale: 100 percent, Rotated: No, Reflected: No*'))return
+ const rows=t.split('\n').filter(l=>l&&!l.startsWith('G04 '))
+ const [x,y]=offset([left,top],origin),a=x+w,c=y-h,n=u=>Math.round(u*2540)
+ const line=(x,y,d=1)=>'G01X'+n(x)+'Y'+n(y)+'D0'+d+'*'
+ const arc=(x,y,i,j)=>'G02X'+n(x)+'Y'+n(y)+'I'+n(i)+'J'+n(j)+'D01*'
+ const tool=/^SELECT C,(\d+(?:\.\d+)?)$/.exec(rows[3])
+ if(!tool||Math.abs(+tool[1]/.0254-width)>.0001||!eq(rows,[
+  '%FSLAX45Y45*%','%MOMM*%','G75*',tool[0],line(x,c+r,2),line(x,y-r),arc(x+r,y,r,0),
+  line(a-r,y),arc(a,y-r,0,-r),line(a,c+r),arc(a-r,c,-r,0),line(x+r,c),arc(x,c+r,0,r),'M02*'
+ ]))return
+ return p=>{
+  const dx=Math.abs(p[0]-left-w/2)-w/2+r,dy=Math.abs(p[1]-top+h/2)-h/2+r
+  return r-Math.hypot(Math.max(dx,0),Math.max(dy,0))-Math.min(0,Math.max(dx,dy))-width/2-.001
+ }
+}
+function ranges(b,board){
  const start=b.rows.findLastIndex(l=>l.startsWith('{"type":"DOCHEAD"')&&body(l).docType==='PCB')
  const extras=[],outline=[],covered=new Set()
  for(const row of b.rows.slice(start+1)){
@@ -176,7 +200,7 @@ function ranges(b){
   if(!v)continue
   if(v.layerId===11){
    check(v.polyType==='BOARD_OUTLINE','板框存在未解析的开槽')
-   outline.push(v.path)
+   outline.push({path:v.path,width:v.width})
    covered.add(h.id)
   }else if(b.guardFailures.includes(h.id)){
    check(v.path?.length===1&&v.path[0][0]==='R','未识别的铜区')
@@ -186,11 +210,13 @@ function ranges(b){
    covered.add(h.id)
   }
  }
- check(outline.length===1&&outline[0][0]==='R'&&outline[0][5]===0&&outline[0].slice(1).every(Number.isFinite)&&
+ const rect=outline[0]?.path
+ check(outline.length===1&&rect[0]==='R'&&rect[5]===0&&rect.slice(1).every(Number.isFinite)&&
   b.guardFailures.every(id=>covered.has(id))&&!b.inventory.ARC&&!b.arcs.length,'需要具有明确矩形板框及避让边界的工程')
- const [,x,y,w,h,,r=0]=outline[0]
- return (p,margin)=>p[0]>x+r+margin&&p[0]<x+w-r-margin&&p[1]<y-r-margin&&p[1]>y-h+r+margin&&
-  extras.every(t=>dist(p,t.p)>margin+t.r)
+ const [,x,y,w,h,,r=0]=rect
+ const clearance=board&&roundedOutline(rect,outline[0].width,board.origin,board.files.get('Gerber_BoardOutlineLayer.GKO'))
+ return (p,margin)=>(clearance?clearance(p)>margin:
+  p[0]>x+r+margin&&p[0]<x+w-r-margin&&p[1]<y-r-margin&&p[1]>y-h+r+margin)&&extras.every(t=>dist(p,t.p)>margin+t.r)
 }
 // Conservative bounds include bottom and rotated parts. A polygon pad may
 // have arc segments: enclose each by its full circle about the chord region.
@@ -265,7 +291,35 @@ export function outwardClearance(v,q,polygon){
 // Locked stitching vias on a broad power trace may slide only when the
 // old and new drill retain copper coverage on the very same trace. Each
 // nearby track must keep the same contact state. No edits to tracks.
-export function viaTraceProof(v,q,lines){
+// For a fixed trace that crosses a plated via, a centered disk inside
+// its annular ring is direct evidence of shared top-view copper. Require
+// the centerline to enter the bore and reach beyond the outside of the
+// ring on BOTH placements. No inferred/rounded segment extensions.
+export function annularContact(v,q,t){
+ const bore=radius(v),outer=v.r,mid=(bore+outer)/2
+ const witness=Math.min((outer-bore)/2,t.r)-.15
+ check(witness>=1&&bore>0&&v.net&&t.net===v.net&&t.type==='LINE'&&t.layer,'铜环或固定走线余量不足')
+ const [a,b]=[t.a,t.b],length=dist(a,b)
+ check(length>0&&Number.isFinite(length),'缺少固定引线长度')
+ const u=b.map((x,i)=>(x-a[i])/length)
+ const hit=p=>{
+  const projection=(p[0]-a[0])*u[0]+(p[1]-a[1])*u[1]
+  const at=x=>a.map((n,i)=>n+u[i]*x)
+  const near=at(Math.max(0,Math.min(length,projection)))
+  const far=Math.max(dist(a,p),dist(b,p))
+  check(dist(near,p)<=bore-.15&&far>=outer+.15,'引线中心线未贯穿孔环')
+  const offset=dist(p,at(projection)),step=Math.sqrt(mid*mid-offset*offset)
+  const roots=[projection-step,projection+step].filter(z=>z>=0&&z<=length)
+  check(roots.length>0,'引线与孔环缺少交点')
+  const center=at(roots[0]).map(r4)
+  check(Math.abs(dist(center,p)-mid)<.001&&lineDistance(a,b,center,center)<.001,'引线与孔环交点不确定')
+  return {via:p,center,inside:r4(bore-dist(near,p)),outside:r4(far-outer)}
+ }
+ // Same evidence when verifying the move backwards after reopening.
+ const sites=[hit(v.a),hit(q)].sort((x,y)=>x.via[0]-y.via[0]||x.via[1]-y.via[1])
+ return {radius:Math.floor(witness*10000)/10000,sites}
+}
+export function viaTraceProof(v,q,lines,rings=false){
  const tracks=[],layers=new Set()
  for(const t of lines){
   const ds=[v.a,q].map(p=>lineDistance(t.a,t.b,p,p))
@@ -279,12 +333,15 @@ export function viaTraceProof(v,q,lines){
   if(cover>=1)layers.add(t.layer)
   tracks.push({id:t.id,layer:t.layer,cover:r4(cover),width:2*t.r,a:t.a,b:t.b})
  }
- check(tracks.every(t=>layers.has(t.layer)),'同层无完整覆盖钻孔的宽线')
+ for(const t of tracks)if(!layers.has(t.layer)){
+  check(rings,'同层无完整覆盖钻孔的宽线')
+  t.ring=annularContact(v,q,lines.find(z=>z.id===t.id))
+ }
  return tracks.sort((a,b)=>a.id.localeCompare(b.id,'en'))
 }
-export function spacingScope(s,{allowLocked=false,solids,traceProof=false}={}){
- const {b}=s,within=ranges(b),pads=s.pads.map(padBound)
- const regions=polygons(s)
+export function spacingScope(s,{allowLocked=false,solids,traceProof=false,rings=false}={}){
+ const {b}=s,within=ranges(b,rings?s:null),pads=s.pads.map(padBound)
+ const regions=polygons(s),hit=traceProof&&rings?regionLookup(.15):inside
  const near=new WeakMap()
  let profiles
  return (v,q,edgeCheck)=>{
@@ -293,10 +350,10 @@ export function spacingScope(s,{allowLocked=false,solids,traceProof=false}={}){
    !v.value.unusedInnerLayers?.length&&v.value.viaType==='NORMAL'&&n&&!n.differentialName&&!n.equalLengthGroupName&&
    !b.specialNets.has(v.net),'非普通自由过孔或有专用约束')
   const margin=v.r+4
-  if(traceProof)check(allowLocked&&solids&&v.value.locked&&dist(v.a,q)<=Math.min(8,v.r,v.value.holeDiameter)+1e-6,'只支持锁定过孔小范围试移')
+  if(traceProof)check(allowLocked&&solids&&v.value.locked&&dist(v.a,q)<=fieldLimit(v,rings)+1e-6,'只支持锁定过孔小范围试移')
   let local=near.get(v)
   if(traceProof&&!local){
-   const reach=margin+8.001
+   const reach=margin+fieldLimit(v,rings)+.001
    local={
     tracks:b.shapes.filter(t=>!t.via&&lineDistance(t.a,t.b,v.a,v.a)<t.r+reach),
     pads:pads.filter(t=>!outsidePad(v.a,t,reach)),
@@ -304,7 +361,7 @@ export function spacingScope(s,{allowLocked=false,solids,traceProof=false}={}){
    }
    near.set(v,local)
   }
-  const tracks=traceProof?viaTraceProof(v,q,local.tracks):[]
+  const tracks=traceProof?viaTraceProof(v,q,local.tracks,rings):[]
   const accepted=new Set(),ignored=new Set(),extra=[]
   // A solid fill is only a witness for the same net when both via
   // annuli fit inside its independently checked Gerber contour.
@@ -336,9 +393,9 @@ export function spacingScope(s,{allowLocked=false,solids,traceProof=false}={}){
    check(traceProof||!b.shapes.some(t=>!t.via&&lineDistance(t.a,t.b,p,p)<t.r+margin),'过孔有引线或靠近走线')
    check(!s.np.some(h=>dist(offset(p,s.origin),h.xy)<h.length/2+margin+8),'靠近非金属化孔')
   }
-  const layers=containing(regions,v.a)
-  check(new Set([...layers,...extra.map(t=>t[1]),...tracks.map(t=>t.layer)]).size>=2&&eq(layers,containing(regions,q))&&layers.every(id=>regions.get(id).some(r=>
-   inside(r,v.a,.15)&&inside(r,q,.15))),'新旧位置缺少相同的跨层铜区证据')
+  const layers=local?(local.layers??=containing(regions,v.a,hit)):containing(regions,v.a)
+  check(new Set([...layers,...extra.map(t=>t[1]),...tracks.map(t=>t.layer)]).size>=2&&eq(layers,containing(regions,q,hit))&&layers.every(id=>regions.get(id).some(r=>
+   hit(r,v.a,.15)&&hit(r,q,.15))),'新旧位置缺少相同的跨层铜区证据')
   return solids?{layers,extra,...(traceProof?{tracks}:{})}:layers
  }
 }

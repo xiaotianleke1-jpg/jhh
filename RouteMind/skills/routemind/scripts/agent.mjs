@@ -10,7 +10,7 @@ import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.m
 import {guideSource,verifyGuide} from './blank-guide.mjs';
 import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
 import {nestedNets,nestedPlan,nestedPage,chooseNested,verifyNested} from './nested-drills.mjs';
-import {lockedOptions,fieldOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
+import {lockedOptions,fieldOptions,contactNets,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
 import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from './track-ends.mjs';
 import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
 import {arrayPlan,arrayPage,verifyArray} from './pad-array.mjs';
@@ -186,7 +186,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const doNested=request?.action==='review-nested-drills';
  if(doNested)check(schematic&&request.sheets===schematic.digest,'重叠孔请求与原理图不符');
  const inspectionNets=fullSheet?[...b.nets.keys()].filter(Boolean):markNets??arrayNets??(map?laneNets(map):witness);
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,doNested?nestedNets(b,request,inspectionNets):inspectionNets,undefined,true,
+ const doRings=request?.action==='review-locked-vias'&&request.rings===true;
+ if(doRings)check(schematic&&request.sheets===schematic.digest,'扩展移孔请求与原理图不符');
+ const requestedNets=doRings?contactNets(b,request,inspectionNets):doNested?nestedNets(b,request,inspectionNets):inspectionNets;
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,requestedNets,undefined,true,
   mayMark?markerSheet(schematic):fullSheet?{...fullSheet,groundPage:sheetId}:
   (doNested||doArray||doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
@@ -473,11 +476,20 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     }
     if(state&&spacing.locked&&!doNested&&(!request||request.field===true)){
      log('检查密集孔阵列、固定引线和其他钻孔，搜索多个移动方向');
-     const field=attempt('密集孔组与固定引线',()=>fieldOptions(state,spacing));
+     const field=doRings?undefined:attempt('密集孔组与固定引线',()=>fieldOptions(state,spacing));
      if(field?.jobs.length){
       report.viaField={groups:field.jobs.length,pairs:field.jobs.reduce((a,j)=>a+j.pairs.length,0)};
       page('via-field.html','按层核对密集孔阵列、引线接触和孔距',lockedPage(field));
       if(doLocked)lockedChoices=field;
+     }
+     if(!request||doRings){
+      log('扩展搜索并逐层核实固定走线和铜环接触，锁定孔只提供待复核方案');
+      const contacts=attempt('扩展移孔与铜环接触',()=>fieldOptions(state,spacing,true));
+      if(contacts?.jobs.length){
+       report.contactField={groups:contacts.jobs.length,pairs:contacts.jobs.reduce((a,j)=>a+j.pairs.length,0)};
+       page('via-contacts.html','复核扩展移距、固定走线与铜环接触点',lockedPage(contacts));
+       if(doRings)lockedChoices=contacts;
+      }
      }
     }
    }

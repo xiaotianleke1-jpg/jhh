@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs'
 import {parseBoard,sha,lineDistance} from './copper.mjs'
 import {plotStream,fileDigests} from './cam-files.mjs'
 import {drawnTracks} from './terminal-plots.mjs'
+import {contactArtwork} from './contact-artwork.mjs'
 import {viaField,fieldLimit} from './via-field.mjs'
 import {verifyHoleTrial,fieldLabels} from './stitch-spacing.mjs'
 import {inside,copperRegions} from './pour-region.mjs'
@@ -296,16 +297,17 @@ function trackEvidence(s){
   }
  }
 }
-function fieldScope(s,solids){
- const inspect=spacingScope(s,{allowLocked:true,solids,traceProof:true}),confirm=trackEvidence(s)
+function fieldScope(s,solids,rings=false){
+ const inspect=spacingScope(s,{allowLocked:true,solids,traceProof:true,rings}),confirm=trackEvidence(s)
  return (v,q)=>{
   const proof=inspect(v,q)
   confirm(proof.tracks)
   return proof
  }
 }
-export function fieldOptions(s,plan){
- const options=viaField(s,plan,fieldScope(s,lockedSolids(s)))
+export function fieldOptions(s,plan,rings=false){
+ const options=viaField(s,plan,fieldScope(s,lockedSolids(s),rings),rings)
+ if(rings)options.rings=true
  const labels=fieldLabels(s.b,s.rows,options.jobs.flatMap(j=>j.changes))
  options.serial=Object.fromEntries(options.jobs.flatMap(j=>[...j.changes,...j.anchors].map(t=>
   [t.id,labels.get(t.id).split(': ').at(-1)])))
@@ -319,13 +321,37 @@ export function fieldOptions(s,plan){
  return options
 }
 // Bind the complete per-group proposal, not just a list of selected IDs.
+const touchesRing=j=>j.changes.some(t=>t.tracks.some(q=>q.ring))
+const extendedMove=t=>dist(t.from,t.to)>Math.min(8,t.hole,t.width/2)
 export function lockTicket(plan,keys){
  const selected=plan.jobs.filter(t=>keys.includes(t.key))
  check(keys.length&&selected.length===keys.length,'未选择可处理的锁定孔组')
  return {action:'review-locked-vias',sha256:plan.sha256,sheets:plan.sheets,copyOnly:true,
   acceptPositionChanges:selected.some(t=>t.kind==='shift'),acceptStackRemoval:selected.some(t=>t.kind==='stack'),
   ...(plan.field?{field:true,acceptTraceReview:selected.some(j=>j.changes.some(c=>c.tracks.length))}:{}),
+  ...(plan.rings?{rings:true,acceptContactReview:true,acceptAnnular:selected.some(touchesRing),
+   acceptLongMove:selected.some(j=>j.changes.some(extendedMove))}:{}),
   reviewed:selected.map(t=>({key:t.key,digest:t.digest}))}
+}
+// Only take net names from the input PCB. The reviewed keys are checked
+// again against a reconstructed proposal before any trial moves.
+export function contactNets(b,request,base=[]){
+ check(request?.sha256===b.digest&&request.field===true&&request.rings===true&&request.acceptContactReview===true&&
+  Array.isArray(request.reviewed)&&request.reviewed.length,'扩展移孔请求缺少逐组复核或与源板不符')
+ const nets=new Set(base),seen=new Set()
+ for(const t of request.reviewed){
+  const [tag,...ids]=String(t.key).split('/')
+  check(tag==='contacts'&&ids.length>=2&&ids.length<=32,'扩展移孔组不符')
+  let net
+  for(const id of ids){
+   const v=b.items.get(id)
+   check(v?.via&&v.value.locked&&v.net&&b.nets.has(v.net)&&(!net||net===v.net)&&!seen.has(id),'扩展移孔网络或编号不符')
+   net=v.net;seen.add(id)
+  }
+  nets.add(net)
+ }
+ check(nets.size<=320,'扩展孔组超过测量上限')
+ return [...nets]
 }
 export function chooseLocked(src,plan,request){
  check(sha(src)===plan.sha256&&Array.isArray(request?.reviewed),'缺少逐组确认的锁定孔请求')
@@ -346,7 +372,7 @@ export function chooseLocked(src,plan,request){
     rows[v.index]=null
    }else{
     const field=job.method==='field'
-    check(field===!!plan.field&&job.kind==='shift'&&dist(t.from,t.to)<=(field?fieldLimit(v):5),'移动量超出范围')
+    check(field===!!plan.field&&!!plan.rings===!!job.rings&&job.kind==='shift'&&dist(t.from,t.to)<=(field?fieldLimit(v,!!job.rings):5),'移动量超出范围')
     const row=rows[v.index]
     rows[v.index]=row.slice(0,row.indexOf('||')+2)+JSON.stringify({...v.value,centerX:t.to[0],centerY:t.to[1]})+'|'+(row.endsWith('\r')?'\r':'')
    }
@@ -416,13 +442,15 @@ export function verifyDrawing(left,right,jobs,addition){
  check(eq(keep(l.marks),keep(r.marks)),'未选钻孔图标发生变化')
  return l.marks.length
 }
-function verifyLockedSites(left,right,jobs){
+function verifyLockedSites(left,right,jobs,last){
  const drops=jobs.flatMap(t=>t.drop),stacks=jobs.filter(t=>t.kind==='stack'),removed=new Set(drops.map(c=>c.id))
  const shifted=new Map(jobs.flatMap(j=>j.changes.map(t=>[t.id,t])))
  check(left.vias.length===right.vias.length+removed.size&&removed.size===drops.length,'过孔数量变化不符')
  const field=jobs.some(j=>j.method==='field')
  check(!field||jobs.every(j=>j.method==='field'&&j.kind==='shift'&&!j.drop.length),'密集孔组应单独核对')
- const solids=lockedSolids(right),regions=planes(right),reverse=field?fieldScope(right,solids):spacingScope(right,{allowLocked:true,solids})
+ const rings=jobs.some(j=>j.rings)
+ check(!rings||field&&jobs.every(j=>j.rings),'扩展孔组须单独复核')
+ const solids=lockedSolids(right),regions=planes(right),reverse=field?fieldScope(right,solids,rings):spacingScope(right,{allowLocked:true,solids})
  let fillLinks=0
  for(const v of left.vias){
   const w=right.b.items.get(v.id),m=shifted.get(v.id)
@@ -451,17 +479,33 @@ function verifyLockedSites(left,right,jobs){
   const fixedPart=text=>plotStream(text).commands.split('G04 Copper End*')[1]?.split('G04 Pad Start*')[0]
   check(fixedPart(t)&&fixedPart(t)===fixedPart(right.layers.get(layer)),'固定铜区制版图形变化')
  }
+ let contactStats
+ if(rings){
+  const changes=[...shifted.values()],contacts=changes.flatMap(t=>t.tracks).filter(q=>q.ring)
+  const measured=[...new Set(jobs.map(j=>j.net))].map(net=>{
+   const hits=last.bus.value.lengths.filter(t=>t.net===net)
+   check(hits.length===1&&Number.isFinite(hits[0].length),'缺少扩展移孔网络的原生长度 '+net)
+   return {net,length:hits[0].length}
+  })
+  const artwork=contactArtwork(left,right,changes)
+  contactStats={rings:true,artwork,reviewOnly:artwork.outside>0,longMoves:changes.filter(extendedMove).length,annular:contacts.length,
+   contactRadiusMil:contacts.length?Math.min(...contacts.map(q=>q.ring.radius)):null,measured,
+   tracks:right.b.inventory.LINE,lengths:last.bus.value.lengths.length,pairCount:last.lengths.value.pairs.length}
+ }
  return {type:'review-locked-vias',lockedBefore:left.vias.filter(v=>v.value.locked).length,
   lockedAfter:right.vias.filter(v=>v.value.locked).length,
   removed:drops.length,sites:stacks.length,retained:stacks.map(t=>[t.net,t.keep.id,t.contacts.layers]),
   overlapCounts:[overlaps.length,after.length],fixedFiles:Object.keys(a).length,fillLinks,fixedMarks,
   ...(field?{field:true,withTraces:[...shifted.values()].filter(t=>t.tracks.length).length,
    traceCount:new Set([...shifted.values()].flatMap(t=>t.tracks.map(q=>q.id))).size}:{}),
-  warning:field?'密集孔组仍锁定，未改走线、孔径或孔数。须复核回流、铜区、工艺与载流，不能直接投产。':'仅在副本中按组试算锁定过孔。保留孔仍锁定。合并会改变钻孔数量，须复核设计意图、回流、时序、过孔工艺和载流，不能直接投产。'}
+  ...contactStats,
+  warning:contactStats?.reviewOnly?'有铺铜边界或描边差异无法限定在已选孔位附近。仅保留检查记录，请勿采用本次重铺副本。':
+   field?'密集孔组仍锁定，未改走线、孔径或孔数。须复核回流、铜区、工艺与载流，不能直接投产。':'仅在副本中按组试算锁定过孔。保留孔仍锁定。合并会改变钻孔数量，须复核设计意图、回流、时序、过孔工艺和载流，不能直接投产。'}
 }
 export function verifyLocked(src,data,sch,request,saved,raw,isolated,last){
  const plan=spacingPlan(src,data,sch)
- const options=(request.field===true?fieldOptions:lockedOptions)(verifiedCopperSnapshot(parseBoard(src),data),plan)
+ const state=verifiedCopperSnapshot(parseBoard(src),data)
+ const options=request.field===true?fieldOptions(state,plan,request.rings===true):lockedOptions(state,plan)
  const selection=chooseLocked(src,options,request)
  return verifyHoleTrial(src,data,sch,plan,selection,saved,raw,isolated,last,verifyLockedSites)
 }

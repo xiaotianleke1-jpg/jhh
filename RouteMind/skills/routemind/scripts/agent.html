@@ -428,11 +428,18 @@ if(r.lockedChoices&&!r.failed&&!t){
 if(r.viaField&&!r.failed&&!t){
  el($('plan'),'p','密集孔方案可复核 '+r.viaField.groups+' 组，预计减少 '+r.viaField.pairs+' 项孔距冲突。与普通锁定孔方案独立处理，结果不能叠加。')
 }
+if(r.contactField&&!r.failed&&!t){
+ el($('plan'),'p','扩展移孔方案可复核 '+r.contactField.groups+' 组，预计减少 '+r.contactField.pairs+' 项孔距冲突。请单独核对超出普通移距的孔和铜环接触。与其他方案有重合，不能累加。')
+}
 if(t?.type==='review-locked-vias'&&!r.failed){
- $('title').textContent=t.field?'密集孔阵列已重铺复检':'锁定孔试修已重铺复检'
+ $('title').textContent=t.rings?'扩展移孔与铜环接触复检':t.field?'密集孔阵列已重铺复检':'锁定孔试修已重铺复检'
  $('result').textContent=t.field?'移动 '+t.changed+' 个孔，保留 '+t.traceCount+' 条接触走线。孔距报错 '+t.holes.join(' → ')+'，PCB 总报错 '+t.drc.join(' → ')+'。':
   '移动 '+t.changed+' 个孔，合并 '+t.removed+' 条过孔记录。孔距报错 '+t.holes.join(' → ')+'，过孔之间的钻孔重叠 '+t.overlapCounts.join(' → ')+'。'
- $('why').textContent='查看 poured 副本。'+t.warning
+ if(t.rings)$('result').append(' 已核对 '+t.annular+' 处铜环接触。'+t.longMoves+' 孔超出普通移距，最大移距 '+t.maxTravelMil+' mil。')
+ if(t.reviewOnly){
+  $('title').textContent='已拦截扩展移孔副本'
+  $('why').textContent=t.warning+' 共 '+t.artwork.outside+' 段超出 '+t.artwork.radiusMil+' mil 复核范围。'
+ }else $('why').textContent='查看 poured 副本。'+t.warning
 }
 if(t?.type==='review-numbered-links'&&!r.failed){
  $('title').textContent='采样短接已重铺复检'

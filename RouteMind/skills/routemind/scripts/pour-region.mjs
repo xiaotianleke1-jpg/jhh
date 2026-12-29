@@ -48,10 +48,46 @@ export function copperRegions(text,origin=[0,0]){
  check(!path,'铜区段缺少结束标记');
  return regions;
 }
-export function inside({bounds,path},[x,y],margin=.025){
+export function inside(region,point,margin=.025){
+ return pointWithin(region,point,margin)
+}
+// Repeated queries against one immutable CAM snapshot. Store only edges
+// that can cross a horizontal ray or enter the margin in that row. A long
+// edge is never dropped, even if it spans the entire board.
+export function regionLookup(margin=.15,pitch=32){
+ check(Number.isFinite(margin)&&margin>=0&&Number.isFinite(pitch)&&pitch>0,'铜区查询参数异常')
+ const cache=new WeakMap()
+ return (region,point)=>{
+  const {bounds,path}=region,y=point[1]
+  if(y<bounds[1]+margin||y>bounds[3]-margin||point[0]<bounds[0]+margin||point[0]>bounds[2]-margin)return false
+  if(path.length<96)return inside(region,point,margin)
+  let rows=cache.get(region)
+  if(rows===undefined){
+   rows=new Map()
+   let entries=0
+   for(let i=1;i<path.length;i++){
+    const a=path[i-1][1],b=path[i][1]
+    const lo=Math.floor((Math.min(a,b)-margin)/pitch),hi=Math.floor((Math.max(a,b)+margin)/pitch)
+    entries+=hi-lo+1
+    if(!Number.isSafeInteger(lo)||!Number.isSafeInteger(hi)||entries>8*path.length){
+     rows=null;break
+    }
+    for(let j=lo;j<=hi;j++){
+     if(!rows.has(j))rows.set(j,[])
+     rows.get(j).push(i)
+    }
+   }
+   cache.set(region,rows)
+  }
+  if(!rows)return inside(region,point,margin)
+  return pointWithin(region,point,margin,rows.get(Math.floor(y/pitch))||[])
+ }
+}
+function pointWithin({bounds,path},[x,y],margin,edges){
  if(x<bounds[0]+margin||x>bounds[2]-margin||y<bounds[1]+margin||y>bounds[3]-margin)return false;
  let yes=false;
- for(let i=1;i<path.length;i++){
+ for(let j=0,n=edges?edges.length:path.length-1;j<n;j++){
+  const i=edges?edges[j]:j+1
   const [a,b]=path[i-1],[u,v]=path[i];
   if((y<b)!==(y<v)&&x<a+(u-a)*(y-b)/(v-b))yes=!yes;
   if(y<Math.min(b,v)-margin||y>Math.max(b,v)+margin||x<Math.min(a,u)-margin||x>Math.max(a,u)+margin)continue;
