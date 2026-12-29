@@ -24,6 +24,8 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 #pin,#zones,#bounds,#location{overflow-wrap:anywhere;font-family:Consolas,monospace}#hint,#boxHelp{color:#995010}#pin{padding:10px;background:#f5f7fa;border-radius:8px}
 #coords{font:16px/1.6 Consolas,monospace;min-width:0;width:min(100%,370px);padding:6px 10px;border:1px solid #87a4ad;border-radius:6px}
 #coords[aria-invalid=true]{border-color:#b04225}#bounds{font-size:14px;color:#396075}
+#requestText{display:block;width:100%;resize:vertical;font:14px/1.5 Consolas,monospace;color:#153446;background:#f5f8fa;border:1px solid #b5ccd3;padding:10px}
+#requestHelp{overflow-wrap:anywhere}
 #stats div,#view>div{min-width:0;overflow-wrap:anywhere}canvas{cursor:pointer}
 @media(max-width:850px){main{padding:9px}#view{grid-template-columns:1fr}#stats{grid-template-columns:1fr 1fr}#nets{grid-template-columns:repeat(2,1fr)}#nets button{display:block;font-size:13px}#nets span{display:block}}
 </style>
@@ -55,7 +57,14 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 <label><input id="timing" type="checkbox"> 已核对选通极性和长度依据，理解平面长度不能代替时序验证。</label>
 <label id="subsetLabel" hidden><input id="subsetConfirm" type="checkbox"> <span id="subsetText"></span></label>
 <label id="widthLabel" hidden><input id="widthConfirm" type="checkbox"> 已核对以下过孔换层处的线宽变化和阻抗要求。<span id="widthList"></span></label>
-<button id="save" disabled>导出独立试布请求</button></section>
+<div class="row"><button id="save" disabled>导出独立试布请求</button>
+<button id="inspectRequest" aria-controls="requestPanel" aria-expanded="false" disabled>查看或复制请求</button></div>
+<div id="requestPanel" hidden>
+<label for="requestText">已确认的试布请求 · JSON</label>
+<textarea id="requestText" readonly spellcheck="false" rows="8"></textarea>
+<div class="row"><button id="copyRequest">复制请求内容</button><span id="copyState" role="status"></span></div>
+<p id="requestHelp">如果浏览器没有保存文件，可将上面的完整内容粘贴到纯文本编辑器，按 UTF-8 编码保存为 <code>jhh-inner-bank.json</code>。避免添加 .txt 后缀。只在与预览一致的输入副本上使用。</p>
+</div></section>
 </main>
 <script>
 const d=/*DATA*/,job=d.jobs,verified=!!d.isolatedSha256
@@ -63,6 +72,7 @@ const blockedAnchors=/*ANCHORS*/
 const pickInnerSegment=/*PICK*/
 const readInnerBox=/*BOX*/
 const innerDimension=/*DIM*/
+const innerTicket=/*TICKET*/
 const anchors=job.map(t=>({net:t.net,ends:[t.path[0],t.path.at(-1)]}))
 const blocked=()=>blockedAnchors(anchors,zones,d.widthMil)
 const $=id=>document.getElementById(id),put=(id,t)=>$(id).textContent=t
@@ -233,7 +243,8 @@ for(const [i,j] of job.entries()){
 $('all').onclick=()=>{selected=-1;focus=false;boundary=null;zoneIndex=-1;paint()};$('zoom').onclick=()=>{focus=true;zoneIndex=-1;paint()}
 $('prev').onclick=()=>{part--;zoneIndex=-1;pointOfInterest=null;paint()};$('next').onclick=()=>{part++;zoneIndex=-1;pointOfInterest=null;paint()}
 function disarm(){
- $('fixed').checked=$('timing').checked=$('widthConfirm').checked=$('subsetConfirm').checked=false;$('save').disabled=true
+ $('fixed').checked=$('timing').checked=$('widthConfirm').checked=$('subsetConfirm').checked=false
+ lockExport(true)
 }
 function reset(){
  disarm();$('undo').disabled=$('clear').disabled=!zones.length
@@ -285,14 +296,38 @@ canvas.onpointerup=e=>{
 }
 canvas.onpointercancel=()=>{start=preview=null;reset()}
 const ready=()=>!verified&&!start&&!coords.value.trim()&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!widths.size||$('widthConfirm').checked)&&(!d.partial||$('subsetConfirm').checked)
-$('fixed').onchange=$('timing').onchange=$('widthConfirm').onchange=$('subsetConfirm').onchange=()=>{$('save').disabled=!ready()}
-$('save').onclick=()=>{
- if(!ready()||$('save').disabled)return
- const req={action:'route-inner-bank',sha256:d.source,sheets:d.sheets,group:d.group,avoid:zones,confirmFixedEndpoints:true,acknowledgeTiming:true}
- if(widths.size)req.reviewedWidths=d.transitions
- if(d.partial)req.reviewedSubset=d.partial
- const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(req,null,2)],{type:'application/json'}))
- link.href=url;link.download='jhh-inner-bank.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+function lockExport(locked){
+ $('save').disabled=$('inspectRequest').disabled=locked
+ $('requestPanel').hidden=true;$('inspectRequest').setAttribute('aria-expanded','false')
+ $('requestText').value='';put('copyState','')
 }
+$('fixed').onchange=$('timing').onchange=$('widthConfirm').onchange=$('subsetConfirm').onchange=()=>lockExport(!ready())
+function requestText(){
+ if(!ready()||$('save').disabled||$('inspectRequest').disabled)return ''
+ return JSON.stringify(innerTicket({...d,avoid:zones}),null,2)
+}
+$('inspectRequest').onclick=()=>{
+ const text=requestText()
+ if(!text||!$('requestPanel').hidden){lockExport(!ready());return}
+ $('requestText').value=text;$('requestPanel').hidden=false
+ $('inspectRequest').setAttribute('aria-expanded','true')
+}
+$('copyRequest').onclick=async()=>{
+ const text=requestText(),field=$('requestText')
+ if(!text||$('requestPanel').hidden||text!==field.value){lockExport(!ready());return}
+ field.focus();field.select()
+ let message
+ try{await navigator.clipboard.writeText(text);message='已复制。请另存为 JSON 文件。'}
+ catch{message='已选中完整内容。请按 Ctrl+C，或使用设备的复制菜单。'}
+ if(text===requestText()&&field.value===text)put('copyState',message)
+}
+$('save').onclick=()=>{
+ const text=requestText()
+ if(!text)return
+ const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:'application/json'}))
+ link.href=url;link.download='jhh-inner-bank.json';link.hidden=true;document.body.append(link)
+ try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)disarm()})
 window.onresize=paint;reset()
 </script></html>

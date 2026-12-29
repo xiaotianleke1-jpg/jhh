@@ -53,4 +53,4 @@ Windows 上另需嘉立创 EDA 专业版桌面端和可用的 `lceda-pro` 命令
 - 六层板的多轮试修在公开测试副本上模拟了设计者确认，含采样短接和锁定孔处理。继续试移 145 个过孔后，报错降至 570，但因[重铺后的制版变化](RouteMind/CONTACTS.md)超出局部复核范围，**这份结果已被拦截**。六层内存布线使用另一个副本，不能把不同试验的改进累加。
 - 所有样例均未打样通电。当前版本依赖已有设计和规则，无法从一句需求独立交付任意可生产的复杂板。
 
-[全部功能与局限](RouteMind/README.md) · [脱敏测试记录](RouteMind/evidence) · [回归测试](RouteMind/tests)
+[全部功能与局限](RouteMind/README.md) · [脱敏测试记录](RouteMind/evidence) · [回归测试](RouteMind/tests) · [演示步骤与复现](RouteMind/DEMO.md)

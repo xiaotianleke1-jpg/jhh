@@ -143,7 +143,7 @@ const reports={
  badge:'badge-full/live/matrix-board-checked.html',near:'badge-holes/live/hole-detour-checked.html',
  h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
  inner:'h610-inner-a0123/review-auto/inner-checked.html',manual:'h610-inner-a0123/review-manual/inner-checked.html',
- preview:'h610-inner-a0123/review-auto/inner-bank.html',
+ preview:'h610-inner-guides/full.html',trySingle:'h610-inner-guides/single.html',tryTrio:'h610-inner-guides/trio.html',
  single:'h610-inner-a6/inner-checked.html',trio:'h610-inner-a456/inner-checked.html',held:'h610-inner-a3-blocked/index.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }

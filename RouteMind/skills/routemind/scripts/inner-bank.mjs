@@ -839,5 +839,6 @@ export function innerPage(report,context,review){
  return readFileSync(new URL('./inner-bank.html',import.meta.url),'utf8')
   .replace('/*ANCHORS*/',()=>blockedAnchors.toString()).replace('/*PICK*/',()=>pickInnerSegment.toString())
   .replace('/*BOX*/',()=>readInnerBox.toString()).replace('/*DIM*/',()=>innerDimension.toString())
+  .replace('/*TICKET*/',()=>innerTicket.toString())
   .replace('/*DATA*/',()=>value)
 }

@@ -37,7 +37,7 @@ test('coordinate entry accepts Chinese punctuation in either corner order and re
  assert.throws(()=>parse(raw,[area]),/相同/)
  assert.throws(()=>parse(raw,Array(4).fill(bounds)),/四个/)
  const html=innerPage({jobs:[]},[])
- assert.doesNotMatch(html,/\/\*(?:PICK|BOX|DATA|ANCHORS|DIM)\*\//)
+ assert.doesNotMatch(html,/\/\*(?:PICK|BOX|DATA|ANCHORS|DIM|TICKET)\*\//)
  assert.match(html,/readInnerBox\(coords\.value,d\.box,zones\)/)
  assert.match(html,/!coords\.value\.trim\(\)/)
 })
@@ -79,7 +79,8 @@ test('a width review cannot be omitted, moved to a different net, or inferred fo
  assert.throws(()=>checkInnerTicket(reviewed,report))
  const page=innerPage(report,[])
  assert.match(page,/widthConfirm/)
- assert.match(page,/req\.reviewedWidths/)
+ assert.ok(page.includes(innerTicket.toString()))
+ assert.match(page,/reviewedWidths:structuredClone\(report.transitions\)/)
 })
 
 const pad={id:'P',layer:12,plated:true,x:0,y:0,dx:0,dy:0,angle:90,holeAngle:0,pad:['OVAL',30,18],hole:['SLOT',9,18]}

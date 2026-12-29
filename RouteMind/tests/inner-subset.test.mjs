@@ -83,10 +83,54 @@ test('a subset request binds exactly the missing and retained lines, even with a
  assert.throws(()=>checkInnerTicket(approved,{...v,partial:undefined}))
  assert.deepEqual(innerTicket(v),approved)
  const html=innerPage(v,[])
- assert.match(html,/req.reviewedSubset=d.partial/)
+ assert.ok(html.includes(innerTicket.toString()))
+ assert.match(html,/innerTicket\(\{\.\.\.d,avoid:zones\}\)/)
  assert.match(html,/仅补一条，无新线间距比较/)
  assert.match(html,/subsetConfirm/)
  new Function(html.split('<script>')[1].split('</script>')[0])
+})
+
+test('download and text export use the same request and revoke stale confirmation together',async()=>{
+ const partial=partialMembers(lane,[data[0]],lens,()=>true)
+ const d={source:'s',sheets:'h',group:'A/0',partial,avoid:[]}
+ const html=innerPage(d,[])
+ const fields=new Map()
+ const $=name=>{
+  if(!fields.has(name))fields.set(name,{checked:false,hidden:true,value:'',disabled:false,focus(){},select(){this.selected=true},setAttribute(){}})
+  return fields.get(name)
+ }
+ const put=(id,t)=>$(id).textContent=t
+ const zones=[[12,-40,22,-30]]
+ let payload,clicked=false,copied
+ const document={body:{append(){}},createElement(){return {click(){clicked=true},remove(){}}}}
+ const url={createObjectURL(blob){payload=blob.text();return 'blob:test'}}
+ const navigator={clipboard:{writeText:async text=>{copied=text}}}
+ const code=html.slice(html.indexOf('const ready='),html.indexOf("window.addEventListener('pageshow'"))
+ const init=new Function('$','put','d','zones','innerTicket','navigator','document','URL','setTimeout',
+  'const verified=false,start=null,coords={value:""},blocked=()=>[],widths=new Map();'+code)
+ init($,put,d,zones,innerTicket,navigator,document,url,()=>{})
+ $('fixed').checked=$('timing').checked=true
+ $('timing').onchange()
+ $('inspectRequest').onclick()
+ assert.equal($('requestText').value,'')
+ $('subsetConfirm').checked=true
+ $('subsetConfirm').onchange()
+ $('save').onclick()
+ assert.equal(clicked,true)
+ $('inspectRequest').onclick()
+ const text=$('requestText').value
+ assert.equal(text,await payload)
+ assert.deepEqual(JSON.parse(text),innerTicket({...d,avoid:zones}))
+ await $('copyRequest').onclick()
+ assert.equal(copied,text)
+ navigator.clipboard=undefined
+ await $('copyRequest').onclick()
+ assert.equal($('requestText').selected,true)
+ assert.match($('copyState').textContent,/Ctrl\+C/)
+ $('fixed').checked=false
+ $('fixed').onchange()
+ assert.ok($('save').disabled&&$('inspectRequest').disabled&&$('requestPanel').hidden)
+ assert.equal($('requestText').value,'')
 })
 
 test('all one to seven wire subsets have geometry-based orders without changing obstacles',()=>{
