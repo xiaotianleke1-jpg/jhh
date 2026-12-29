@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jhh · 焊盘内的重叠钻孔</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152e37;background:#f3f6f7;font:15px/1.65 "Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+header{background:#102d38;color:white}main,header div{max-width:1120px;margin:auto;padding:20px 24px}
+header div,.row{display:flex;align-items:center;gap:15px;justify-content:space-between;flex-wrap:wrap}header a{color:#c7f9e8}
+header b{font-size:19px}h1{font-size:clamp(24px,4vw,33px);margin:6px 0}h2{font-size:19px;margin:0}p{margin:6px 0 12px}
+small,.muted{color:#536973}strong,.accent{color:#046456}.note{background:#fff3dd;color:#704714;border-left:4px solid #c87b16;padding:11px 15px}
+section,article,aside{margin:18px 0;background:white;padding:20px;border:1px solid #d4e0e2;border-radius:12px}
+#groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}article{margin:0;display:flex;flex-direction:column}
+article.active{border-color:#0c7664;box-shadow:0 0 0 1px #0c7664}
+svg{width:100%;height:232px;border-radius:9px;background:#102d38;display:block;margin:14px 0 8px}
+dl{margin:12px 0}dt{border-top:1px solid #dfebeb;padding-top:10px;font-weight:600}dd{margin:0 0 8px;color:#455f68;font-variant-numeric:tabular-nums}
+label{display:flex;gap:10px;align-items:baseline;cursor:pointer;padding:6px 0}
+input{width:17px;height:17px;accent-color:#006b59;flex:none;align-self:flex-start}
+button{font:inherit;border:none;border-radius:7px;background:#086b5d;color:white;font-weight:600;padding:9px 16px;cursor:pointer}
+button:disabled{background:#dce6e8;color:#536771;cursor:default}
+.pick{margin-top:auto;background:#edf6f4;border-radius:7px;padding:10px}
+.pill{padding:2px 10px;background:#e3f2ee;border-radius:15px;color:#006052;font-weight:bold}
+#compare{margin:12px 0}#compare button{padding:6px 16px;background:#dce7eb;color:#233c47}
+#compare button[aria-pressed=true]{background:#163f4d;color:white}
+#outcome{background:#e1f5ef;border:1px solid #a4d6c7;padding:16px;border-radius:10px}
+[hidden]{display:none!important}#summary{font-weight:600}hr{border:0;border-top:1px solid #dde6e9}
+@media(max-width:760px){#groups{grid-template-columns:1fr}main,header div{padding:15px}article,section,aside{padding:14px}svg{height:200px}}
+</style>
+<header><div><b>jhh　/　钻孔复核</b><a href="index.html">返回工程报告 ↗</a></div></header>
+<main>
+<h1 id="title">焊盘内的重叠钻孔</h1>
+<p id="intro"></p>
+<p class="note">保留器件焊盘及其金属化孔。每组仅省去列出的锁定过孔，钻孔数量会减少。请核实原设计意图、板厂工艺和载流要求。不可据此直接投产。</p>
+<div id="outcome" hidden></div>
+<div class="row" id="compare"><div><button id="before" aria-pressed="true">原孔位</button> <button id="after" aria-pressed="false">预览所选方案</button></div><small>金色为焊盘铜环 · 深色为孔 · 橙色为过孔</small></div>
+<div id="groups"></div>
+<aside id="blocked" hidden><h2>保留并交由人工复核</h2></aside>
+<section id="approval">
+<h2>确认本次试修</h2><p id="summary" aria-live="polite"></p>
+<label><input type="checkbox" id="lock">我已核对所选组的锁定状态，仅允许在独立副本处理。</label>
+<label><input type="checkbox" id="drill">我确认会减少所列过孔和钻孔，保留每个器件的原孔。</label>
+<label><input type="checkbox" id="pad">我已核对焊盘、网络及各层曝光，会另行复核电气和制板要求。</label>
+<hr><div class="row"><span id="hint" role="status">选择焊盘并完成三项确认后可导出。</span><button id="save" disabled>导出试修请求</button></div>
+<p class="muted">将 JSON 拖到 jhh.cmd，选择生成本报告的原工程，允许副本试修和重铺。程序将保留原铺铜并另做重铺对照。修改孔组后需要重新确认。</p>
+</section>
+<small id="source"></small></main>
+<script>
+const p=/*DATA*/,v=p.verified,$=k=>document.getElementById(k)
+const text=(a,tag,t,cls)=>{const n=document.createElement(tag);n.textContent=t;if(cls)n.className=cls;a.append(n);return n}
+const fmt=n=>Number(n.toFixed(3)),chosen=new Set(v?.items??[]),checks=[$('lock'),$('drill'),$('pad')]
+const shown=p.jobs.filter(j=>!v||chosen.has(j.key))
+let after=!!v
+$('intro').textContent='原始制版文件含 '+p.summary.overlapPairs+' 对重叠钻孔，孔距规则为 '+p.rule+' mil。下图按各组焊盘尺寸等比绘制，孔位以焊盘中心为原点。'
+$('source').textContent='输入板图 '+p.sha256+'　/　原理图 '+p.sheets
+if(v){
+ $('approval').hidden=true;$('outcome').hidden=false;$('title').textContent='焊盘内重叠孔 · 复检结果'
+ $('after').textContent='复检孔位'
+ text($('outcome'),'h2','PCB 报错 '+v.drc.join(' → ')+'　·　飞线 '+v.ratlines.join(' → '))
+ text($('outcome'),'p','孔距报错 '+v.holes.join(' → ')+'，钻孔重叠 '+v.overlapCounts.join(' → ')+' 对，金属化孔 '+v.plated.join(' → ')+'。保留 '+v.tracks+' 段走线、'+v.drills+' 个过孔，核对 '+v.layers+' 层铜面。')
+ text($('outcome'),'p','另有 '+v.formatErrors+' 项格式错误。'+v.warning)
+ if(v.repourCheck){
+  const r=v.repourCheck
+  text($('outcome'),'p','复核工程为 retained/Review.eprj3，保留原有铺铜。除所选过孔外，各层光绘指令一致。')
+  text($('outcome'),'p','独立重铺 '+r.pours+' 个铜区后有 '+r.drc+' 项 PCB 报错。'+(r.rejected?'已拦截 poured 对照，光绘指令有变化，请勿使用。':'poured 仅供对照。'),r.rejected?'note':'')
+  if(r.rejected){
+   text($('outcome'),'p','以下按层列出铺铜区域中只在原板或重铺后出现的有向边数。零长度直线另计。即使边数相同也不会放行有差异的光绘。')
+   for(const t of r.altered)text($('outcome'),'div','层 '+t.id+'　原板独有 '+t.before+'　重铺独有 '+t.after+'　重复点 '+t.repeats.join(' → '))
+  }
+ }
+ for(const n of v.measured)text($('outcome'),'div',n.net+' · '+n.lines+' 段走线 · 平面长度 '+fmt(n.mil)+' mil'+(n.native?' · 原生长度已核实':' · 几何统计'))
+}
+const ns='http://www.w3.org/2000/svg',cards=[]
+function draw({j,svg,box,note}){
+ const d=j.pad,skip=after&&chosen.has(j.key),k=162/d.diameter
+ box.classList.toggle('active',chosen.has(j.key));svg.replaceChildren()
+ const add=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);svg.append(e);return e}
+ const circle=(x,y,r,fill,stroke)=>add('circle',{cx:x,cy:y,r,fill,stroke,'stroke-width':1.3})
+ circle(160,106,81,'#d6af5f','#f3d991')
+ circle(160,106,d.hole*k/2,'#102d38','#f3d991')
+ add('path',{d:'M148 106H172 M160 94V118',stroke:'#789ba6','stroke-dasharray':'3 2'})
+ if(!skip)j.drop.forEach((t,i)=>{
+  const x=160+k*(t.from[0]-d.center[0]),y=106-k*(t.from[1]-d.center[1])
+  circle(x,y,k*t.width/2,'#bb5129','#ffac79')
+  circle(x,y,k*t.hole/2,'#102d38','#ffc89d')
+  const left=x<=160,ex=left?62:258
+  add('path',{d:'M'+x+' '+y+' H'+ex,stroke:'#ffb789',fill:'none'})
+  add('text',{x:ex+(left?-4:4),y:y+4,'text-anchor':left?'end':'start',fill:'#fff0db','font-size':12}).textContent=t.id
+ })
+ note.textContent=skip?(v?'已省去':'拟省去')+' '+j.drop.length+' 个锁定过孔，保留器件孔。':'原始钻孔 · 工程 ID 标注'
+}
+for(const j of shown){
+ const d=j.pad,box=text($('groups'),'article',''),row=text(box,'div','','row')
+ text(row,'h2',d.label);text(row,'span',d.net,'pill')
+ text(box,'div','焊盘 Ø '+fmt(d.diameter)+'　器件孔 Ø '+fmt(d.hole)+' mil','muted')
+ text(box,'small','工程坐标　X '+fmt(d.center[0])+'　Y '+fmt(d.center[1])+' mil')
+ const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 320 212');svg.setAttribute('role','img');svg.setAttribute('aria-label',d.label+' 焊盘与过孔截面俯视图');box.append(svg)
+ const note=text(box,'small','')
+ text(box,'div',d.layers.length+' 层焊盘铜面已核对 · 涉及 '+j.pairs.length+' 项孔距报错','accent')
+ const list=text(box,'dl','')
+ for(const t of j.drop){
+  text(list,'dt',t.id+'　/　报错显示 '+t.display)
+  text(list,'dd','工程坐标　X '+fmt(t.from[0])+'　Y '+fmt(t.from[1])+' mil')
+  text(list,'dd','孔径 '+fmt(t.hole)+' mil · 外径 '+fmt(t.width)+' mil · 偏心距 '+fmt(t.margin.offset)+' mil')
+  text(list,'dd','距孔壁 '+fmt(t.margin.drill)+' mil · 距焊盘外缘 '+fmt(t.margin.copper)+' mil')
+ }
+ if(!v){
+  const label=text(box,'label','','pick'),input=document.createElement('input');input.type='checkbox';input.value=j.key;label.append(input)
+  text(label,'span','选择 '+d.label+' 内全部 '+j.drop.length+' 个锁定过孔')
+  input.onchange=()=>{input.checked?chosen.add(j.key):chosen.delete(j.key);checks.forEach(c=>c.checked=false);refresh()}
+ }
+ cards.push({j,svg,box,note})
+}
+for(const t of p.blocked){
+ $('blocked').hidden=false
+ const label=t.owners?.map(o=>o.ref?o.ref+'.'+o.pin:o.id).join(' 与 ')||[t.id,...(t.ids??[])].filter(Boolean).join(' 与 ')||'未识别孔位'
+ text($('blocked'),'p',label+'　'+(t.reason||(t.coincident?'同心孔，':'重叠孔，')+(t.reported===false?'原生检查未列出这对孔，':'')+'无法确认用途，保留原状。'))
+}
+function selection(){return shown.filter(j=>chosen.has(j.key))}
+function refresh(){
+ $('before').setAttribute('aria-pressed',!after);$('after').setAttribute('aria-pressed',after)
+ cards.forEach(draw)
+ const jobs=selection()
+ $('summary').textContent='已选 '+jobs.length+' 组 · 减少 '+jobs.flatMap(j=>j.drop).length+' 个钻孔 · 预计减少 '+jobs.flatMap(j=>j.pairs).length+' 项报错'
+ $('save').disabled=!!v||!jobs.length||checks.some(c=>!c.checked)
+ $('hint').textContent=$('save').disabled?'选择焊盘并完成三项确认后可导出。':'请求仅记录本次选择及核对信息。'
+}
+$('before').onclick=()=>{after=false;refresh()};$('after').onclick=()=>{after=true;refresh()}
+checks.forEach(c=>c.onchange=refresh)
+$('save').onclick=()=>{
+ refresh();if($('save').disabled)return
+ const items=selection().map(({key,digest})=>({key,digest}))
+ const q={action:'review-nested-drills',sha256:p.sha256,sheets:p.sheets,items,copyOnly:true,confirmLocked:true,confirmFewerDrills:true,reviewPads:true}
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}))
+ link.download='jhh-nested-drills.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+}
+refresh()
+</script></html>

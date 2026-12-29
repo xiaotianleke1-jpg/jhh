@@ -480,6 +480,19 @@ if(r.inner&&!r.failed){
  $('result').textContent=r.inner.count+' 条数据线 · 内层 ID '+r.inner.layer+' · 新增 '+r.inner.lines+' 段走线 · 新增 0 个过孔'
  $('why').textContent=(t?'PCB 报错 '+t.drc[0]+' → '+t.drc.at(-1)+'，飞线 '+t.ratlines[0]+' → '+t.ratlines.at(-1)+'。':'先检查端点、长度依据和避让区。')+'保留原有网表、通道和格式提示，需复核选通极性和实际时序。'
 }
+if(r.nested&&!r.failed&&(!t||t.type==='review-nested-drills')){
+ const s=r.nested
+ if(t){
+  $('title').textContent='焊盘内重叠孔已在副本中复检'
+  $('result').textContent='保留 '+t.retained.join('、')+'，省去 '+t.removed+' 个锁定过孔。PCB 报错 '+t.drc.join(' → ')+'，飞线 '+t.ratlines.join(' → ')+'。'
+  $('why').textContent='仅复核 retained 副本。'+(t.repourCheck?.rejected?'已拦截重铺后光绘变化的 poured 对照。':'')+t.warning
+  $('pourstate').textContent='保留原铺铜，已独立重开并另做重铺对照，'
+  $('scope').textContent='已核对所选孔及两份网表，未验证时序与电气性能。'
+  el($('plan'),'p','钻孔重叠 '+t.overlapCounts.join(' → ')+' 对。保留 '+t.tracks+' 段走线，另有 '+t.formatErrors+' 项格式错误。下方问题列表来自原始输入。')
+ }else{
+  el($('plan'),'p','发现 '+s.holes+' 个完全落在焊盘孔内的锁定过孔。请在重叠钻孔页按 '+s.groups+' 个焊盘逐组复核。普通试修不会省去这些孔。')
+ }
+}
 $('search').oninput=render;render();
 </script>
 </html>

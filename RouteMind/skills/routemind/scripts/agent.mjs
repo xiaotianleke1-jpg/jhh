@@ -9,6 +9,7 @@ import {holePlan,holePage,verifyHoles} from './hole-detour.mjs';
 import {blankPlan,selectBlank,adoptTracks,verifyBlank,blankPage} from './blank.mjs';
 import {guideSource,verifyGuide} from './blank-guide.mjs';
 import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapshot} from './stitch-spacing.mjs';
+import {nestedNets,nestedPlan,nestedPage,chooseNested,verifyNested} from './nested-drills.mjs';
 import {lockedOptions,fieldOptions,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
 import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from './track-ends.mjs';
 import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
@@ -87,6 +88,14 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ const doNested=options.request?.action==='review-nested-drills';
+ if(doNested){
+  const q=options.request;
+  check(options.repour&&!options.draft&&!options.draftStep&&!options.trial&&!options.spaceStitches&&
+   !options.routeBlank&&!options.constraints&&!options.connectOnly&&q.copyOnly===true&&q.confirmLocked===true&&
+   q.confirmFewerDrills===true&&q.reviewPads===true&&Array.isArray(q.items)&&q.items.length>0,
+   '焊盘内重叠孔须确认锁定、减少钻孔和保留器件焊盘，仅在副本中单独配合 --repour');
+ }
  if(options.request?.action==='repair-hole-tracks')check(!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.repour&&options.request.copyOnly===true&&
   options.request.confirmEndpoints===true&&options.request.reviewPours===true,'定位孔改道需核对端点，并允许在副本上重铺');
@@ -174,9 +183,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const mirrorRequest=request?.action==='rekey-headers'&&Object.hasOwn(request,'localLibrary');
  const groundRequest=request?.action==='repair-ground-symbols';
  const sheetId=!draftStep&&(groundRequest||!request&&!trial)?groundPage(schematic):undefined;
- const {data,missing={}}=inspect(join(dir,'source'),meta,src,fullSheet?[...b.nets.keys()].filter(Boolean):markNets??arrayNets??(map?laneNets(map):witness),undefined,true,
+ const doNested=request?.action==='review-nested-drills';
+ if(doNested)check(schematic&&request.sheets===schematic.digest,'重叠孔请求与原理图不符');
+ const inspectionNets=fullSheet?[...b.nets.keys()].filter(Boolean):markNets??arrayNets??(map?laneNets(map):witness);
+ const {data,missing={}}=inspect(join(dir,'source'),meta,src,doNested?nestedNets(b,request,inspectionNets):inspectionNets,undefined,true,
   mayMark?markerSheet(schematic):fullSheet?{...fullSheet,groundPage:sheetId}:
-  (doArray||doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
+  (doNested||doArray||doEnd||request?.action==='review-locked-vias'&&request.field===true)&&schematic?{...schematic,compareNets:true}:sheetId?{...schematic,groundPage:sheetId}:schematic&&(emptyRequest||mirrorRequest||checkUnnumbered||aliasRequest||cornerRequest||mayBend||chainRequest||mayChain||linkedRequest)?{...schematic,checkPins:true}:schematic);
  const formatPair=(next,pages,tag)=>{
   const before=formats(join(dir,'source'),schematic,pages),after=formats(join(dir,tag),next,pages);
   save('source/library-formats.json',before);save(tag+'/library-formats.json',after);
@@ -435,16 +447,23 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    page('contacts.html','核实电感采样短接、第三焊盘和飞针点',contactPage(p));
   }
  }
- let spacing,lockedChoices;
- if(!draftStep&&original&&!report.ratlines&&(!request||doSpace||doLocked)&&report.errors.some(e=>e.kind==='Hole to Hole')){
+ let spacing,lockedChoices,nested;
+ if(!draftStep&&original&&!report.ratlines&&(!request||doSpace||doLocked||doNested)&&report.errors.some(e=>e.kind==='Hole to Hole')){
   spacing=attempt('同网过孔间距',()=>spacingPlan(src,data,schematic));
   if(spacing){
    report.spacing={total:spacing.total,jobs:spacing.jobs.length,locked:spacing.locked,overlaps:spacing.overlaps.length};
    if(spacing.jobs.length)report.actions.push({type:'space-stitches',items:spacing.jobs.map(t=>t.key)});
    page('stitch-spacing.html','按网络查看孔距、重合孔与移孔方案',spacingPage(spacing));
-   if(spacing.locked&&!doSpace&&!trial){
+   if((spacing.locked||spacing.other)&&!doSpace&&!trial){
     const state=attempt('锁定孔铜层检查',()=>verifiedCopperSnapshot(b,data));
-    if(state&&!request?.field){
+    if(state&&spacing.other&&(!request||doNested)){
+     nested=attempt('焊盘内重叠钻孔',()=>nestedPlan(state,data,original,spacing));
+     if(nested?.jobs.length){
+      report.nested={groups:nested.jobs.length,holes:nested.jobs.flatMap(j=>j.drop).length,blocked:nested.blocked.length};
+      page('nested-drills.html','按焊盘检查钻孔重叠与铜环余量',nestedPage(nested));
+     }
+    }
+    if(state&&spacing.locked&&!doNested&&!request?.field){
      lockedChoices=attempt('锁定孔逐组复核',()=>lockedOptions(state,spacing));
      if(lockedChoices){
       const jobs=lockedChoices.jobs;
@@ -452,7 +471,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
       page('locked-options.html','逐组核对锁定孔、重复钻孔和引线',lockedPage(lockedChoices));
      }
     }
-    if(state&&(!request||request.field===true)){
+    if(state&&spacing.locked&&!doNested&&(!request||request.field===true)){
      log('检查密集孔阵列、固定引线和其他钻孔，搜索多个移动方向');
      const field=attempt('密集孔组与固定引线',()=>fieldOptions(state,spacing));
      if(field?.jobs.length){
@@ -929,23 +948,36 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   }catch(e){
    failure=e;report.failed=true;report.notes.push({title:'采样封装复检未通过，请勿使用中间副本',reason:message(e)});
   }
- }else if(doSpace||doLocked){
+ }else if(doSpace||doLocked||doNested){
   report.mode=spaceStitches?'space-stitches':'request';
   try{
    check(spacing&&repour&&!draftStep,'请选择可复核的过孔组并允许 --repour 重铺');
    if(doLocked)check(lockedChoices&&!spaceStitches&&!trial&&!constraints,'须单独复核锁定过孔请求');
-   const selection=doLocked?chooseLocked(src,lockedChoices,request):chooseSpacing(src,spacing,request);
+   if(doNested)check(nested?.jobs.length,'未找到证据完整的焊盘内锁定孔');
+   const selection=doNested?{...chooseNested(src,nested,request),request}:doLocked?chooseLocked(src,lockedChoices,request):chooseSpacing(src,spacing,request);
    save('selected.json',selection.request);unchanged();
-   log((doLocked?'在副本上试算已选锁定孔组 ':'试移过孔组 ')+selection.jobs.length+' 组并重建铺铜');
+   let retained;
+   if(doNested){
+    log('单独重开仅减少钻孔的副本，保留原铺铜并采集制版与连接证据');
+    retained=inspect(join(dir,'retained'),meta,selection.candidate,data.bus.value.lengths.map(t=>t.net),undefined,true,
+     {...schematic,compareNets:true}).data;
+    for(const [k,v] of Object.entries(retained))save('retained/host-'+k+'.json',JSON.stringify(v));
+    unchanged();
+   }
+   log((doNested?'在副本中省去已选焊盘内的锁定过孔 ':doLocked?'在副本上试算已选锁定孔组 ':'试移过孔组 ')+selection.jobs.length+' 组并重建铺铜');
    const {saved,raw}=rebuild(join(dir,'rebuild'),meta,selection.candidate,undefined,schematic);
    save('rebuild/repour.json',raw);unchanged();
    const {candidate:isolated}=isolatePours(selection.candidate,saved,raw,true,true,true);
    log('独立重开，逐孔核对孔位、钻孔文件、全部铜层曝光和剩余报错');
    const last=inspect(join(dir,'poured'),meta,isolated,data.bus.value.lengths.map(t=>t.net),undefined,true,
-    doLocked&&request.field?{...schematic,compareNets:true}:schematic).data;
+    doNested||doLocked&&request.field?{...schematic,compareNets:true}:schematic).data;
    for(const [k,v] of Object.entries(last))save('poured/host-'+k+'.json',JSON.stringify(v));
-   const v=(doLocked?verifyLockedTrial:verifySpacing)(src,data,schematic,selection.request,saved,raw,isolated,last);
-   if(doLocked)page('locked-checked.html','查看锁定孔复检和保留的接触层',lockedPage(lockedChoices,v));
+   const verify=doNested?verifyNested:doLocked?verifyLockedTrial:verifySpacing;
+   const v=verify(src,data,schematic,selection.request,saved,raw,isolated,last,retained);
+   if(doNested){
+    check(v.measured.every(t=>t.native),'复检缺少原生目标网络长度');
+    page('nested-checked.html','复核保留的焊盘、过孔与整板钻孔',nestedPage(nested,v));
+   }else if(doLocked)page('locked-checked.html','查看锁定孔复检和保留的接触层',lockedPage(lockedChoices,v));
    else page('stitch-checked.html','查看孔距修复与剩余报错',spacingPage(spacing,v));
    save('recheck.json',v);report.trial=v;
   }catch(e){

@@ -567,7 +567,7 @@ export function verifySpacing(src,data,sch,request,saved,raw,isolated,last){
 // Some imported projects show serial labels tied to the position of a
 // VIA record. The persistent ID, rule, geometry and both label fields
 // must match the predicted shift. Never discard labels to compare DRC.
-export function viaSerialRows(rows,b,drop){
+export function viaSerialRows(rows,b,drop,originalLabels){
  if(!drop.length)return rows
  const indexes=drop.map(t=>b.items.get(t.id).index)
  return rows.map(row=>{
@@ -579,12 +579,18 @@ export function viaSerialRows(rows,b,drop){
    if(!v?.via)continue
    check(!drop.some(t=>t.id===v.id)&&/^e[1-9]\d*$/.test(v.id)&&Number.isSafeInteger(Number(v.id.slice(1))),'无法核实过孔显示编号')
    const offset=indexes.filter(i=>i<v.index).length
-   const tag='('+v.net+'): ',label=tag+'e'+(Number(v.id.slice(1))-offset)
+   // Earlier approved deletions may already have shifted the printed
+   // number. Only use labels independently read from the original DRC.
+   const tag='('+v.net+'): ',original=originalLabels?originalLabels.get(v.id):tag+v.id
+   const prior=original?.slice(tag.length)
+   check(original?.startsWith(tag)&&/^e[1-9]\d*$/.test(prior)&&Number.isSafeInteger(+prior.slice(1))&&
+    +prior.slice(1)>offset,'缺少过孔显示编号依据 '+v.id)
+   const label=tag+'e'+(+prior.slice(1)-offset)
    check(row[k]?.suffix===label&&d[k+'Suffix']===label,'孔距报错显示编号变化不符 '+v.id)
    if(!offset)continue
    copy??=structuredClone(row)
-   copy[k].suffix=tag+v.id
-   copy.explanation.errData[k+'Suffix']=tag+v.id
+   copy[k].suffix=original
+   copy.explanation.errData[k+'Suffix']=original
   }
   return copy??row
  })
@@ -592,14 +598,29 @@ export function viaSerialRows(rows,b,drop){
 // The caller reconstructs the proposal from the original host capture.
 // Ordinary spacing and separately acknowledged locked proposals share
 // the same native DRC, connectivity, drill and CAM checks.
-export function verifyHoleTrial(src,data,sch,plan,{jobs,candidate},saved,raw,isolated,last,extraCheck){
+export function verifyHoleTrial(src,data,sch,plan,{jobs,candidate},saved,raw,isolated,last,extraCheck,retained){
  const cache=isolatePours(candidate,saved,raw,true,true,true)
  check(cache.report.changed&&cache.candidate===isolated,'复检副本不是预期移孔和铺铜结果')
+ const copies=[data.net.value.target,raw.value.target,last.net.value.target]
+ if(retained){
+  check(jobs.length&&jobs.every(j=>j.kind==='nested'&&j.drop.length&&!j.changes.length),'仅焊盘内省孔支持保留铺铜对照')
+  copies.push(retained.net.value.target)
+ }
+ const ids=copies.map(u=>u.parentProjectUuid)
+ check(ids.every(Boolean)&&new Set(ids).size===ids.length,'原板、重铺和重开必须是独立副本')
+ const before=snapshot(parseBoard(src),data)
+ const verify=(text,capture,rebuilt)=>checkHoleCopy(src,data,sch,plan,jobs,before,text,capture,extraCheck,
+  rebuilt?{...raw.value,outlines:cache.report.outlines}:null)
+ const checked=verify(isolated,last,true)
+ if(!retained)return checked
+ return {poured:checked,retained:verify(candidate,retained,false)}
+}
+function checkHoleCopy(src,data,sch,plan,jobs,left,isolated,last,extraCheck,repour){
  const changes=jobs.flatMap(j=>j.changes)
  const drop=jobs.flatMap(j=>j.drop??[])
  check(!drop.length||extraCheck,'未经复核不得合并重叠孔')
  const removed=new Set(jobs.flatMap(j=>j.pairs))
- const left=snapshot(parseBoard(src),data),right=snapshot(parseBoard(isolated),last)
+ const right=snapshot(parseBoard(isolated),last)
  verifyPriorLinks(left,right)
  if(changes.some(t=>t.profiles)){
   const verified=verifiedProfiles(right)
@@ -610,16 +631,20 @@ export function verifyHoleTrial(src,data,sch,plan,{jobs,candidate},saved,raw,iso
     eq({pad:expected.pad,...outwardClearance(v,t.to,matches[0].polygon)},expected),'重开后多边形外缘或间距变化')
   }
  }
- const {target,before,after}=raw.value
- const uuids=[data.net.value.target,target,last.net.value.target].map(u=>u.parentProjectUuid)
- check(uuids.every(Boolean)&&new Set(uuids).size===3,'原板、重铺和重开必须是独立副本')
  const remaining=left.rows.filter(r=>r.errorObjType!=='Hole to Hole'||!removed.has(nameKey(r.objs)))
  check(remaining.length+removed.size===left.rows.length,'选中孔距数量不符')
- const normalize=rows=>viaSerialRows(rows,left.b,drop)
- const pre=stage(target,before)
+ const nested=jobs.length>0&&jobs.every(j=>j.kind==='nested')
+ const previous=nested?fieldLabels(left.b,left.rows,drop):undefined
+ const normalize=rows=>viaSerialRows(rows,left.b,drop,previous)
  const labels=jobs.some(j=>j.method==='field')?fieldLabels(left.b,left.rows,changes):null
- const transient=beforeRepour(left.b,{...pre,rows:normalize(pre.rows)},remaining,changes,extraCheck&&left.layers,labels)
- for(const s of [stage(target,after),right]){
+ const stages=[right]
+ let transient=0
+ if(repour){
+  const pre=stage(repour.target,repour.before)
+  transient=beforeRepour(left.b,{...pre,rows:normalize(pre.rows)},remaining,changes,extraCheck&&left.layers,labels)
+  stages.push(stage(repour.target,repour.after))
+ }
+ for(const s of stages){
   check(!s.rats?.length&&eq(stableFindings(normalize(s.rows)),stableFindings(remaining)),'未消除全部选定冲突或其他规则检查结果有变化')
  }
  const one=schematicCheck(src,data,sch),two=schematicCheck(isolated,last,sch)
@@ -646,8 +671,8 @@ export function verifyHoleTrial(src,data,sch,plan,{jobs,candidate},saved,raw,iso
  const links=verifyPlanes(left,right,changes)
  const count=right.vias.length
  const min=changes.length?Math.min(...jobs.flatMap(j=>j.details?.map(d=>d.after)??[])):null
- const additional=extraCheck?.(left,right,jobs)
- if(labels){
+ const additional=extraCheck?.(left,right,jobs,last,isolated,!!repour)
+ if(labels||nested){
   const lengths=(d,b)=>{
    const c=d.pair.value.comparison
    check(c&&!c.error&&c.pcbUuid===b.uuid&&eq(c.self,[])&&Array.isArray(c.diff)&&
@@ -666,7 +691,7 @@ export function verifyHoleTrial(src,data,sch,plan,{jobs,candidate},saved,raw,iso
   holes:[plan.total,plan.total-removed.size],drc:[left.rows.length,right.rows.length],ratlines:[0,0],minimumMil:min,ruleMil:plan.rule.gap,
   maxTravelMil:r4(Math.max(0,...changes.map(t=>dist(t.from,t.to)))),overlaps:plan.overlaps.length,
   fixed:plan.locked,other:plan.other,layers:keys.length,drills:count,viaFlashes:count*keys.length,links,
-  transient,pours:cache.report.outlines,formatErrors:fmt.filter(p=>p.severity==='error').length,
+  transient,pours:repour?.outlines??0,formatErrors:fmt.filter(p=>p.severity==='error').length,
   warning:'只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。',...additional}
 }
 

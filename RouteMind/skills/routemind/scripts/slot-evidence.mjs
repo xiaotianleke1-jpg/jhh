@@ -15,7 +15,7 @@ export function slotDocuments(rows){
  for(const line of rows){
   if(!line.trim())continue
   const k=line.indexOf('||'),h=JSON.parse(line.slice(0,k))
-  if(!['DOCHEAD','CANVAS','PAD','PAD_NET','COMPONENT','ATTR','FILL'].includes(h.type))continue
+  if(!['DOCHEAD','CANVAS','PAD','PAD_NET','COMPONENT','ATTR','FILL','META'].includes(h.type))continue
   const body=line.slice(k+2).trim().replace(/\|$/,'')
   if(!body)continue
   const v=JSON.parse(body)
