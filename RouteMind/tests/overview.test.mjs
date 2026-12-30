@@ -49,7 +49,9 @@ test('portable start page contains only the shipped examples, local page uses th
  assert.match(page,/demo\/memory\.html/)
  assert.ok(local.includes('packages/jhh-windows-x64-'+commit.slice(0,10)+'/demo/memory.html'))
  assert.match(page,/demo\/acceptance\.html/)
- assert.equal((local.match(/href="replay\//g)||[]).length,14)
+ assert.equal((local.match(/href="replay\//g)||[]).length,20)
+ for(const name of ['pair','six','seven'])assert.ok(local.includes('series-review-'+name+'/inner-checked.html'))
+ for(const name of ['blocked','four-blocked','five-blocked'])assert.ok(local.includes('series-review-'+name+'/inner-detour.html'))
  for(const name of ['single','trio','quad']){
   assert.ok(local.includes('replay/bank-review-'+name+'/inner-bank.html'))
   assert.ok(local.includes('replay/bank-review-'+name+'/inner-checked.html'))

@@ -97,10 +97,11 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <div class="tip"><strong>另一次试修已被拦截。</strong> 在 773 项报错的副本上试移 145 个锁定孔后，报错虽降至 570，仍有 1,897 段铺铜指令变化无法确认局限在移孔附近。这个数字是指令差异数，不能当作新增报错数。请保留前一步结果供复核。<!--local--> <a href="{{stop}}">查看拦截报告</a><!--end--></div>
 <section class="panel">
 <h2>原来八条线，只缺几条怎么办？</h2>
-<p>六层 H610 的三份独立练习只移除了指定数据线的内层段。单补 A6 后飞线 1 → 0，同时补 A4、A5、A6 后飞线 3 → 0。原有过孔和其余线路都没动。另一次只缺 A3，试算路径超过目标上限，程序停止并保留输入。</p>
-<p>三线案例中，新线相对推算目标的最大偏差为 0.590 mil。把另外五条保留线也算进去，整组长度极差为 81.454 mil。整组时序仍需设计者核实。</p>
-<p><a href="{{memory}}">对照九份复检摘要，逐条查看线长偏差 ↗</a>　可切换人工避让前后，或试看更严的偏差范围。</p>
-<!--local--><div class="links"><a href="{{trySingle}}">试选单线</a><a href="{{tryTrio}}">试选三线</a><a href="{{single}}">单线复检</a><a href="{{trio}}">三线复检</a><a href="{{held}}">A3 超长拦截</a></div><!--end-->
+<p>在同一块 H610 样板的独立副本中保留 A7，依次让 A6 到 A0 缺线。缺 1、2、3、6、7 条时飞线归零，缺 4、5 条时 A3 超出长度上限，程序停止。另一个只缺 A3 的对照也停止。</p>
+<p>五线与六线副本的输入只差 A1。五条时 A1 固定，六条时多了重新安排它的空间。试算标出 17 个已锁定的复核段。可在下方对照两份结果。实际操作需保留原有锁定并核实设计意图。</p>
+<p><a href="{{memory}}">对照 14 份实测摘要，逐条查看线长偏差 ↗</a>　可切换人工避让前后，或试看更严的偏差范围。</p>
+<!--local--><div class="links"><a href="{{single}}">单线复检</a><a href="{{two}}">双线复检</a><a href="{{trio}}">三线复检</a><a href="{{fourHeld}}">四线定位</a><a href="{{fiveHeld}}">五线定位</a><a href="{{sixDone}}">六线复检</a><a href="{{sevenDone}}">七线复检</a></div>
+<div class="links"><a href="{{trySingle}}">试选单线</a><a href="{{tryTrio}}">试选三线</a><a href="{{held}}">A3 拦截报告</a><a href="{{where}}">A3 绕行定位</a></div><!--end-->
 <!--package--><div class="links"><a href="INNER-BANK.md">复现实验步骤</a><a href="evidence/h610-inner-a456.json">三线数据</a><a href="evidence/h610-inner-a3-blocked.json">拦截记录</a></div><!--end-->
 </section>
 <details id="history">

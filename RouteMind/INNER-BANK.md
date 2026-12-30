@@ -29,13 +29,14 @@ node --max-old-space-size=6144 $agent $inputBoard --request 'D:/Reviews/jhh-inne
 
 「试看更严的偏差范围」可以选择 ±2、±1 或 ±0.5 mil。超出这个假设范围的新线会标为橙色方块，原来的试算仍按 ±5 mil 复核。切换范围不影响导出请求，不会自动改线。修改避让框后，需要重新运行试布才能得到新数据。
 
-没有嘉立创客户端时，在 RouteMind 目录运行 `node examples/memory-review.mjs`。打开终端打印的 `memory.html`，用公开样板的 9 份记录检查以下情况。
+没有嘉立创客户端时，在 RouteMind 目录运行 `node examples/memory-review.mjs`。打开终端打印的 `memory.html`，用公开样板的 14 份记录检查以下情况。
 
 | 操作 | 应看到的结果 |
 | --- | --- |
 | 选「补 3 条」，将试看范围改为 ±0.5 mil | 仅 A5 超出，2 / 3 条新线在范围内。保留线 A2 与 A0 决定了 81.454 mil 的整组极差 |
 | 选「重布 32 条」，切换到「人工避让后」 | 仅 A6 改道，较自动方案加长 1.656854 mil，铜边净距 13.9 mil |
 | 选「超长拦截」 | A3 超出上限 8.556234 mil，无候选和重铺记录 |
+| 选「5 条拦截」，再点「对照六条缺线的副本」 | 前一例提示 A0、A1 的已锁定复核段。后一例显示补回 A1 至 A6，飞线 6 → 0 |
 
 公开摘要不含完整布线图，不能从离线对照页编辑工程或导出请求。运行 `node examples/memory-review.mjs --check` 可核对分组、目标、极差、两方案的来源和拦截原因。离线检查不会调用嘉立创。
 
@@ -58,33 +59,53 @@ node --max-old-space-size=6144 $agent $inputBoard --request 'D:/Reviews/jhh-inne
 
 在预览右侧点击「同组保留走线」下的网名，黄色标出窗口内的保留段。核对新线、原有网络、通道与锁定用途，确认补线范围，再导出请求。修改避让框后需重新确认。导入时程序会比对输入指纹、原理图、待补网名及保留网名和线长。授权不能移用到另一份输入。
 
-搜索先尝试从插槽沿邻近的保留线向过孔找路，再试其他顺序和方向。方向偏好不改变禁布区和净距检查。只有本次全部缺线都合格时才有候选。新线的 ±5 mil 容差相对于本次推算目标，原有的同组线路继续保留。极差按新旧共八条线统计。只补一条时，新线之间的间距不适用。
+如果有缺线分布在选通信号两边，程序会尝试分别安排两侧线路。让一侧从选通线向外逐条展开，另一侧优先贴近完整的相邻线路，必要时只调整本次新增的试算路径。随后还有不同顺序和方向的常规搜索。所有试算都受禁布区、固定端点和净距检查约束。只有本次全部缺线都合格时才有候选。±5 mil 的几何容差相对于本组推算目标，实际时序需另行核实。极差按新旧共八条线统计。只补一条时，新线之间的间距不适用。
 
-| H610 独立练习 | 人为移除 | 新增段数 | 重开后飞线 | PCB 报错 | 其他内存网络 |
+每次从同一公开 H610 原板开始，保留 A7，从 A6 开始逐条向 A0 扩大缺线范围。另做一次只缺 A3 的对照。表中标号省略了网名前缀 `M_DATA_`。这八个输入未覆盖同组所有缺线组合。
+
+| 独立练习 | 移除段数 | 新增段数 | 飞线 | PCB 报错 | 其他内存网络 |
 | --- | ---: | ---: | --- | --- | --- |
-| [只补 A6](evidence/h610-inner-a6.json) | 78 段 | 47 | 1 → 0 | 1,066 → 1,064 | 159 条长度未变 |
-| [补 A4、A5、A6](evidence/h610-inner-a456.json) | 226 段 | 159 | 3 → 0 | 1,070 → 1,064 | 157 条长度未变 |
-| [只缺 A3](evidence/h610-inner-a3-blocked.json) | 18 段 | 无候选 | 未重铺，输入 1 条 | 输入 1,066 | 未改板 |
+| [A6](evidence/h610-inner-a6.json) | 78 | 47 | 1 → 0 | 1,066 → 1,064 | 159 条长度未变 |
+| [A5 至 A6](evidence/h610-inner-a56.json) | 159 | 107 | 2 → 0 | 1,068 → 1,064 | 158 条长度未变 |
+| [A4 至 A6](evidence/h610-inner-a456.json) | 226 | 159 | 3 → 0 | 1,070 → 1,064 | 157 条长度未变 |
+| [A3 至 A6](evidence/h610-inner-a3456-blocked.json) | 244 | 无候选 | 输入 4 条 | 输入 1,072 | 未改板 |
+| [A2 至 A6](evidence/h610-inner-a23456-blocked.json) | 290 | 无候选 | 输入 5 条 | 输入 1,074 | 未改板 |
+| [A1 至 A6](evidence/h610-inner-a123456.json) | 351 | 243 | 6 → 0 | 1,076 → 1,064 | 154 条长度未变 |
+| [A0 至 A6](evidence/h610-inner-a0123456.json) | 379 | 295 | 7 → 0 | 1,078 → 1,064 | 153 条长度未变 |
+| [单独缺 A3](evidence/h610-inner-a3-blocked.json) | 18 | 无候选 | 输入 1 条 | 输入 1,066 | 未改板 |
 
-成功的两次试验都只在原内层 ID 15 增加线段，未增加过孔。对照重铺与试布重铺分别独立重开，核对了 21 份制版输出。只补 A6 时，新线长 3,073.377 mil，相对推算目标偏差 0.251 mil，含保留线的整组极差 123.799 mil。补三条时，最大偏差 0.590 mil，含保留线的极差 81.454 mil。两次均保留 1,380 项格式问题和原有 PCB 报错，实际阻抗、时序与实物未验证。
+通过复检的五份副本均未增加过孔。在只重铺和试布重铺两个分组分别独立重开，核对 21 份制版输出，走线差异只在内层 ID 15。七线案例的 PCB 报错依次为 1,078、1,087、1,064、1,064。与旧铺铜相关的 23 个临时冲突在重铺后消失。原板的 1,064 项报错及另计的 1,380 项格式问题仍在。
 
-只缺 A3 的试验找到了通路，但最后检查的路径长 3,086.682 mil，超出 3,073.126 ± 5 mil 的试算范围。报告列出原因，不提供导出候选。这表明本轮搜索没有成功，不能据此判定该板无解。目前在公开板上验证了这三种输入。其余 1 至 7 条的组合只在合成场景检查了基本路径和边界。
+只补 A6，新线偏差为 0.251 mil，含保留线的整组极差达 123.799 mil。补六条时，新线最大绝对偏差为 1.473 mil，组内极差为 10.615 mil。补七条时，两者分别为 3.650 和 7.165 mil。不能把新线满足长度窗口当作整个字节组达到时序要求，尚未进行阻抗、时序或实物验证。
 
-按下方步骤取得公开样板并设好 `$sample`。在仓库根目录运行以下命令，输出位置均须为新目录。
+### 查看超长绕行位置
+
+五线和六线输入只差 A1 的内层走线。五线副本保留 A1，A3 的最后一次试算为 3,086.682105 mil，超过推算目标 3,073.125871 ± 5 mil 的上限 8.556234 mil。六线副本把 A1 一起纳入规划，最终六条都通过了复检。这个对照能说明保留线的位置影响搜索，不能据此认定原板画错、必须移走 A1 或原约束下无解。
+
+1. 在本机的四线、五线或单独缺 A3 检查报告中，点击「定位超长绕行」。在 `inner-detour.html` 切换 A0 和 A1，再用「上一处」「下一处」或黄点定位，点击「放大选中点」。坐标、原线段编号和锁定状态均来自当前缺线副本。
+2. 诊断只在搜索网格中对 A3 做单线对照。保留现状时，含扇出的试算长度为 3,087.197790 mil。仅忽略 A0 的内层走线时，网格路径缩短 87.597979 mil。恢复 A0 后仅忽略 A1，缩短 59.053824 mil。两者不能相加。这一步没有端点精调、补长或联合复检，因此基准值与上述最后一次试算不同。
+3. 网格路径缩短至少一步时，将与假设路径净距小于 4 mil 的被忽略线段列为复核对象，每段标一处。A0 和 A1 分别有 8 和 9 个复核段，原板均已锁定。这些位置只提示绕行可能受哪些线段影响。程序不解锁、不写入假设路径，也不生成试布请求。无可复核位置时，只显示原停止原因。
+
+### 复现局部补线
+
+先按[取得公开样板](#自己生成练习输入)设置 `$sample`。在仓库根目录用 PowerShell 执行，使用尚不存在的目录。
 
 ```powershell
-node RouteMind/examples/inner-challenge.mjs $sample D:/jhh-single 1
-node RouteMind/examples/inner-challenge.mjs $sample D:/jhh-trio 3
+node RouteMind/examples/inner-challenge.mjs $sample D:/jhh-five 5
+node RouteMind/examples/inner-challenge.mjs $sample D:/jhh-six 6
 node RouteMind/examples/inner-challenge.mjs $sample D:/jhh-blocked blocked
 ```
 
-选择每个目录下的 `Review.eprj3`，先只检查。前两例按说明确认后在同一缺线输入上单独试布，第三例应在检查报告中看到超长拦截。完成本机采集后，以下示例使用每次真实输出的目录复算。请将 `D:/run-*` 替换为各自的采集路径。
+用 `RouteMind/jhh.cmd` 打开各目录下的 `Review.eprj3`，先只检查。五线和单独缺 A3 应出现超长定位。六线练习需要核对预览和风险，在测试副本中确认后再使用请求试布并重铺。已有本机采集时，可以把下面的 `D:/run-*` 替换为各自实际的检查或试布输出目录。将 `-` 替换为全新目录会额外生成离线报告。
 
 ```powershell
-node --max-old-space-size=6144 RouteMind/tests/inner-bank-records.mjs $sample D:/run-single RouteMind/evidence/h610-inner-a6.json - single
-node --max-old-space-size=6144 RouteMind/tests/inner-bank-records.mjs $sample D:/run-trio RouteMind/evidence/h610-inner-a456.json - trio
+node --max-old-space-size=6144 RouteMind/tests/inner-bank-records.mjs $sample D:/run-five RouteMind/evidence/h610-inner-a23456-blocked.json - five-blocked
+node --max-old-space-size=6144 RouteMind/tests/inner-bank-records.mjs $sample D:/run-six RouteMind/evidence/h610-inner-a123456.json - six
 node --max-old-space-size=6144 RouteMind/tests/inner-bank-records.mjs $sample D:/run-blocked RouteMind/evidence/h610-inner-a3-blocked.json - blocked
 ```
+
+其他练习的输入编号 1 至 7 对应复算参数 `single`、`pair`、`trio`、`four-blocked`、`five-blocked`、`six`、`seven`。记录文件见上面表格。拦截输入仅使用一次原生检查的记录，不要求不存在的候选副本。公开摘要没有图形或定位坐标。
+
 
 ## 六层 H610 受控试验
 
@@ -191,7 +212,7 @@ $sample = 'D:/jhh-viewer/samples/H610-eprj3'
 node RouteMind/examples/inner-challenge.mjs $sample D:/jhh-exercise-32 32
 ```
 
-最后一个参数还可用 `1`、`3`、`8`、`16` 或 `blocked`，每次换用新目录。生成练习只需本地文件。实际布线还要安装嘉立创 EDA 专业版桌面端并确认 `lceda-pro` 可调用。本次采集使用大陆版 4.1.140.8cc86230。
+最后一个参数还可用 `1` 至 `8`、`16` 或 `blocked`，每次换用新目录。生成练习只需本地文件。实际布线还要安装嘉立创 EDA 专业版桌面端并确认 `lceda-pro` 可调用。本次采集使用大陆版 4.1.140.8cc86230。
 
 用 `RouteMind/jhh.cmd` 选择 `D:/jhh-exercise-32/Review.eprj3`，先仅检查。按本页开头的步骤复核并导出请求，再使用同一份缺线工程试布并重铺。要严格比较默认结果，请保持避让框为空。若已有完整的本机输出，可在仓库根目录复算，替换命令中的输出目录。
 

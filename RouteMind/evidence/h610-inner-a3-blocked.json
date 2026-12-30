@@ -14,6 +14,62 @@
     "ratlines": 1,
     "drc": 1066,
     "candidate": false,
-    "reason": "A/0 最多找到 1 / 1 条路径，未通过本次补线检查。长度未达要求 M_DATA_A3，当前 3086.682105 mil，目标 3073.125871 ± 5 mil"
+    "reason": "A/0 最多找到 1 / 1 条路径，未通过本次补线检查。长度未达要求 M_DATA_A3，当前 3086.682105 mil，目标 3073.125871 ± 5 mil",
+    "detour": {
+      "net": "M_DATA_A3",
+      "baseMil": 3087.19779,
+      "stepMil": 1,
+      "probes": [
+        {
+          "net": "M_DATA_A0",
+          "rawMil": 2999.599811,
+          "shorterMil": 87.597979,
+          "segments": 8,
+          "locked": 8
+        },
+        {
+          "net": "M_DATA_A1",
+          "rawMil": 3028.143966,
+          "shorterMil": 59.053824,
+          "segments": 9,
+          "locked": 9
+        },
+        {
+          "net": "M_DATA_A2",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        },
+        {
+          "net": "M_DATA_A4",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        },
+        {
+          "net": "M_DATA_A5",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        },
+        {
+          "net": "M_DATA_A6",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        },
+        {
+          "net": "M_DATA_A7",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        }
+      ]
+    }
   }
 }

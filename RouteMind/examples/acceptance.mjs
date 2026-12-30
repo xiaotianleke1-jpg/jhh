@@ -106,7 +106,7 @@ export function runCases(id='all'){
 }
 export function acceptancePage(records,withMemory=false){
  const html=readFileSync(new URL('acceptance.html',import.meta.url),'utf8')
- return html.replace('<!--MEMORY-->',withMemory?'<a href="memory.html">另看六层板的九份实测摘要 ↗</a>':'')
+ return html.replace('<!--MEMORY-->',withMemory?'<a href="memory.html">对照六层板的 14 份实测摘要 ↗</a>':'')
   .replace('/*CASES*/',()=>JSON.stringify(records).replaceAll('<','\\u003c'))
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

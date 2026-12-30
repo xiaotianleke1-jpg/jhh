@@ -11,9 +11,9 @@ import {mountLengthPanel} from '../skills/routemind/scripts/inner-length-view.mj
 import {included} from '../windows.mjs'
 
 const sample=memoryEvidence()
-test('all eight successful summaries and the blocked input remain distinct, with no PCB in the public view',()=>{
- assert.deepEqual(sample.cases.map(t=>t.count),[3,1,8,16,32])
- assert.equal(sample.cases.flatMap(t=>t.variants).length,8)
+test('eleven successful summaries and three refusals stay distinct, with no PCB in the public view',()=>{
+ assert.deepEqual(sample.cases.map(t=>t.count),[1,2,3,6,7,8,16,32])
+ assert.equal(sample.cases.flatMap(t=>t.variants).length,11)
  for(const item of sample.cases){
   const [a,b]=item.variants
   assert.deepEqual(a.ratlines,[item.count,0,0,0])
@@ -28,9 +28,25 @@ test('all eight successful summaries and the blocked input remain distinct, with
  assert.deepEqual(manual.changed,['M_DATA_A6'])
  assert.equal(manual.chart.groups[0].items[6].changeMil,1.656854)
  assert.equal(manual.gapMil,13.9)
- assert.equal(sample.blocked.overMil,8.556234)
- for(const key of ['variants','artifact','chart','candidate'])assert.ok(!Object.hasOwn(sample.blocked,key))
+ assert.deepEqual(sample.refused.map(t=>t.key),[4,5,'blocked'])
+ for(const v of sample.refused){
+  assert.equal(v.overMil,8.556234)
+  assert.equal(v.detour.probes.length,8-v.count)
+  assert.equal(v.detour.probes.reduce((n,p)=>n+p.locked,0),17)
+  for(const key of ['variants','artifact','chart','candidate'])assert.ok(!Object.hasOwn(v,key))
+ }
  assert.doesNotMatch(JSON.stringify(sample),/"(?:shapes|jobs|path|fanout|points|raw|context)"|\.epcb2/i)
+})
+test('the one-to-seven series keeps A7 fixed, starts at A6 and changes exactly one net at a time',()=>{
+ const items=[...sample.cases,...sample.refused]
+ for(let n=1;n<=7;n++){
+  const entries=items.filter(t=>t.count===n&&t.key!=='blocked')
+  assert.equal(entries.length,1)
+  const {variants,missing}=entries[0]
+  const expected=Array.from({length:n},(_,i)=>'M_DATA_A'+(7-n+i))
+  assert.deepEqual(missing??variants[0].chart.groups[0].items.filter(t=>!t.retained).map(t=>t.net),expected)
+ }
+ assert.deepEqual(sample.refused.find(t=>t.key==='blocked').missing,['M_DATA_A3'])
 })
 test('reject inconsistent captures before offering the offline viewer',()=>{
  const mutations=[
@@ -43,6 +59,18 @@ test('reject inconsistent captures before offering the offline viewer',()=>{
   ['-a0123',r=>r.paths[1].net=r.paths[2].net],
   ['-a456',r=>r.metrics.partial.retained[1].net=r.metrics.partial.retained[0].net],
   ['-a6',r=>r.metrics.status='SAFE'],
+  ['-a56',r=>r.metrics.partial.retained[0].lengthMil+=0.2],
+  ['-a56',r=>r.metrics.source='1'.repeat(64)],
+  ['-a123456',r=>r.metrics.toleranceMil=7],
+  ['-a123456',r=>{r.metrics.stale++;r.metrics.drc[1]++}],
+  ['-a0123456',r=>r.metrics.ratlines[3]=1],
+  ['-a3456-blocked',r=>r.metrics.detour.probes[0].locked--],
+  ['-a23456-blocked',r=>r.metrics.detour.probes[1].shorterMil-=2],
+  ['-a23456-blocked',r=>r.metrics.detour.probes[1].xy=[0,0]],
+  ['-a3456-blocked',r=>r.metrics.missing.pop()],
+  ['-a3456-blocked',r=>r.metrics.detour.probes[0].net='M_DATA_A9'],
+  ['-a23456-blocked',r=>r.metrics.hash='1'.repeat(64)],
+  ['-a23456-blocked',r=>r.paths=[]],
   ['-a3-blocked',r=>r.metrics.reason=r.metrics.reason.replace('3086.682105','3073.125871')],
   ['-a3-blocked',r=>r.metrics.candidate=true]
  ]
@@ -70,18 +98,20 @@ test('self-contained summaries link from the full offline guide, not an isolated
  assert.match(inner,/\\u003c\/script>\/\*LENGTHS\*\//)
  assert.match(acceptancePage([],true),/href="memory\.html"/)
  assert.doesNotMatch(acceptancePage([]),/href="memory\.html"/)
- for(const name of ['examples/memory-review.html','examples/memory-review.mjs',
+ for(const name of ['examples/memory-review.html','examples/memory-review.mjs','examples/inner-series.mjs',
+  'skills/routemind/scripts/inner-detour.mjs','skills/routemind/scripts/inner-detour.html',
   'skills/routemind/scripts/inner-length.mjs','skills/routemind/scripts/inner-length-view.mjs',
   'skills/routemind/scripts/inner-length-panel.html'])assert.ok(included(name))
  const launch=readFileSync(new URL('../windows.mjs',import.meta.url),'utf8')
  assert.match(launch,/'demo','memory\.html'/)
 })
-test('the console rechecks all nine records without the CAD host and rejects unknown options',()=>{
+test('the console rechecks all fourteen records without the CAD host and rejects unknown options',()=>{
  const run=arg=>spawnSync(process.execPath,[fileURLToPath(new URL('../examples/memory-review.mjs',import.meta.url)),arg],
   {windowsHide:true,encoding:'utf8'})
  const r=run('--check')
  assert.equal(r.status,0,r.stderr)
- assert.equal((r.stdout.match(/^PASS /gm)||[]).length,9)
+ assert.equal((r.stdout.match(/^PASS /gm)||[]).length,14)
+ assert.equal((r.stdout.match(/无候选/g)||[]).length,3)
  assert.match(r.stdout,/超过上限 8\.556234 mil，无候选/)
  assert.doesNotMatch(r.stdout,/memory\.html|打开线长/)
  assert.equal(run('--apply').status,1)
@@ -104,7 +134,7 @@ function view(onLocate){
  return {chart:build(onLocate),get:getElementById}
 }
 test('tighter inspection highlights only new lines, selects a retained net and does not change any measurement',()=>{
- const trial=structuredClone(sample.cases[0].variants[0].chart),copy=structuredClone(trial),seen=[]
+ const trial=structuredClone(sample.cases.find(t=>t.count===3).variants[0].chart),copy=structuredClone(trial),seen=[]
  const {chart,get}=view((...args)=>seen.push(args))
  chart.load(trial)
  assert.match(get('lengthCount').textContent,/3 \/ 3/)

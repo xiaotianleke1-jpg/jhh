@@ -9,6 +9,7 @@ import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
 import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
+import {LengthMiss,detourReview} from './inner-detour.mjs'
 import {innerLengths} from './inner-length.mjs'
 import {lengthTemplate} from './inner-length-view.mjs'
 import {matchLengths,length,total} from './bus-length.mjs'
@@ -305,7 +306,8 @@ export function innerClearance(tracks,layer,r,scope){
   const {path,net,link}=t
   const target=r.targets?r.targets.get(net):r.targetMil
   check(eq(path[0],link.at)&&eq(path.at(-1),link.pad.center),'固定线端有变化 '+net)
-  check(Math.abs(total(t)-target)<=r.toleranceMil,'长度未达要求 '+net+'，当前 '+round(total(t))+' mil，目标 '+target+' ± '+r.toleranceMil+' mil')
+  const actual=total(t)
+  if(!(Math.abs(actual-target)<=r.toleranceMil))throw new LengthMiss(net,actual,r,target)
   for(let i=1;i<path.length;i++){
    const a=path[i-1],b=path[i],dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1])
    check(dist(a,b)>.1&&(!dx||!dy||near(dx,dy))&&[a,b].every(([x,y])=>x>=x0&&x<=x1&&y>=y0&&y<=y1),'走线角度或范围不符')
@@ -401,7 +403,7 @@ class NoInnerPath extends Error {}
 function solve(plan,r,scope,partition,profile){
  const {links,layer}=plan
  const db=partition?{...scope.db,shapes:scope.db.shapes.concat(partition.reserve)}:scope.db
- let best=0,issue=''
+ let best=0,issue='',lastError
  const finish=(paths,grid,mode,shortBays=false)=>{
   const tracks=paths.map(t=>({...t,path:t.path.slice()}))
   try{
@@ -411,7 +413,7 @@ function solve(plan,r,scope,partition,profile){
     snapStart(t.path.reverse(),t.link.pad.center);t.path.reverse()
    }
    return {tracks,gaps:innerClearance(tracks,layer,r,scope)}
-  }catch(e){issue=e.message}
+  }catch(e){lastError=e;issue=e.message}
  }
  if(plan.partial){
   const options=[partialTurnSeeds(profile,plan,db,scope.box,r),partialSeeds(plan,db,r)]
@@ -423,7 +425,9 @@ function solve(plan,r,scope,partition,profile){
     if(candidate)return candidate
    }
   }
-  throw new NoInnerPath(plan.lane.channel+'/'+plan.lane.index+' 最多找到 '+best+' / '+links.length+' 条路径，未通过本次补线检查。'+issue)
+  const error=new NoInnerPath(plan.lane.channel+'/'+plan.lane.index+' 最多找到 '+best+' / '+links.length+' 条路径，未通过本次补线检查。'+issue)
+  if(lastError instanceof LengthMiss)error.lengthMiss=lastError
+  throw error
  }
  if(profile)for(const seed of turnSeeds(profile,links,db,scope.box,r,!!partition)){
   best=seed.paths.length
@@ -577,7 +581,18 @@ export function innerPlan(src,data,sch,avoid=[]){
   for(const link of t.links)targets.set(link.net,t.timing.targetMil)
   return {plan:t,above,local,scope:multi?corridor(t,local,avoid):scope}
  })
- const {tracks,shiftMil}=solveBundle(regions,r)
+ let result
+ try{result=solveBundle(regions,r)}
+ catch(e){
+  if(plan.partial&&e instanceof NoInnerPath&&e.lengthMiss){
+   // This separate read-only probe can never authorize a route. Keep the
+   // original refusal even if no diagnostic can be extracted.
+   try{e.detour=detourReview(plan,scope,regions[0].local,e.lengthMiss)}
+   catch(reason){e.diagnosticFailure=reason.message}
+  }
+  throw e
+ }
+ const {tracks,shiftMil}=result
  const gaps=innerClearance(tracks,layer,{...r,targets},scope)
  const {candidate,jobs,hash}=insert(s.b,r,tracks)
  for(const j of jobs){

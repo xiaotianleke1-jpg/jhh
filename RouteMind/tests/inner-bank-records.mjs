@@ -5,6 +5,7 @@ import {basename,join} from 'node:path'
 import {mkdirSync,readdirSync,existsSync,readFileSync} from 'node:fs'
 import {project,write,json} from '../skills/routemind/scripts/agent-host.mjs'
 import {innerPlan,innerTicket,verifyInner} from '../skills/routemind/scripts/inner-bank.mjs'
+import {detourSummary,detourPage} from '../skills/routemind/scripts/inner-detour.mjs'
 import {runAgent} from '../skills/routemind/scripts/agent.mjs'
 import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
@@ -46,15 +47,29 @@ function publish(record){
  old.unchanged()
  first.p.unchanged()
 }
-if(variant==='blocked'){
+if(subset?.blocked){
  // There is intentionally no saved candidate to open in this case.
  // Repeat the entire preview path, including presentation of the refusal.
  const {src,meta,schematic}=first.p
- let reason
+ let reason,detail
  assert.throws(()=>innerPlan(src,first.data,schematic),e=>{
-  reason=e.message
+  reason=e.message;detail=e.detour
   return /长度未达要求 M_DATA_A3/.test(reason)
  })
+ const ratlines=names.length,drc=1064+ratlines*2
+ assert.equal(detail.source,sha(src))
+ assert.deepEqual(detail.missing,names)
+ assert.equal(detail.net,'M_DATA_A3')
+ assert.equal(detail.overMil,8.556234)
+ assert.deepEqual(detail.avoid,[])
+ const detour=detourSummary(detail)
+ const impacted=detail.probes.filter(t=>t.hits.length)
+ assert.deepEqual(impacted.map(t=>[t.net,t.hits.length]),[['M_DATA_A0',8],['M_DATA_A1',9]])
+ for(const item of impacted)for(const t of item.hits){
+  const line=first.p.b.items.get(t.id)
+  assert.ok(t.locked&&line.value.locked&&line.net===item.net&&line.layer===15)
+  assert.ok(lineDistance(t.xy,t.xy,line.a,line.b)<1e-6)
+ }
  if(out){
   const refuse=()=>assert.fail('被拦截的补线不得改板或进入重铺')
   const inspect=(path,manifest,text,nets,run,cam,sch)=>{
@@ -64,15 +79,18 @@ if(variant==='blocked'){
   }
   const {report}=runAgent(join(root,'source'),{out,inspect,rebuild:refuse,controlRebuild:refuse,formats:refuse})
   assert.ok(!report.trial&&!report.inner&&report.notes.some(t=>t.reason===reason))
-  assert.equal(report.ratlines,1)
-  assert.equal(report.drc,1066)
+  assert.equal(report.ratlines,ratlines)
+  assert.equal(report.drc,drc)
+  assert.deepEqual(report.detour,detour)
+  assert.equal(readFileSync(join(out,'inner-detour.html'),'utf8').replaceAll('\r\n','\n'),detourPage(detail).replaceAll('\r\n','\n'))
+  assert.ok(readFileSync(join(out,'index.html'),'utf8').includes('inner-detour.html'))
   for(const name of ['inner-bank.html','selected.json','recheck.json','rebuild','poured'])
    assert.ok(!existsSync(join(out,name)))
  }
- assert.equal(inspected(first.data.drc,first.data.net.value.target).rows.length,1066)
+ assert.equal(inspected(first.data.drc,first.data.net.value.target).rows.length,drc)
  publish({upstream:previous.upstream,original:old.b.digest,removed:skip.size,variant,
-  condition:'Controlled copy only. Only the inner tracks of M_DATA_A3 were removed. No accepted route. No candidate or repour.',
-  metrics:{status:'HOLD',source:sha(src),sheets:schematic.digest,missing:names,ratlines:1,drc:1066,candidate:false,reason}})
+  condition:'Controlled copy only. Only the inner tracks of '+names.join(', ')+' were removed. No accepted route. No candidate or repour.',
+  metrics:{status:'HOLD',source:sha(src),sheets:schematic.digest,missing:names,ratlines,drc,candidate:false,reason,detour}})
  console.log('blocked',names,reason)
 }else verifySuccessfulExercise()
 
@@ -116,7 +134,7 @@ assert.equal(report.status,'HOLD')
 assert.equal(report.source,sha(src))
 assert.equal(report.isolatedSha256,sha(final.isolated))
 assert.deepEqual(report.jobs.map(t=>t.net).sort(),names.toSorted())
-assert.equal(report.lines,subset?(variant==='single'?47:159):quad?(manual?1592:1590):multi?(manual?958:948):(manual?563:557))
+assert.equal(report.lines,subset?subset.added:quad?(manual?1592:1590):multi?(manual?958:948):(manual?563:557))
 assert.equal(report.vias,0)
 assert.equal(report.tracksBefore+skip.size,old.b.inventory.LINE)
 assert.equal(report.viasBefore,old.b.inventory.VIA)

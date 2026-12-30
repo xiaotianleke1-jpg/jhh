@@ -1,5 +1,6 @@
 // Read only the shareable aggregates. Do not embed any user's board in the guide.
 import assert from 'node:assert/strict'
+import {verifySeries} from './examples/inner-series.mjs'
 import {readFileSync,statSync,writeFileSync} from 'node:fs'
 import {resolve,dirname,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -91,36 +92,7 @@ export function checkpoints(read=aggregate){
   }
  }
  assert.equal(inner.original,numbered.links.source)
- const a6=read('h610-inner-a6'),trio=read('h610-inner-a456'),denied=read('h610-inner-a3-blocked')
- for(const [item,ids,cut,added,spread] of [[a6,[6],78,47,123.798533],[trio,[4,5,6],226,159,81.453861]]){
-  const v=item.metrics,number=ids.length,nets=ids.map(i=>'M_DATA_A'+i)
-  assert.equal(item.original,quad.original)
-  assert.equal(v.sheets,q.sheets)
-  assert.deepEqual([item.removed,v.lines,v.vias,v.files,v.status],[cut,added,0,21,'HOLD'])
-  assert.deepEqual(v.ratlines,[number,0,0,0])
-  assert.deepEqual(v.drc,number===1?[1066,1064,1064,1064]:[1070,1067,1064,1064])
-  assert.deepEqual(v.routeChanged,[15])
-  assert.equal(v.netsChecked,160)
-  assert.equal(v.unchanged,160-number)
-  assert.equal(v.formatErrors,1380)
-  assert.deepEqual(v.partial.routed,nets)
-  assert.deepEqual(item.paths.map(t=>t.net),nets)
-  assert.deepEqual(v.partial.retained.map(t=>t.net),Array.from({length:8},(_,i)=>'M_DATA_A'+i).filter(n=>!nets.includes(n)))
-  assert.equal(item.paths.reduce((n,t)=>n+t.segments,0),added)
-  assert.equal(v.maxDeviationMil,+Math.max(...item.paths.map(t=>Math.abs(t.lengthMil-v.timing.targetMil))).toFixed(6))
-  assert.ok(v.maxDeviationMil<=5&&v.gaps.toExistingMil>=4&&(number===1?v.gaps.betweenMil===null:v.gaps.betweenMil>=4))
-  const lens=[...v.partial.retained,...item.paths].map(t=>t.lengthMil)
-  assert.equal(v.spreadMil,+(Math.max(...lens)-Math.min(...lens)).toFixed(6))
-  assert.equal(v.spreadMil,spread)
- }
- const held=denied.metrics
- assert.equal(denied.original,quad.original)
- assert.equal(denied.removed,18)
- assert.equal(held.sheets,q.sheets)
- assert.deepEqual(held.missing,['M_DATA_A3'])
- assert.deepEqual([held.status,held.candidate,held.ratlines,held.drc],['HOLD',false,1,1066])
- assert.match(held.reason,/长度未达要求 M_DATA_A3/)
- assert.equal(new Set([a6.metrics.source,trio.metrics.source,held.source,q.source]).size,4)
+ verifySeries(read,quad)
  assert.equal(inner.metrics.source,manual.metrics.source)
  assert.equal(inner.metrics.avoid.length,0)
  assert.equal(manual.metrics.avoid.length,1)
@@ -145,6 +117,9 @@ const reports={
  inner:'bank-review-quad/inner-checked.html',manual:'bank-review-quad-manual/inner-checked.html',
  preview:'bank-review-quad/inner-bank.html',trySingle:'bank-review-single/inner-bank.html',tryTrio:'bank-review-trio/inner-bank.html',
  single:'bank-review-single/inner-checked.html',trio:'bank-review-trio/inner-checked.html',held:'bank-review-blocked/index.html',
+ two:'series-review-pair/inner-checked.html',fourHeld:'series-review-four-blocked/inner-detour.html',
+ fiveHeld:'series-review-five-blocked/inner-detour.html',sixDone:'series-review-six/inner-checked.html',
+ sevenDone:'series-review-seven/inner-checked.html',where:'series-review-blocked/inner-detour.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
 const demos={accept:'acceptance.html',memory:'memory.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}

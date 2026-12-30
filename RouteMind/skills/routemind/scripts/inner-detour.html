@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 内存补线超长复核</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f4f5;color:#102f3f;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header{background:#0b2b38;color:white}
+header>div,main{max-width:1220px;margin:auto;padding:24px}
+header p{color:#cce2e8}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,32px);line-height:1.4;margin:12px 0 7px}
+h2{font-size:19px;margin-bottom:7px}
+p+p{margin-top:6px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.brand{font-weight:650;letter-spacing:.04em}
+.badge{padding:3px 12px;border-radius:18px;background:#553916;color:#ffe4b1;font-size:14px}
+.fact{border:1px solid #e2c397;border-left:5px solid #a44f12;border-radius:9px;background:#fffaef;padding:12px 17px;margin-bottom:16px}
+.fact strong{color:#95420d;font-size:20px}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(330px,1fr);gap:16px;align-items:start}
+section,details{border-radius:12px;border:1px solid #d5e2e7;background:white;min-width:0;padding:18px 20px}
+button,select{font:inherit;border:1px solid #aec5ca;background:#fff;padding:6px 11px;border-radius:7px;color:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#05775d}
+button[aria-pressed=true]{background:#086956;color:white;border-color:#086956}
+button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #df862a;outline-offset:2px}
+#map{display:block;width:100%;height:clamp(315px,47vh,530px);background:#0e2735;border-radius:9px;margin:10px auto}
+.legend{color:#45606c;font-size:14px;display:flex;flex-wrap:wrap;gap:4px 17px}
+.legend span:before{display:inline-block;vertical-align:middle;content:'';height:10px;width:10px;background:#788c9a;margin-right:5px;border-radius:50%}
+.legend .focus:before{background:#0c9d7e}
+.legend .hits:before{background:#eb9f2b}
+.legend .ends:before{background:#478bd2}
+#choices{display:flex;flex-wrap:wrap;gap:8px;margin:11px 0}
+#point{background:#eaf6f3;border-radius:9px;padding:13px 14px;margin:13px 0}
+#coords{font-size:clamp(17px,2vw,21px);font-weight:650;color:#035645;user-select:all}
+#selection,td,#coords{font-variant-numeric:tabular-nums}
+#selection{font-size:15px}
+#where,footer,.muted,details{font-size:14px;color:#455e69;overflow-wrap:anywhere}
+#where{margin:4px 0 12px}
+#pick{max-width:100%}
+details{margin-top:15px}
+summary{cursor:pointer;font-size:16px;font-weight:650;color:#086956}
+table{width:100%;border-collapse:collapse;margin:13px auto;font-size:15px}
+td,th{padding:8px 5px;text-align:right;border-bottom:1px solid #dfebed}
+th:first-child{text-align:left;overflow-wrap:anywhere}
+footer{margin-top:15px}
+@media(max-width:850px){.grid{grid-template-columns:1fr}main,header>div{padding:15px}#map{height:365px}}
+@media(max-width:540px){body{font-size:15px}header>div{padding:15px}main{padding:12px 8px}section,details{padding:12px}.row{gap:6px}#map{height:300px}table{font-size:12px}td,th{padding:6px 3px}button,select{padding:6px 9px}#point{padding:10px}}
+</style>
+<header><div>
+<div class="row brand"><span>jhh　/　内存补线　/　人工复核</span><span class="badge">HOLD · 只读</span></div>
+<h1 id="title"></h1>
+<p id="context"></p>
+</div></header>
+<main>
+<div class="fact"><strong id="over"></strong><p id="refusal"></p></div>
+<div class="grid">
+<section>
+<div class="row"><h2>保留走线与复核点</h2><div><button id="all" aria-pressed="true">看全组</button> <button id="near" aria-pressed="false">放大选中点</button></div></div>
+<canvas id="map" role="img" aria-label="同组保留线的平面示意，复核点坐标见旁边的文字"></canvas>
+<div class="legend"><span class="focus">选中的保留线</span><span>同组其他保留线</span><span class="hits">复核点</span><span class="ends">缺线两端</span></div>
+<p class="muted" style="margin-top:9px">只画本组保留数据线。白色十字标记当前复核点。点击附近黄点可切换，坐标采用工程原点，单位 mil。</p>
+</section>
+<section>
+<h2>选择一条保留线检查</h2>
+<div id="choices"></div>
+<p id="selection"></p>
+<div id="point" aria-live="polite">
+<div id="coords"></div><p id="where"></p>
+<div class="row"><button id="prev">上一处</button><select id="pick" aria-label="选择复核点"></select><button id="next">下一处</button></div>
+</div>
+<p>请在工程副本中定位该线段，先核对锁定状态、引脚和线长要求，再决定是否重新规划相关网络。</p>
+<p class="muted">此处仅提示可能影响绕行的位置。黄色标记来自假设路径与保留线的距离比较，不能作为原板违规或允许移线的依据。</p>
+</section>
+</div>
+<details open>
+<summary>这些位置是怎么找到的</summary>
+<p id="method"></p>
+<table><thead><tr><th scope="col">保留线</th><th scope="col">试算长度<br>mil</th><th scope="col">缩短量<br>mil</th><th scope="col">复核段</th><th scope="col">已锁定</th></tr></thead><tbody id="stats"></tbody></table>
+<p>每次仅在搜索网格里暂时忽略一条保留线的内层线段，保留过孔、焊盘、禁布区和其他线路。缩短至少一个网格步长时，标出与假设路径净距小于 4 mil 的原线段，每段取一个最近点。</p>
+<p>试算未进行端点精调、补长、联合布线或制版复检。多处影响不能相加。本页不提供写入请求，也没有解锁、移动或删除工程中的任何走线。</p>
+</details>
+<footer><p id="source"></p><p>#嘉立创EDA AI生态热身赛</p></footer>
+</main>
+<script>
+'use strict'
+const d=/*INPUT*/
+const $=id=>document.getElementById(id),put=(id,value)=>$(id).textContent=value
+const f=n=>n===null?'未找到':n.toFixed(3)
+const signals=d.probes.filter(p=>p.hits.length).sort((a,b)=>b.shorterMil-a.shorterMil)
+let selected=signals[0],at=0,zoom=false,pixels=[]
+put('title',d.net+' 补线超长，已停止')
+put('context',d.group+' 组 · 内层 ID '+d.layer+' · '+d.from+' → '+d.to+' · 共有 '+d.missing.length+' 条缺线，未生成候选')
+put('over','最后一次试算超出上限 '+f(d.overMil)+' mil')
+put('refusal','路径长度 '+d.lastMil+' mil，推算目标 '+d.targetMil+' ± '+d.toleranceMil+' mil。原有走线和飞线均保留。')
+put('method','只对 '+d.net+' 做单线对照，忽略其他缺线之间的竞争。网格步长 '+d.stepMil+' mil。所有保留线都在时，未经端点精调的试算长度为 '+f(d.baseMil)+' mil。下表均与这个值比较。')
+put('source','输入板图 SHA-256　'+d.source+'　·　人工避让区 '+d.avoid.length+' 个')
+for(const p of d.probes){
+ const row=document.createElement('tr')
+ for(const [i,x] of [p.net,f(p.rawMil),f(p.shorterMil),p.hits.length,p.hits.filter(t=>t.locked).length].entries()){
+  const cell=document.createElement(i?'td':'th')
+  if(!i)cell.scope='row'
+  cell.textContent=x;row.append(cell)
+ }
+ $('stats').append(row)
+}
+function draw(){
+ const box=$('map'),w=box.clientWidth,h=box.clientHeight
+ if(!w||!h)return
+ const scale=Math.min(3,window.devicePixelRatio||1)
+ box.width=Math.round(w*scale);box.height=Math.round(h*scale)
+ const g=box.getContext('2d')
+ g.scale(scale,scale)
+ const p=selected.hits[at].xy
+ let lo=[...p],hi=[...p]
+ for(const t of d.obstacles)for(const point of [t.a,t.b])for(let i=0;i<2;i++){
+  lo[i]=Math.min(lo[i],point[i]);hi[i]=Math.max(hi[i],point[i])
+ }
+ for(const point of d.anchors)for(let i=0;i<2;i++){
+  lo[i]=Math.min(lo[i],point[i]);hi[i]=Math.max(hi[i],point[i])
+ }
+ const k=zoom?Math.min(w,h)/155:Math.min((w-52)/(hi[0]-lo[0]||1),(h-52)/(hi[1]-lo[1]||1))
+ const c=zoom?p:lo.map((x,i)=>(x+hi[i])/2)
+ const xy=q=>[w/2+(q[0]-c[0])*k,h/2-(q[1]-c[1])*k]
+ const line=(a,b,color,width)=>{
+  g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()
+ }
+ const dot=([x,y],r,color)=>{
+  g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fillStyle=color;g.fill()
+ }
+ const spacing=(zoom?25:250)*k
+ for(let x=xy([0,0])[0]%spacing;x<w;x+=spacing)line([x,0],[x,h],'#203f4f',1)
+ for(let y=xy([0,0])[1]%spacing;y<h;y+=spacing)line([0,y],[w,y],'#203f4f',1)
+ g.lineCap='round'
+ for(const focus of [false,true])for(const t of d.obstacles)if((t.net===selected.net)===focus)
+  line(xy(t.a),xy(t.b),focus?'#48e4c2':'#7896a7',Math.max(focus?2:1,t.width*k))
+ for(const a of d.anchors){dot(xy(a),6,'#86baff');dot(xy(a),2,'#123349')}
+ pixels=selected.hits.map(t=>xy(t.xy))
+ for(const point of pixels)dot(point,4,'#ffc35a')
+ const [x,y]=pixels[at]
+ dot([x,y],7,'#ffc35a')
+ for(const sign of [-1,1]){
+  line([x+sign*9,y],[x+sign*19,y],'#fff',2)
+  line([x,y+sign*9],[x,y+sign*19],'#fff',2)
+ }
+ const unit=zoom?20:200
+ line([15,h-15],[15+unit*k,h-15],'#fff',2)
+ g.font='13px system-ui';g.fillStyle='white';g.fillText(unit+' mil',15,h-23)
+}
+function locate(i){
+ at=(i+selected.hits.length)%selected.hits.length
+ const t=selected.hits[at]
+ put('coords','X '+f(t.xy[0])+'　Y '+f(t.xy[1]))
+ put('where',(t.locked?'已锁定':'未标记锁定')+'　·　线段 '+t.id)
+ $('pick').value=String(at)
+ draw()
+}
+function choose(item){
+ selected=item
+ for(const [i,b] of [...$('choices').children].entries())b.setAttribute('aria-pressed',String(signals[i]===selected))
+ put('selection','单独忽略这条线时，试算缩短 '+f(selected.shorterMil)+' mil。找到 '+selected.hits.length+' 个复核段，其中 '+selected.hits.filter(t=>t.locked).length+' 段锁定。')
+ $('pick').replaceChildren()
+ for(let i=0;i<selected.hits.length;i++)$('pick').append(new Option((i+1)+' / '+selected.hits.length,i))
+ locate(0)
+}
+for(const item of signals){
+ const b=document.createElement('button');b.textContent=item.net;b.onclick=()=>choose(item);$('choices').append(b)
+}
+$('pick').onchange=()=>locate(Number($('pick').value))
+$('prev').onclick=()=>locate(at-1)
+$('next').onclick=()=>locate(at+1)
+$('map').onclick=e=>{
+ const box=$('map').getBoundingClientRect()
+ const dist=pixels.map(([x,y])=>Math.hypot(e.clientX-box.left-x,e.clientY-box.top-y))
+ const min=Math.min(...dist)
+ if(min<=15)locate(dist.indexOf(min))
+}
+for(const key of ['all','near'])$(key).onclick=()=>{
+ zoom=key==='near'
+ $('all').setAttribute('aria-pressed',String(!zoom));$('near').setAttribute('aria-pressed',String(zoom));draw()
+}
+window.addEventListener('resize',draw)
+choose(selected)
+</script>
+</html>

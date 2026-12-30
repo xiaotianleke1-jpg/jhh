@@ -5,16 +5,16 @@ import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {aggregate,checkpoints} from '../overview.mjs'
+import {subsetSamples} from './inner-series.mjs'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
 import {innerLengths} from '../skills/routemind/scripts/inner-length.mjs'
 import {lengthTemplate} from '../skills/routemind/scripts/inner-length-view.mjs'
 
 const trials=[
- [3,'-a456',226,[4,5,6],['trio']],
- [1,'-a6',78,[6],['single']],
- [8,'',1072,[2],['automatic','manual']],
- [16,'-a23',1799,[2,3],['multi','multi-manual']],
- [32,'-a0123',2718,[0,1,2,3],['quad','quad-manual']]
+ ...[...subsetSamples].filter(([,t])=>!t.blocked).map(([count,t])=>[count,t.file,t.removed,t.numbers,[t.variant]]),
+ [8,'h610-inner',1072,[2],['automatic','manual']],
+ [16,'h610-inner-a23',1799,[2,3],['multi','multi-manual']],
+ [32,'h610-inner-a0123',2718,[0,1,2,3],['quad','quad-manual']]
 ]
 const hash=x=>assert.match(x,/^[a-f0-9]{64}$/)
 const round=n=>+n.toFixed(6)
@@ -93,24 +93,28 @@ export function memoryEvidence(read=aggregate){
  checkpoints(lookup)
  const ref=lookup('h610-inner-a0123')
  const cases=trials.map(([count,key,cut,slots,types])=>{
-  const files=types.map((_,i)=>'h610-inner'+key+(i?'-manual':''))
+  const files=types.map((_,i)=>key+(i?'-manual':''))
   const logs=files.map(lookup)
   const variants=logs.map((r,i)=>({...inspect(r,ref,types[i],count,cut,slots,i===1),file:files[i]+'.json'}))
   if(variants.length===2)compareTrials(...variants,...logs)
   return {count,cut,variants}
  })
- const blocked=lookup('h610-inner-a3-blocked').metrics
- hash(blocked.source)
- assert.equal(new Set([...cases.map(t=>t.variants[0].source),blocked.source]).size,6)
- const match=/长度未达要求 M_DATA_A3，当前 (\d+\.\d+) mil，目标 (\d+\.\d+) ± (\d+) mil$/.exec(blocked.reason)
- assert.ok(match)
- const [lengthMil,targetMil,toleranceMil]=match.slice(1).map(Number)
- assert.equal(targetMil,cases[0].variants[0].chart.groups[0].targetMil)
- assert.equal(toleranceMil,5)
- const overMil=round(lengthMil-targetMil-toleranceMil)
- assert.equal(overMil,8.556234)
- return {cases,blocked:{lengthMil,targetMil,toleranceMil,overMil,source:blocked.source,
-  net:blocked.missing[0],ratlines:blocked.ratlines,drc:blocked.drc,file:'h610-inner-a3-blocked.json'}}
+ const refused=[...subsetSamples].filter(([,t])=>t.blocked).map(([key,sample])=>{
+  const v=lookup(sample.file).metrics
+  hash(v.source)
+  const match=/长度未达要求 M_DATA_A3，当前 (\d+\.\d+) mil，目标 (\d+\.\d+) ± (\d+) mil$/.exec(v.reason)
+  assert.ok(match)
+  const [lengthMil,targetMil,toleranceMil]=match.slice(1).map(Number)
+  assert.equal(targetMil,cases[0].variants[0].chart.groups[0].targetMil)
+  assert.equal(toleranceMil,5)
+  const overMil=round(lengthMil-targetMil-toleranceMil)
+  assert.equal(overMil,8.556234)
+  return {key,variant:sample.variant,count:sample.numbers.length,lengthMil,targetMil,toleranceMil,overMil,source:v.source,
+   net:v.detour.net,missing:v.missing,ratlines:v.ratlines,drc:v.drc,detour:v.detour,file:sample.file+'.json'}
+ })
+ const inputs=[...cases.map(t=>t.variants[0].source),...refused.map(t=>t.source)]
+ assert.equal(new Set(inputs).size,inputs.length)
+ return {cases,refused}
 }
 export function memoryPage(data){
  const page=readFileSync(new URL('memory-review.html',import.meta.url),'utf8')
@@ -121,15 +125,15 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const args=process.argv.slice(2)
   assert.ok(!args.length||args.length===1&&args[0]==='--check','用法为 node examples/memory-review.mjs [--check]')
-  const {cases,blocked}=memoryEvidence()
+  const {cases,refused}=memoryEvidence()
   for(const t of cases)for(const u of t.variants)
    console.log('PASS',u.variant,u.count+' 条，最大偏差 '+u.chart.maxDeviationMil+' mil，最大组内极差 '+u.chart.spreadMil+' mil')
-  console.log('PASS blocked',blocked.net,'超过上限 '+blocked.overMil+' mil，无候选')
+  for(const v of refused)console.log('PASS',v.variant,v.net,'超过上限 '+v.overMil+' mil，无候选')
   if(!args.length){
    const path=join(workspace(),'memory.html')
-   write(path,memoryPage({cases,blocked}))
+   write(path,memoryPage({cases,refused}))
    console.log('打开线长对照页',path)
   }
-  console.log('已核对 9 份公开摘要。未启动嘉立创，工程仍需人工复核。')
+  console.log('已核对 '+cases.flatMap(t=>t.variants).length+' 份复检摘要和 '+refused.length+' 份拦截记录。未启动嘉立创，工程仍需人工复核。')
  }catch(e){console.error(e.message);process.exitCode=1}
 }
