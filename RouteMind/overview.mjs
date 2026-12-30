@@ -1,6 +1,7 @@
 // Read only the shareable aggregates. Do not embed any user's board in the guide.
 import assert from 'node:assert/strict'
 import {verifySeries} from './examples/inner-series.mjs'
+import {progressCss,progressList} from './skills/routemind/scripts/inner-progress.mjs'
 import {readFileSync,statSync,writeFileSync} from 'node:fs'
 import {resolve,dirname,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -93,6 +94,25 @@ export function checkpoints(read=aggregate){
  }
  assert.equal(inner.original,numbered.links.source)
  verifySeries(read,quad)
+ const runs=read('h610-recovery')
+ const seven=read('h610-inner-a0123456').metrics
+ for(const [run,prev,reused,ids,rows] of [[runs.seven,seven,4,0,0],[runs.sevenEarly,seven,1,9270,109],[runs.manual32,m,3,9272,109]]){
+  assert.equal(run.status,'HOLD')
+  assert.deepEqual([run.source,run.proposal,run.board.before],[prev.source,prev.hash,prev.isolatedSha256])
+  assert.deepEqual([run.lines,run.vias,run.ratlines,run.drc],[prev.lines,prev.vias,prev.ratlines,prev.drc])
+  assert.deepEqual([run.reused,run.fresh,run.board.changedFillIds,run.board.changedRows],[reused,5-reused,ids,rows])
+  for(const pair of [run.board,run.recheck]){
+   assert.equal(pair.identical,ids===0)
+   assert.equal(pair.identical,pair.before===pair.after)
+  }
+  assert.deepEqual([run.exports.files,run.exports.matching],[21,21])
+ }
+ const control=runs.sevenEarly.control
+ assert.equal(control.board.before,seven.controlSha256)
+ assert.equal(control.board.identical,false)
+ assert.notEqual(control.board.before,control.board.after)
+ assert.deepEqual([control.board.changedFillIds,control.board.changedRows,control.exports.files,control.exports.matching],[9268,109,21,21])
+ assert.equal(runs.sevenEarly.exports.effectiveSha256,runs.seven.exports.effectiveSha256)
  assert.equal(inner.metrics.source,manual.metrics.source)
  assert.equal(inner.metrics.avoid.length,0)
  assert.equal(manual.metrics.avoid.length,1)
@@ -112,6 +132,8 @@ export function checkpoints(read=aggregate){
  return steps
 }
 const reports={
+ resumeEarly:'resume-seven-after1-verified/inner-checked.html',
+ resume7:'resume-seven-after4-verified/inner-checked.html',resume32:'resume-quad-manual-v1/inner-checked.html',
  badge:'badge-full/live/matrix-board-checked.html',near:'badge-holes/live/hole-detour-checked.html',
  h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
  inner:'bank-review-quad/inner-checked.html',manual:'bank-review-quad-manual/inner-checked.html',
@@ -128,6 +150,13 @@ export function overview(commit,local=false){
  const build=commit.slice(0,10),label='jhh-windows-x64-'+build
  const pack=local?'packages/'+label+'/':''
  const names={build,folder:local?pack:'.',archive:'packages/'+label+'.zip',log:'evidence/selection.json'}
+ names.resumeGuide=pack+'RESUME.md'
+ names.receipts=pack+'evidence/h610-recovery.json'
+ names.progressStyle=progressCss
+ const reruns=aggregate('h610-recovery')
+ names.flow7=progressList(reruns.seven.reused)
+ names.flowEarly=progressList(reruns.sevenEarly.reused)
+ names.flow32=progressList(reruns.manual32.reused)
  for(const [key,page] of Object.entries(reports))names[key]='replay/'+page
  for(const [key,page] of Object.entries(demos))names[key]=pack+'demo/'+page
  const summary=checkpoints()

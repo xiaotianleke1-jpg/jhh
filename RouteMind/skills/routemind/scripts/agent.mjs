@@ -15,6 +15,7 @@ import {lockedOptions,fieldOptions,contactNets,chooseLocked,verifyLocked as veri
 import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from './track-ends.mjs';
 import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
 import {detourPage,detourSummary} from './inner-detour.mjs';
+import {startProgress,progressCss,progressPanel,steps as innerSteps} from './inner-progress.mjs';
 import {arrayPlan,arrayPage,verifyArray} from './pad-array.mjs';
 import {pinlessCheck} from './schematic.mjs';
 import {markerCandidate,markerPlan,markerProbe,verifyMarker,markerPage} from './marker.mjs';
@@ -77,7 +78,9 @@ const check=(v,m)=>{if(!v)throw Error(m)};
 const message=e=>String(e.message).slice(0,320);
 export function dashboard(report){
  const payload=JSON.stringify(report).replaceAll('<','\\u003c');
- return readFileSync(new URL('./agent.html',import.meta.url),'utf8').replace('/*REPORT*/',()=>payload);
+ return readFileSync(new URL('./agent.html',import.meta.url),'utf8')
+  .replace('/*STAGE_CSS*/',report.resume?progressCss:'').replace('<!--RECOVERY-->',()=>progressPanel(report))
+  .replace('/*REPORT*/',()=>payload);
 }
 function summarize(drc,b){
  const target=drc.value.target;
@@ -134,7 +137,7 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy,matrixRouter=routeMatrixCopy}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy,matrixRouter=routeMatrixCopy,resume}={},draftStep=false){
  check(!routeBlank||!draftStep&&!trial&&!request&&!constraints&&!repour,'--route-blank 需单独使用');
  check(!repour||trial||request||draftStep||spaceStitches,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
@@ -146,6 +149,9 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const differential=pairScan(b).pairs;
  const report={status:'HOLD',name,source:b.digest,nets:b.nets.size,pairs:differential.length,
   notes:[],blocked:[],pages:[],actions:[],mode:draftStep?'draft':request?'request':trial?'trial':'inspect'};
+ if(resume){
+  report.resume={reused:resume.reused,remainingAtStart:innerSteps.length-resume.reused,verified:false};
+ }
  if(schematic)report.sheets={folder:schematic.folder,uuid:schematic.uuid,pages:schematic.pages.filter(t=>!t.deleted).length};
  const attempt=(title,fn)=>{
   try{return fn()}catch(e){report.notes.push({title,reason:message(e)})}
@@ -899,22 +905,32 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    check(inner&&repour&&map&&original&&!draftStep&&!trial,'内存整组布线前置检查未通过');
    checkInnerTicket(request,inner.report);
    save('selected.json',request);unchanged();
+   const complete=startProgress(save,request,inner.report,meta,src,data);
    const rats=data.drc.value.before.ratlines;
    const processStage=(name,tag,base,rebuilt,control)=>{
     const {saved,raw}=rebuilt;
     save(name+'/repour.json',raw);unchanged();
     const isolated=control?isolateOpenByte(base,saved,raw,rats).candidate:isolatePours(base,saved,raw,true,true,true).candidate;
+    complete(name,saved,raw);
     const last=inspect(join(dir,tag),meta,isolated,laneNets(map),undefined,true,schematic).data;
     for(const [k,d] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(d));
-    unchanged();return {saved,raw,isolated,last};
+    unchanged();complete(tag,isolated,last);
+    return {saved,raw,isolated,last};
    };
    log('先在未布线的独立副本中只重铺，确认 '+rats.length+' 条飞线和其他报错未变化');
    const control=processStage('control','reference',src,controlRebuild(join(dir,'control'),meta,src,rats,schematic),true);
    log('保留原有扇出和过孔，重铺自动布线副本，独立重开并比较两份制版输出');
    const trialData=processStage('rebuild','poured',inner.candidate,rebuild(join(dir,'rebuild'),meta,inner.candidate,undefined,schematic),false);
    const v=verifyInner(src,data,schematic,inner,control,trialData);
+   if(resume?.expected)check(equal(JSON.parse(JSON.stringify(v)),resume.expected),'原复检报告与重新计算的结果不符');
    page('inner-checked.html','查看 '+v.jobs.length+' 条内存线的内层布线复检',innerPage(v,inner.context,inner.review));
    save('recheck.json',v);report.trial=v;
+   if(resume){
+    check(equal(resume.events,innerSteps.map((stage,i)=>({stage,reused:i<resume.reused}))),
+     '恢复顺序不符，无法确认已保存的采集记录');
+    save('recovery.json',{status:'HOLD',source:v.source,proposal:v.hash,events:resume.events});
+    report.resume.verified=true;
+   }
   }catch(e){
    failure=e;report.failed=true;report.notes.push({title:'内存整组布线未通过，请保留原输入',reason:message(e)});
   }

@@ -55,6 +55,7 @@ li{padding:4px 0}
 footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color:var(--gray)}
 @media(max-width:900px){.grid{grid-template-columns:1fr}.chain{grid-template-columns:repeat(2,1fr)}.metric{font-size:29px}header>div{padding:18px 0 24px}}
 @media(max-width:450px){header p,body{font-size:15px}.brand small{margin:0}.chain{gap:6px}.chain li{padding:7px;font-size:13px}article,.panel,details{padding:15px}.row{gap:9px}section{margin:19px 0}.grid{gap:10px}.links{gap:10px}}
+{{progressStyle}}
 </style>
 </head>
 <body>
@@ -117,7 +118,18 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <li><b>查整板</b>　双击 <code>jhh.cmd</code>，选择已保存的目录工程 <code>.eprj3</code>，第一次选择“否”只检查。先读报告，再决定是否在新副本中试修。</li>
 <li><b>检查正在画的局部</b>　在 PCB 页面选中走线或过孔，双击 <code>jhh-selection.cmd</code>，等报告生成后再继续编辑。每次都需手动触发，程序不改板。</li>
 <li><b>试布或调线</b>　在整板报告里找到符合当前工程的操作，预览后导出 JSON 请求，拖给 <code>jhh.cmd</code> 并指定同一份工程。原件保留，试算另存。</li>
+<li><b>关机后继续内存补线复检</b>　双击 <code>jhh-resume.cmd</code>，选择上次结果里的 <code>selected.json</code>。五步齐全可离线重算，缺步骤时核对原工程后再继续。<a href="{{resumeGuide}}">恢复指南</a></li>
 </ol>
+<details id="recovery">
+<summary>查看关机后恢复的实测结果</summary>
+<p><strong>同组 7 条线，只保留第 1 步。</strong> 从对照组重铺开始补做 4 步。对照板与试布板的填充编号都发生变化，两边各 21 份有效输出都与各自的历史记录一致。<!--local--> <a href="{{resumeEarly}}">查看复检</a><!--end--></p>
+{{flowEarly}}
+<p><strong>同组 7 条线，保留前 4 步。</strong> 重开试布板后，飞线从 7 条降至 0。复检文件和板图与原记录逐字节相同。<!--local--> <a href="{{resume7}}">查看复检</a><!--end--></p>
+{{flow7}}
+<p><strong>32 条线加人工避让，保留前 3 步。</strong> 重新铺铜后，9,272 个填充块编号改变，文件指纹不同。逐项检查未见其他板图变化，21 份有效制版输出一致。<!--local--> <a href="{{resume32}}">查看复检</a><!--end--></p>
+{{flow32}}
+<p>测试使用公开六层板的缺线副本。原有 1,064 项报错仍在，尚未验证时序。<a href="{{receipts}}">查看对照数据与指纹</a></p>
+</details>
 <p>解压版默认保存到包内 <code>runs</code>。<!--local--> 本机源码版仍写入 <code>D:\jialicuan\jhh\runs</code>。 <a href="{{archive}}">本机 ZIP 包</a><!--end--></p>
 </section>
 <section class="panel" id="demo">

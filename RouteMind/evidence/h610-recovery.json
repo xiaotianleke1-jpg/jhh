@@ -1,0 +1,158 @@
+{
+  "sevenEarly": {
+    "status": "HOLD",
+    "source": "5d2ee3f7c79e57ebba24ee9425d7f5ae5acb7c0b9480d6260c2c682716364788",
+    "proposal": "11eca72070c32b809146662f374d14fe687143c4781737f2d87119998654768c",
+    "reused": 1,
+    "fresh": 4,
+    "ratlines": [
+      7,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1078,
+      1087,
+      1064,
+      1064
+    ],
+    "lines": 295,
+    "vias": 0,
+    "recheck": {
+      "before": "75a74d080c3b7b783a42359a3adcb9e5e40cf7ac67b68370f847504339aa8f0d",
+      "after": "ff6d9bd6b28013e8cf332b7b1cc5697ed33df0d5297b4ce7a92c7651c6af5fdf",
+      "identical": false
+    },
+    "board": {
+      "before": "1a384aae634e961c2d61d6e52e0e195698777d537ee709224a7de9f6eaa9bf3f",
+      "after": "17b40450173830eef62d2da71fbd29af2968dc1d737f7ef88928f983e78361ac",
+      "identical": false,
+      "changedRows": 109,
+      "changedFillIds": 9270
+    },
+    "exports": {
+      "files": 21,
+      "gerbers": 16,
+      "rawChanges": 19,
+      "afterTimestamp": 15,
+      "unused": [
+        15,
+        15
+      ],
+      "matching": 21,
+      "effectiveSha256": "aa800d6fb13f0ca68ba42a9d182c3d5622c1d5691d764857eeb2502e8ebd8767"
+    },
+    "control": {
+      "board": {
+        "before": "55ce31b8f3e9d2bde1160f039f450ac7c97692680436050dda30ad66c421371f",
+        "after": "32cd9ea94bb4d6820644e6ad99224c41715053f4c86e970d81b9674bb7ab3791",
+        "identical": false,
+        "changedRows": 109,
+        "changedFillIds": 9268
+      },
+      "exports": {
+        "files": 21,
+        "gerbers": 16,
+        "rawChanges": 19,
+        "afterTimestamp": 14,
+        "unused": [
+          15,
+          15
+        ],
+        "matching": 21,
+        "effectiveSha256": "33f6fdb05ec1ff819f3b94acbf4d0cc0e2f0ab23d7fff48373df02de6ac81c56"
+      }
+    }
+  },
+  "seven": {
+    "status": "HOLD",
+    "source": "5d2ee3f7c79e57ebba24ee9425d7f5ae5acb7c0b9480d6260c2c682716364788",
+    "proposal": "11eca72070c32b809146662f374d14fe687143c4781737f2d87119998654768c",
+    "reused": 4,
+    "fresh": 1,
+    "ratlines": [
+      7,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1078,
+      1087,
+      1064,
+      1064
+    ],
+    "lines": 295,
+    "vias": 0,
+    "recheck": {
+      "before": "75a74d080c3b7b783a42359a3adcb9e5e40cf7ac67b68370f847504339aa8f0d",
+      "after": "75a74d080c3b7b783a42359a3adcb9e5e40cf7ac67b68370f847504339aa8f0d",
+      "identical": true
+    },
+    "board": {
+      "before": "1a384aae634e961c2d61d6e52e0e195698777d537ee709224a7de9f6eaa9bf3f",
+      "after": "1a384aae634e961c2d61d6e52e0e195698777d537ee709224a7de9f6eaa9bf3f",
+      "identical": true,
+      "changedRows": 0,
+      "changedFillIds": 0
+    },
+    "exports": {
+      "files": 21,
+      "gerbers": 16,
+      "rawChanges": 19,
+      "afterTimestamp": 15,
+      "unused": [
+        15,
+        15
+      ],
+      "matching": 21,
+      "effectiveSha256": "aa800d6fb13f0ca68ba42a9d182c3d5622c1d5691d764857eeb2502e8ebd8767"
+    }
+  },
+  "manual32": {
+    "status": "HOLD",
+    "source": "0ccd012c828894a2686222e1d5eba4588223eb52fee34a6185d5aa2ddfc2e3f6",
+    "proposal": "01763f3aceef6ea1f7cd9dbbf003a01b15a6e8f45113504a2e38293ce9cfb2ff",
+    "reused": 3,
+    "fresh": 2,
+    "ratlines": [
+      32,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1128,
+      1180,
+      1064,
+      1064
+    ],
+    "lines": 1592,
+    "vias": 0,
+    "recheck": {
+      "before": "3e2a9f8298c0f79fc259dfbf18d068ad8de650ec4df777f84dda2e7e524c170f",
+      "after": "77cde5b4eaa6d0755de4e49f6dd1795901d6982a02d77c31085922dc47d55281",
+      "identical": false
+    },
+    "board": {
+      "before": "652fc0aa313cfd188bda4a95d28e3acaa1c94f0b778bb1e3fb125ee56960e4c7",
+      "after": "cc4fa260627f6e4f0684c1a9c83cfad95326c5797cdeb4b8be36b729a4585cdb",
+      "identical": false,
+      "changedRows": 109,
+      "changedFillIds": 9272
+    },
+    "exports": {
+      "files": 21,
+      "gerbers": 16,
+      "rawChanges": 19,
+      "afterTimestamp": 15,
+      "unused": [
+        15,
+        15
+      ],
+      "matching": 21,
+      "effectiveSha256": "6c6f04b7ed77c5990a97d1c881504ba673584aab81549685f09e99df236a7959"
+    }
+  }
+}

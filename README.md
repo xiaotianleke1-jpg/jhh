@@ -47,6 +47,8 @@ node RouteMind/examples/acceptance.mjs
 
 ### 在嘉立创中试用
 
+内存补线复检遇到关机中断时，双击 [jhh-resume.cmd](RouteMind/jhh-resume.cmd)，选择原结果中的 `selected.json`。[恢复指南](RouteMind/RESUME.md)说明如何在新副本上继续、离线复核完整记录，以及对比两次输出。
+
 Windows 上另需嘉立创 EDA 专业版桌面端和可用的 `lceda-pro` 命令。先保存工程，使用副本试验。打开[使用指南](RouteMind/DESKTOP.md)查看输入格式和各个按钮的作用。可以从公开样板[生成缺线练习](RouteMind/INNER-BANK.md#自己生成练习输入)。在同一份六层 32 线练习中[加入避让框](RouteMind/INNER-BANK.md#在-32-条线中为一处空间改道)，复检结果只有 M_DATA_A6 改道，铜边净距为 13.9 mil。
 
 多层求解器在 [EasyEDA Agent 固定版本](https://github.com/zhoushoujianwork/easyeda-agent/tree/add9e801a3351d8d56f85c3bb6a3749bca8f22c3) 上扩展。源码版请参照[构建说明](RouteMind/MULTILAYER.md)和[上游许可](RouteMind/solver/UPSTREAM-LICENSE)。试用包带有校验过的求解器，可直接打开包内的 `index.html` 查看示例。

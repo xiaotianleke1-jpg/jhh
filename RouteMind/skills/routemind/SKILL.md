@@ -133,6 +133,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 ## 未布的内存总线
 
+用户要恢复一次已确认的内存补线复检时，先运行 `node --max-old-space-size=6144 scripts/inner-resume.mjs <旧结果目录> --status` 并核对组号与指纹。五步齐全用 `--restore` 离线复算。缺步骤时仅在用户已授权继续原请求、输入工程一致的情况下使用 `--finish --input <原目录工程.eprj3> --repour`。另存新目录，保留原件。记录有缺口、错配或明确失败时停止。检查 `recovery.json` 和最终复检结果，保留 HOLD。若需要对照独立的两次结果，用 `scripts/inner-compare.mjs <历史目录> <恢复目录>` 分别报告原始指纹与有效输出差异，此结果不替代严格验收。
+
 转换工程提示「器件属性重复」时，查看[标识修正与引脚分类](../../IDENTIFIERS.md)。区分同端点异名、缺脚、无编号、焊盘模型和图页差异。器件标识修正仅在用户选择并确认相应范围时使用 --request jhh-identifiers.json。在 trial 副本复核保留通道、网表、铜图元和制版文件，说明保留的 DRC 和原理图提示。此流程不修改引脚或铺铜。
 
 若原理图对照页有「按原理图恢复焊盘网络」，先向用户说明每个错接引脚的位置、旧网、目标网络、接触的铜线或铺铜及判断局限。仅在用户核实原理图意图并逐脚确认后，使用导出的 `--request "restore-pads.json"`。普通 `--trial` 不会代替确认。获准重铺时追加 `--repour`。只读取 trial.type 为 restore-pads 且有 recheck.json 的复检结果，核对飞针变化、剩余通道差异、格式告警及其他制版输出。若有 poured/verified.json，复核 poured 工程。若有通道差异，保持独立流程，不能混改。任何失败均不使用中途副本，不将 HOLD 当作生产许可。
