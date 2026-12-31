@@ -7,6 +7,8 @@ import {laneMap,laneNets} from './lanes.mjs'
 import {boardRules} from './terminals.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
+import {launchBand,byteBarrier,descendingByte} from './inner-channel.mjs'
+import {channelTable,groupName,specifiedTiming} from './inner-targets.mjs'
 import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds,escapeSeeds,pilotEscape,reserveNeighbour,denseTurnGuides} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
 import {distributedLanes,groupRoster} from './inner-scattered.mjs'
@@ -57,9 +59,31 @@ const insert=insertRoutes
 const same=(a,b)=>['documentType','uuid','tabId','parentProjectUuid'].every(k=>a?.[k]&&a[k]===b?.[k])
 const near=(a,b,eps=1e-6)=>Number.isFinite(a)&&Math.abs(a-b)<eps
 const mid=vs=>{const a=vs.toSorted((x,y)=>x-y);return (a[(a.length-1)>>1]+a[a.length>>1])/2}
-const byNet=(b,d,map)=>{
- const names=laneNets(map),lens=nativeBus(b,d.net.value.target,d.bus,names)
+// An existing locked through via in the centre of an identified top
+// pad can be the whole fanout. Do not invent a short line or a new hole.
+export function padVia(b,pads,n,items){
+ const via=items?.[0]
+ if(items?.length!==1||!via?.via)return
+ const pins=pads.filter(t=>t.net===n&&t.layer===1&&!t.hole)
+ const cp=pins[0],features=b.features.filter(t=>t.kind==='PAD'&&t.net===n&&t.layer===1)
+ const pad=features[0]
+ check(via.value.locked===true&&via.value.viaType==='NORMAL'&&!via.value.unusedInnerLayers?.length&&
+  !via.value.ruleName&&pins.length===1&&features.length===1&&pad.mapped&&pad.id.replace('/','')===cp.id&&
+  pad.label===cp.ref+'.'+cp.num&&dist(pad.center,via.a)<1e-6&&dist([cp.x,cp.y],via.a)<1e-6&&
+  ['OVAL','ELLIPSE'].includes(cp.pad[0])&&near(pad.r,Math.min(cp.pad[1],cp.pad[2])/2)&&
+  via.value.holeDiameter>0&&via.value.holeDiameter/2<Math.min(pad.r,via.r),
+  '不能核实原有盘中孔 '+n)
+ return via.id
+}
+const byNet=(b,d,map,allowed=[])=>{
  const all=Object.groupBy(b.shapes,t=>t.net)
+ const pads=d.pads.value.components.flatMap(c=>c.pads.map(p=>({...p,ref:c.ref})))
+ const direct=new Map()
+ for(const n of allowed){
+  const id=padVia(b,pads,n,all[n])
+  if(id)direct.set(n,id)
+ }
+ const names=laneNets(map),lens=nativeBus(b,d.net.value.target,d.bus,names,new Set(),direct)
  check(!b.arcs.length&&!b.unsupportedArcNets.size&&names.every(n=>all[n]&&near(lens.get(n),
   all[n].reduce((s,t)=>s+(t.via?0:dist(t.a,t.b)),0))),'内存网络的原生长度与工程不符')
  const raw=d.lines?.value
@@ -72,7 +96,7 @@ const byNet=(b,d,map)=>{
     dist([u,v],t.b)<1e-6&&near(t.r*2,w)&&t.value.locked===locked,'板图与原生走线不符 '+id)
   ids.add(id)
  }
- return {all,lens}
+ return {all,lens,direct}
 }
 export function bankLength(map,lane,lens,eligible){
  const strobe=l=>mid(l.strobe.map(n=>lens.get(n)))
@@ -99,7 +123,7 @@ export function fanoutWidths(names,all,width,track,profile){
  }
  return result
 }
-function ruleSet(s,netlist,lane,layer,active=lane.data){
+function ruleSet(s,netlist,lane,layer,active=lane.data,direct=new Map()){
  const idx=boardRules(s.b),nets=lane.data,sel=n=>idx.selectors.get(JSON.stringify(['RULE_SELECTOR',['NET',n]]))
  const rule=sel(nets[0])?.ruleKeyValue
  const read=key=>{
@@ -129,15 +153,15 @@ function ruleSet(s,netlist,lane,layer,active=lane.data){
    eq(sel(n)?.ruleKeyValue,rule)&&netlist.designRule.netRule[n]?.ruleMap?.TrackPhysics===rule.TRACK,
    '当前数据网专用规则不一致 '+n)
  }
- const transitions=fanoutWidths(active,Object.groupBy(s.b.shapes,t=>t.net),width,w.content[0],profile.strokeValue[1])
+ const transitions=fanoutWidths(active.filter(n=>!direct.has(n)),Object.groupBy(s.b.shapes,t=>t.net),width,w.content[0],profile.strokeValue[1])
  return {family,netType,width,rule,min:limit.netLenMin,max:limit.netLenMax,...(transitions.length?{transitions}:{})}
 }
-function endpoints(s,data,scan,net,items){
+function endpoints(s,data,scan,net,items,direct){
  const ex=s.rows.filter(t=>t.errorType==='Connection Error'&&t.net===net),rat=s.rats.find(t=>t.net===net)
  const vias=items.filter(t=>t.via),drill=vias[0],path=items.filter(t=>!t.via)
  const pins=data.pads.value.components.flatMap(c=>c.pads.filter(t=>t.net===net).map(t=>({...t,ref:c.ref})))
  const cpu=pins.find(t=>t.layer===1&&!t.hole),pad=pins.find(t=>t.layer===12&&t.plated&&t.hole?.[0]==='ROUND')
- check(pins.length===2&&cpu&&pad&&cpu.ref!==pad.ref&&vias.length===1&&path.length&&
+ check(pins.length===2&&cpu&&pad&&cpu.ref!==pad.ref&&vias.length===1&&(path.length||direct.get(net)===drill.id)&&
   path.every(t=>t.layer===1)&&!drill.value.unusedInnerLayers?.length&&drill.value.viaType==='NORMAL'&&
   !rat.locked&&ex.length===2,'需验证从保留过孔到通孔焊盘的唯一飞线 '+net)
  // Native rats point to either end of the connected component. A CPU pad
@@ -160,7 +184,7 @@ function endpoints(s,data,scan,net,items){
  const refs=scan.rows.filter(t=>t.pcb===net||t.schematic===net)
  check(refs.length===2&&pins.every(t=>refs.some(q=>q.label===t.ref+'.'+t.num&&q.pcb===net&&q.schematic===net&&
   q.ok&&q.pages.length&&q.points.length===1&&q.points[0].mapped&&dist(q.points[0].xy,[t.x,t.y])<.075)),'图纸引脚或网名不符 '+net)
- const head=[],rest=path.slice()
+ const head=path.length?[]:[at],rest=path.slice()
  while(rest.length){
   const a=head.at(-1)??[cpu.x,cpu.y],tol=head.length?1e-6:.075
   const touch=rest.filter(t=>dist(a,t.a)<tol||dist(a,t.b)<tol)
@@ -170,30 +194,38 @@ function endpoints(s,data,scan,net,items){
   rest.splice(rest.indexOf(t),1);if(!head.length)head.push(start?t.a:t.b)
   head.push(start?t.b:t.a)
  }
- check((viaEnd||dist(head[0],start)<.075)&&dist(head.at(-1),at)+Math.max(...path.map(t=>t.r))<drill.r,'既有扇出与保留过孔不符 '+net)
+ check((viaEnd||dist(head[0],start)<.075)&&dist(head.at(-1),at)+Math.max(0,...path.map(t=>t.r))<drill.r,'既有扇出与保留过孔不符 '+net)
  return {net,at,drill,pad:{id:pad.id,center:end,a:end,b:end,r:pad.pad[1]/2},path:head,
   from:cpu.ref,to:pad.ref,source:cpu.ref+'.'+cpu.num,dest:pad.ref+'.'+pad.num,channel:refs.some(t=>t.channel)}
 }
 
-export function innerGroups(map,names){
+export function innerGroups(map,names,table,source){
  const missing=new Set(names),lanes=map.lanes.filter(t=>t.data.some(n=>missing.has(n)))
+ if(table!==undefined||names.length===64){
+  check(table,'全通道的八组均缺线，无法从同通道推算。请通过 --length-targets 提供已核对的八组平面长度')
+  const ordered=lanes.toSorted((a,b)=>a.index-b.index)
+  check(names.length===64&&missing.size===64&&ordered.every(t=>t.data.length===8)&&
+   eq(ordered.flatMap(t=>t.data).sort(),names.toSorted()),'全通道模式要求八个完整数据组')
+  channelTable(table,source,ordered.map(groupName))
+  return ordered
+ }
  if(names.length>0&&names.length<8&&names.length===missing.size&&lanes.length===1&&
   lanes[0].data.length===8&&new Set(lanes[0].data).size===8&&names.every(n=>lanes[0].data.includes(n)))return lanes
  check(lanes.length>=1&&lanes.length<=4&&names.length===lanes.length*8&&missing.size===names.length&&
   eq(lanes.flatMap(t=>t.data).sort(),names.toSorted()),'飞线不对应完整的数据字节组')
  return lanes
 }
-function study(src,data,sch){
+function study(src,data,sch,table){
  const b=parseBoard(src),map=laneMap(src),names=inspected(data.drc,data.net.value.target).rats.map(t=>t.net).sort()
- const lanes=distributedLanes(map,names)??innerGroups(map,names)
+ const lanes=(table===undefined?distributedLanes(map,names):undefined)??innerGroups(map,names,table,b.digest)
  const s=openCopperSnapshot(b,data,names),scan=schematicCheck(src,data,sch)
- const {all,lens}=byNet(b,data,map),nl=data.net.value.netlist
+ const {all,lens,direct}=byNet(b,data,map,names),nl=data.net.value.netlist
  check(s.rows.filter(e=>e.errorType==='Connection Error').length===names.length*2,'不能混入其他断路')
- return lanes.map(lane=>studyLane({s,map,scan,all,lens,nl,data,b,names},lane))
+ return lanes.map(lane=>studyLane({s,map,scan,all,lens,nl,data,b,names,direct},lane,table))
 }
-function studyLane({s,map,scan,all,lens,nl,data,b,names},lane){
+function studyLane({s,map,scan,all,lens,nl,data,b,names,direct},lane,table){
  const active=lane.data.filter(n=>names.includes(n))
- const links=active.map(n=>endpoints(s,data,scan,n,all[n]))
+ const links=active.map(n=>endpoints(s,data,scan,n,all[n],direct))
  const {from,to}=links[0],pins=Object.groupBy(data.pads.value.components.flatMap(c=>c.pads.map(t=>({...t,ref:c.ref}))),t=>t.net)
  const netInfo=n=>b.nets.get(n)
  const [p,n]=lane.strobe,strobe=nl.differentialPair[netInfo(p)?.differentialName]
@@ -202,14 +234,14 @@ function studyLane({s,map,scan,all,lens,nl,data,b,names},lane){
   '选通对标识与网表不一致')
  const layers=new Set(lane.strobe.flatMap(n=>all[n].filter(t=>!t.via&&t.layer!==1).map(t=>t.layer)))
  check(layers.size===1,'选通信号没有唯一布线内层')
- const [layer]=layers,rules=ruleSet(s,nl,lane,layer,active)
+ const [layer]=layers,rules=ruleSet(s,nl,lane,layer,active,direct)
  check(links.every(t=>t.from===from&&t.to===to),'扇出器件不一致')
  const samePath=net=>pins[net]?.length===2&&pins[net].some(t=>t.ref===from&&t.layer===1)&&
    pins[net].some(t=>t.ref===to&&t.layer===12&&t.plated)&&netInfo(net).equalLengthGroupName===rules.family&&
    all[net].filter(t=>t.via).length===1&&all[net].some(t=>t.layer===layer)&&all[net].every(t=>t.via||t.layer===layer||t.layer===1)
  check(lane.strobe.every(samePath),'选通对或器件路径不符')
  const partial=active.length<8?partialMembers(lane,active,lens,samePath):undefined
- const timing=bankLength(map,lane,lens,t=>[...t.data,...t.strobe].every(samePath))
+ const timing=table?specifiedTiming(lane,lens,table):bankLength(map,lane,lens,t=>[...t.data,...t.strobe].every(samePath))
  check(timing.targetMil-5>=rules.min&&timing.targetMil+5<=rules.max,'推算目标超出工程长度规则')
  const risk={channel:links.some(t=>t.channel),reversedStrobe:strobe.positiveNet!==p,
   locked:links.some(t=>all[t.net].some(q=>q.value.locked))}
@@ -402,14 +434,16 @@ export function innerPartition(lower,upper,r,box,bend=0){
  return {reserve,gates}
 }
 class NoInnerPath extends Error {}
-function solve(plan,r,scope,partition,profile,proofFor){
+function solve(plan,r,scope,partition,profile,proofFor,divider){
  const {links,layer}=plan
  const db=partition?{...scope.db,shapes:scope.db.shapes.concat(partition.reserve)}:scope.db
  let best=0,issue='',lastError
- const finish=(paths,grid,mode,shortBays=false)=>{
+ const finish=(paths,grid,mode,shortBays=false,fixed=[])=>{
   const tracks=paths.map(t=>({...t,path:t.path.slice()}))
   try{
-   matchLengths(tracks,grid,shortBays?{...r,shortBays:true}:r,mode)
+   const tune=fixed.length?{...grid,prepare:(q,z)=>grid.prepare(q,z.concat(fixed))}:grid
+   matchLengths(tracks,tune,shortBays?{...r,shortBays:true}:r,mode)
+   for(const t of fixed)tracks.push({...t,path:t.path.slice()})
    for(const t of tracks){
     snapStart(t.path,t.link.at)
     snapStart(t.path.reverse(),t.link.pad.center);t.path.reverse()
@@ -439,6 +473,18 @@ function solve(plan,r,scope,partition,profile,proofFor){
   const error=new NoInnerPath(plan.lane.channel+'/'+plan.lane.index+' 最多找到 '+best+' / '+links.length+' 条路径，未通过本次补线检查。'+issue)
   if(lastError instanceof LengthMiss)error.lengthMiss=lastError
   if(bound)error.bound=bound
+  throw error
+ }
+ if(divider){
+  const tracks=descendingByte(plan,r,scope,divider,finish)
+  if(tracks){
+   try{return {tracks,gaps:innerClearance(tracks,layer,r,scope)}}
+   catch(e){issue=e.message}
+  }
+  // Never present a half-routed channel as an actionable candidate.
+  const error=new NoInnerPath(groupName(plan.lane)+' 下行布线未通过八线联合检查。'+issue)
+  // The retry offset below moves only the ascending byte separators.
+  error.blockedDescending=true
   throw error
  }
  if(profile)for(const seed of turnSeeds(profile,links,db,scope.box,r,!!partition)){
@@ -522,6 +568,11 @@ export function partialGuides(regions,bends){
 function solveBundle(regions,r,shared){
  const proofFor=fixedWindowCheck(shared,regions)
  const bends=new Map(regions.map(({plan,scope})=>[plan,turnProfile(plan,scope.db,r)]))
+ const bands=new Map()
+ for(const {plan,scope} of regions)if(plan.timing?.basis==='specified-planar'){
+  const band=launchBand(plan,scope.db,r)
+  if(band)bands.set(plan,band)
+ }
  const distributed=regions.length>1&&regions.some(t=>t.plan.partial)
  const movable=!distributed&&regions.some(({plan,above,scope})=>above&&innerPartition(plan,above,r,scope.box))
  const attempts=distributed?[{steps:0,order:regions},{steps:0,order:regions.toReversed()}]:
@@ -543,7 +594,8 @@ function solveBundle(regions,r,shared){
     const db={...scope.db,shapes:scope.db.shapes.concat(occupied)}
     // Only the search sees provisional neighbours. The bound uses the
     // original shared board, even after another group has been routed.
-    const result=solve(plan,local,{...scope,db},partition,profile,proofFor)
+    const divider=bands.has(plan)?byteBarrier(bands.get(plan),bands.get(above),local,scope.box):undefined
+    const result=solve(plan,local,{...scope,db},partition,profile,proofFor,divider)
     for(const wire of result.tracks){
      tracks.push(wire)
      wire.path.slice(1).forEach((b,k)=>occupied.push({a:wire.path[k],b,r:r.widthMil/2,layer:r.layer,net:wire.net}))
@@ -551,7 +603,7 @@ function solveBundle(regions,r,shared){
    }
    return {tracks,shiftMil:steps*r.pitchMil}
   }catch(e){
-   if(!(e instanceof NoInnerPath)||e.bound)throw e
+   if(!(e instanceof NoInnerPath)||e.bound||e.blockedDescending)throw e
    last=e
   }
  }
@@ -678,8 +730,8 @@ function innerScope(plans,avoid){
  check(!blocked.length,'避让框过于靠近固定端点，请调整后重试 '+blocked.join('、'))
  return {r,scope,all,multi,partial}
 }
-export function innerPlan(src,data,sch,avoid=[]){
- const plans=study(src,data,sch),plan=plans[0]
+export function innerPlan(src,data,sch,avoid=[],table){
+ const plans=study(src,data,sch,table),plan=plans[0]
  const {s,lane,rules,from,to,layer}=plan
  const {r,scope,all,multi,partial}=innerScope(plans,avoid),[x,y,X,Y]=scope.box
  const ordered=plans.toSorted((a,b)=>mid(a.links.map(t=>t.pad.center[1]))-mid(b.links.map(t=>t.pad.center[1])))
@@ -745,10 +797,13 @@ export function innerPlan(src,data,sch,avoid=[]){
  })
  const risk=Object.fromEntries(Object.keys(plan.risk).map(k=>[k,plans.some(t=>t.risk[k])]))
  const transitions=plans.flatMap(t=>t.rules.transitions??[])
+ const viaPads=jobs.filter(t=>t.fanout.length===1).map(t=>({net:t.net,pin:t.source,via:t.via}))
  const mounts=scope.contacts.filter(t=>t.kind).map(({id,kind,slot,r})=>({id,kind,slot,radiusMil:round(r)}))
  const contours=scope.db.guards.filter(g=>g.contour&&g.left<=X&&g.right>=x&&g.low<=Y&&g.high>=y)
   .map(g=>({id:g.id,kind:g.reason,path:g.vertices,paddingMil:g.padding,clearanceMil:r.edgeMil}))
  const report={type:'route-inner-bank',status:'HOLD',source:s.b.digest,sheets:sch.digest,hash,avoid,
+  ...(table?{targets:structuredClone(table)}:{}),
+  ...(viaPads.length?{viaPads}:{}),
   ...(contours.length?{contours}:{}),
   ...(mounts.length?{mounts}:{}),
   ...(transitions.length?{transitions}:{}),
@@ -772,6 +827,8 @@ export function innerPlan(src,data,sch,avoid=[]){
 
 export function innerTicket(report){
  return {action:'route-inner-bank',sha256:report.source,sheets:report.sheets,group:report.group,
+  ...(report.targets?{targets:structuredClone(report.targets)}:{}),
+  ...(report.viaPads?.length?{reviewedViaPads:structuredClone(report.viaPads)}:{}),
   ...(report.partial?{reviewedSubset:structuredClone(report.partial)}:{}),
   ...(report.transitions?.length?{reviewedWidths:structuredClone(report.transitions)}:{}),
   avoid:report.avoid,confirmFixedEndpoints:true,acknowledgeTiming:true}
@@ -895,11 +952,13 @@ export function restoreInnerTracks(plans,v){
 export function verifyInner(src,data,sch,plan,control,rebuild){
  const {report:v,candidate}=plan
  const {raw,saved,isolated,last}=rebuild
- const plans=study(src,data,sch),{s:a,map,lens}=plans[0],{b}=a
+ const plans=study(src,data,sch,v.targets),{s:a,map,lens}=plans[0],{b}=a
  const nets=v.jobs.map(t=>t.net),add=v.jobs.flatMap(t=>t.added)
  const seen=new Set(add)
  check(v.source===b.digest&&v.sheets===sch.digest&&v.hash===sha(candidate)&&seen.size===v.lines&&seen.size===add.length,'复检输入不符')
  const {tracks,targets}=restoreInnerTracks(plans,v)
+ check(eq(v.viaPads??[],v.jobs.filter(t=>t.fanout.length===1).map(t=>({net:t.net,pin:t.source,via:t.via}))),
+  '盘中孔复核清单与原始连接不符')
  const {r,scope}=innerScope(plans,v.avoid)
  check(eq(v.box,scope.box)&&eq(v.gaps,innerClearance(tracks,r.layer,{...r,targets},scope)),'布线范围或间距复算不符')
  check(eq(v.boundaries,v.groups?innerBoundaries(v.groups,v.jobs,r.widthMil):undefined),'组间边界与复检走线不符')
@@ -934,7 +993,7 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  const scan=(p,d)=>{const {project,...fields}=schematicCheck(p,d,sch);return fields}
  const first=scan(src,data)
  for(const [s,stage] of [[ref,control],[z,rebuild]]){
-  const d=stage.last,measured=byNet(s.b,d,map).lens
+  const d=stage.last,measured=byNet(s.b,d,map,s===ref?nets:[]).lens
   check(eq(base,fmt(stage.isolated,s.b,d))&&eq(first,scan(stage.isolated,d)),'格式问题、引脚或器件提示变化')
   check(data.lengths?.ok&&d.lengths?.ok&&same(data.net.value.target,data.lengths.value.target)&&
    same(d.net.value.target,d.lengths.value.target)&&eq(data.lengths.value.pairs,d.lengths.value.pairs),

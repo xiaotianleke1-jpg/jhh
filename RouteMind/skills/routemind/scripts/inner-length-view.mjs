@@ -110,7 +110,8 @@ export function mountLengthPanel(locate,onSelect){
   }
   put('lengthLeft','−'+radius)
   put('lengthRight','+'+radius+' mil')
-  put('lengthBasis','推算依据为选通对平均线长 '+fmt(group.strobeMil)+' mil，加上同通道另 '+group.peers+
+  put('lengthBasis',!group.peers?'使用指定的平面长度表。选通对平均线长 '+fmt(group.strobeMil)+' mil，仅供比较。未验证实际时序。':
+   '推算依据为选通对平均线长 '+fmt(group.strobeMil)+' mil，加上同通道另 '+group.peers+
    ' 组相对选通的长度差中位数 '+sign(group.offsetMil)+' mil。极差是同组八条线中最长与最短的差。只比较平面长度，未验证实际时序。')
   container.replaceChildren()
   for(const t of group.items){

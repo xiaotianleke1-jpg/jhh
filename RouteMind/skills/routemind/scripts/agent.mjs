@@ -93,6 +93,9 @@ function summarize(drc,b){
   opens:rats.map(r=>({net:r.net,from:r.startId,to:r.endId,length:r.length}))};
 }
 export function runAgent(input,options={}){
+ if(options.lengthTargets!==undefined)check(options.lengthTargets&&typeof options.lengthTargets==='object'&&
+  !options.request&&!options.draft&&!options.trial&&!options.repour&&!options.spaceStitches&&!options.routeBlank&&
+  !options.constraints&&!options.connectOnly&&!options.solver,'--length-targets 仅用于预览全通道的指定平面长度');
  const doNested=options.request?.action==='review-nested-drills';
  if(doNested){
   const q=options.request;
@@ -137,7 +140,7 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,spaceStitches=false,autorouter=routeBlankCopy,matrixRouter=routeMatrixCopy,resume}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,lengthTargets,spaceStitches=false,autorouter=routeBlankCopy,matrixRouter=routeMatrixCopy,resume}={},draftStep=false){
  check(!routeBlank||!draftStep&&!trial&&!request&&!constraints&&!repour,'--route-blank 需单独使用');
  check(!repour||trial||request||draftStep||spaceStitches,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
@@ -740,16 +743,19 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   }
  }
  const innerRequest=request?.action==='route-inner-bank';
+ if(lengthTargets!==undefined)check(map&&schematic&&report.ratlines===64&&
+   report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&b.shapes.some(t=>t.net===r.net&&t.via)),
+   '--length-targets 需要带原理图和固定过孔的单通道 64 条数据线');
  let inner;
  if(!draftStep&&map&&schematic&&!trial&&!constraints&&(innerRequest||!request&&
-    report.ratlines>0&&report.ratlines<=32&&
+    report.ratlines>0&&(report.ratlines<=32||report.ratlines===64)&&
     report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&b.shapes.some(t=>t.net===r.net&&t.via)))){
   const affected=map.lanes.filter(l=>report.opens.some(t=>l.data.includes(t.net)));
   const part=affected.length>1&&report.ratlines<8*affected.length;
   inner=attempt(part?'保留原线的跨组内存补线':report.ratlines<8?'保留同组走线的内存补线':'保留过孔的内存整组布线',()=>{
    log('核对 '+report.ratlines+' 条飞线的扇出、过孔和插槽，按各组选通长度搜索内层路径');
    let next;
-   try{next=innerPlan(src,data,schematic,request?.avoid)}
+   try{next=innerPlan(src,data,schematic,request?.avoid,request?.targets??lengthTargets)}
    catch(e){
     if(e.bound){
      const {net,lowerMil,limitMil,excessMil}=e.bound;
@@ -777,6 +783,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    return next;
   });
  }
+ if(lengthTargets!==undefined)check(inner,'指定长度的整通道规划失败，详见检查记录。');
  const pending=!inner&&!innerRequest&&!report.innerBound&&!brokenMemory&&map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
  const bundle=pending&&data.bus&&(!request||askedBus)&&attempt('内存总线规划',()=>{
   log('从选通与已布网络推导几何目标，试算过孔和内层走线');
@@ -1673,7 +1680,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const [input,...args]=process.argv.slice(2);
-  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--route-blank | --space-stitches --repour | --trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json]');
+  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--route-blank | --space-stitches --repour | --trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json] [--length-targets 长度表.json]');
   const opts={log:console.log};
   while(args.length){
    const k=args.shift();
@@ -1685,6 +1692,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
    else if(k==='--repour'&&!opts.repour)opts.repour=true;
    else if(k==='--out'&&args.length&&!opts.out)opts.out=args.shift();
    else if(k==='--solver'&&args.length&&!opts.solver)opts.solver=resolve(args.shift());
+   else if(k==='--length-targets'&&args.length&&!Object.hasOwn(opts,'lengthTargets'))opts.lengthTargets=json(args.shift());
    else if(k==='--constraints'&&args.length&&!Object.hasOwn(opts,'constraints'))opts.constraints=json(args.shift());
    else if(k==='--request'&&args.length&&!opts.request&&!opts.trial){
     opts.request=json(args.shift());

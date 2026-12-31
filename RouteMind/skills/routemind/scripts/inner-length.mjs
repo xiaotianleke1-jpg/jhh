@@ -1,6 +1,7 @@
 // Planar lengths only. A saved conductor contributes to the byte spread
 // but never becomes a new route or a failure of the new-route budget.
 import {checkRoster} from './inner-scattered.mjs'
+import {channelTable} from './inner-targets.mjs'
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const round=n=>+n.toFixed(6)
 const unique=(a,msg)=>check(a.every(x=>typeof x==='string'&&x.length>0)&&new Set(a).size===a.length,msg)
@@ -8,7 +9,12 @@ const sameSet=(a,b)=>a.length===b.length&&a.every(n=>b.includes(n))
 
 export function innerLengths(v,paths=v.jobs){
  const partial=v.partial,groups=v.groups??[v],fixed=partial?.retained??[]
- check(v.status==='HOLD'&&v.toleranceMil===5&&Array.isArray(paths)&&paths.length>0&&groups.length>0&&groups.length<=4,
+ const supplied=v.targets!==undefined
+ if(supplied){
+  check(!partial&&v.groups&&paths?.length===64,'全通道必须一次核对八个完整数据组')
+  channelTable(v.targets,v.source,groups.map(t=>t.group))
+ }
+ check(v.status==='HOLD'&&v.toleranceMil===5&&Array.isArray(paths)&&paths.length>0&&groups.length>0&&(supplied||groups.length<=4),
   '缺少内存复核输入或试算容差不符')
  check(v.groups?groups.length>1:!v.nets&&!partial?.byGroup,'内存分组层级不符')
  if(v.groups&&partial)checkRoster(groups,partial)
@@ -30,9 +36,11 @@ export function innerLengths(v,paths=v.jobs){
   const ref=peers.map(t=>t.offsetMil).sort((a,b)=>a-b),middle=ref.length>>1
   unique(peers.map(t=>t.group),'长度对照组重复')
   const median=(ref[middle]+ref[(ref.length-1)>>1])/2
-  check(ref.length>=4&&[...ref,strobeMil,offsetMil,targetMil].every(Number.isFinite)&&
-   strobeMil>0&&targetMil>0&&peers.every(t=>!labels.includes(t.group))&&
-   Math.abs(median-offsetMil)<=.0000011&&Math.abs(strobeMil+offsetMil-targetMil)<=.0000011,
+  const basis=supplied?g.timing.basis==='specified-planar'&&ref.length===0&&
+   v.targets.entries.find(t=>t.group===g.group)?.targetMil===targetMil:
+   g.timing.basis===undefined&&ref.length>=4&&Math.abs(median-offsetMil)<=.0000011&&peers.every(t=>!labels.includes(t.group))
+  check(basis&&[...ref,strobeMil,offsetMil,targetMil].every(Number.isFinite)&&
+   strobeMil>0&&targetMil>0&&Math.abs(strobeMil+offsetMil-targetMil)<=.0000011,
    '推算长度与选通长度或对照组不一致 '+g.group)
   const items=all.filter(t=>!g.nets||g.nets.includes(t.net)).map(t=>({
    net:t.net,retained:!names.includes(t.net),lengthMil:t.lengthMil,deltaMil:round(t.lengthMil-targetMil)

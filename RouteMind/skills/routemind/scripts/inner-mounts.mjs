@@ -84,8 +84,11 @@ export function throughObstacle(p,hits,regions,holes,guard){
   radius=Math.max(radius,guard.r+dist(center,guard.a),...native.map(a=>dist(a,center)+.025),
    ...exposure.path.map(a=>dist(a,center)+.025))
  }else{
+  // The host plots an equal-axis OVAL as a circular flash. It is an
+  // obstacle only. Check the slot independently, including its full span.
+  const disk=kind==='OVAL'&&w===h&&hits[0]?.kind==='ELLIPSE'&&hits[0].w===hits[0].h
   check(['OVAL','RECT'].includes(kind)&&Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0&&
-   p.angle%90===0&&hits.length===1&&hits[0].kind===kind&&(!slot||parallel(p.holeAngle,w<h?90:0)),problem)
+   p.angle%90===0&&hits.length===1&&(hits[0].kind===kind||disk)&&(!slot||disk||parallel(p.holeAngle,w<h?90:0)),problem)
   exposure=hits[0]
   const [X,Y]=p.angle%180?[h,w]:[w,h]
   check(close(X,exposure.w)&&close(Y,exposure.h)&&dist(hole.xy,exposure.xy)<.001&&

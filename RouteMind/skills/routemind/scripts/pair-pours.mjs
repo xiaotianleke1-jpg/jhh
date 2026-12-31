@@ -56,7 +56,7 @@ export function mirroredSymbol(type,old,now){
 // Keep the normal candidate path strict even if callers supply extra arguments.
 export function sameOpenByte(rats,expected){
   const indexed=rs=>rs.toSorted((a,b)=>a.net.localeCompare(b.net,'en'));
-  if(!Array.isArray(expected)||![8,16,24,32].includes(expected.length)||
+  if(!Array.isArray(expected)||![8,16,24,32,64].includes(expected.length)||
      !Array.isArray(rats)||rats.length!==expected.length||
      ![...rats,...expected].every(t=>typeof t?.net==='string'&&t.net.length&&t.net===t.net.trim()))return false;
   // A handful of lines from two different groups must not pass the
@@ -65,7 +65,7 @@ export function sameOpenByte(rats,expected){
     const groups=new Set(),channels=new Set();
     for(const t of expected){
       const m=/^M_DATA_([A-Z])(0|[1-9]\d*)$/.exec(t.net);
-      if(!m||!Number.isSafeInteger(+m[2]))return false;
+      if(!m||!Number.isSafeInteger(+m[2])||expected.length===64&&+m[2]>=64)return false;
       channels.add(m[1]);
       groups.add(m[1]+'/'+Math.floor(+m[2]/8));
     }

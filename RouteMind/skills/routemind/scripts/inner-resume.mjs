@@ -9,6 +9,7 @@ import {inspectCopy,repourCopy,repourOpenByte,project,json,write,outputBase} fro
 import {checkInnerTicket,innerPlan,verifyInner} from './inner-bank.mjs'
 import {copySchematic} from './schematic-source.mjs'
 import {sha} from './copper.mjs'
+import {channelTable} from './inner-targets.mjs'
 import {steps,titles,captures,isPour,planKey,receipt} from './inner-progress.mjs'
 
 const check=(v,m)=>{if(!v)throw Error(m)}
@@ -45,9 +46,10 @@ function inspectRun(path,shared){
  check(input===root||basename(input)==='selected.json','请选输出目录或其中的 selected.json')
  const request=read(root,'selected.json')
  check(request?.action==='route-inner-bank'&&request.confirmFixedEndpoints===true&&request.acknowledgeTiming===true&&
-  typeof request.group==='string'&&/^[A-Z]\/\d+(?: \+ [A-Z]\/\d+){0,3}$/.test(request.group)&&
+  typeof request.group==='string'&&(request.targets!==undefined||/^[A-Z]\/\d+(?: \+ [A-Z]\/\d+){0,3}$/.test(request.group))&&
   Array.isArray(request.avoid),'仅支持已确认的内存内层补线请求')
  binding(request.sha256,'原板');binding(request.sheets,'原理图')
+ if(request.targets!==undefined)channelTable(request.targets,request.sha256,request.group.split(' + '))
  const sealed=existsSync(join(root,'inner-checkpoint.json'))
  const common=shared?realpathSync(shared):root
  if(shared)check(!sealed&&common===dirname(root)&&!existsSync(join(root,'source'))&&
@@ -125,7 +127,7 @@ export function replayInner(path){
   return {raw,src:p.src}
  }
  const {raw:data}=stage(0)
- const plan=innerPlan(origin.src,data,origin.schematic,request.avoid)
+ const plan=innerPlan(origin.src,data,origin.schematic,request.avoid,request.targets)
  checkInnerTicket(request,plan.report)
  check(plan.report.hash===key.candidate,'重新规划的候选不一致，不能比较')
  if(stages[0].mark)check(eq(planKey(request,plan.report,meta),key),'复算结果与原始确认方案不符')
