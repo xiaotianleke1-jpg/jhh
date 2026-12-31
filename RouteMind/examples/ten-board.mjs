@@ -55,8 +55,8 @@ export function medianExercise(original,digest){
  })
  return {source:digest,unit:'mil',basis:'specified-planar',entries}
 }
-const full=type=>type==='channel'||type==='median'
-const modes=['matrix','memory','channel','median']
+const full=type=>type==='channel'||type==='median'||type==='guided'
+const modes=['matrix','memory','channel','median','guided']
 
 export function summary(type,v){
  assert.equal(v.status,'HOLD')
@@ -85,7 +85,7 @@ export function summary(type,v){
  if(full(type)){
   assert.equal(v.viaPads.length,6)
   assert.equal(v.groups.length,8)
-  assert.ok(v.groups.every(t=>t.timing.basis==='specified-planar'&&(type==='channel'?t.timing.offsetMil===0:t.timing.offsetMil<0)))
+  assert.ok(v.groups.every(t=>t.timing.basis==='specified-planar'&&(type==='median'?t.timing.offsetMil<0:t.timing.offsetMil===0)))
  }else assert.equal(v.targets,undefined)
  assert.equal(v.layer,22)
  assert.equal(v.vias,0)
@@ -95,11 +95,16 @@ export function summary(type,v){
  assert.equal(v.files,25)
  assert.equal(v.drc.at(-1),1064)
  assert.equal(v.plots.length,10)
+ if(type==='guided'){
+  const p=v.reference
+  assert.ok(p?.layer===21&&p.changed>0&&p.before.center.interiorMil>p.after.center.interiorMil)
+  common.projection={changed:p.changed,slides:p.steps.length,before:p.before,after:p.after}
+ }else assert.equal(v.reference,undefined)
  const maxDeviationMil=innerLengths(v).maxDeviationMil
  assert.ok(maxDeviationMil<=v.toleranceMil&&v.gaps.toExistingMil>=4&&v.gaps.betweenMil>=4)
  return {...common,layer:v.layer,tracks:v.lines,viaCount:v.viasBefore,unchanged:v.unchanged,formatErrors:v.formatErrors,
    gaps:v.gaps,maxDeviationMil,spreadMil:v.spreadMil,viaPads:v.viaPads?.length??0,
-   basis:type==='median'?'intact-median-exercise':type==='channel'?'mean-strobe-exercise':'peer-offset',plots:v.plots,rebuilt:v.rebuilt,files:v.files}
+   basis:type==='median'?'intact-median-exercise':full(type)?'mean-strobe-exercise':'peer-offset',plots:v.plots,rebuilt:v.rebuilt,files:v.files}
 }
 export function replayTrial(type,dir){
  if(type==='matrix')return summary(type,replayMatrix(dir).check)
@@ -108,7 +113,7 @@ export function replayTrial(type,dir){
 }
 
 export function trial(type,input,output,log=console.log){
- assert.ok(modes.includes(type)&&input&&output,'需要选择 matrix、memory、channel 或 median、样板路径和全新输出目录')
+ assert.ok(modes.includes(type)&&input&&output,'需要选择 matrix、memory、channel、median 或 guided、样板路径和全新输出目录')
  const out=workspace(output),original=project(input)
  const path=buildFixture(type,input,out,log)
  const f=project(path),run=join(out,'verified')
@@ -120,9 +125,9 @@ export function trial(type,input,output,log=console.log){
  }else{
   // Only this exact fixture, created above. Never confirm a user board.
   const {data}=inspectCopy(join(out,'open'),f.meta,f.src,laneNets(laneMap(f.src)),undefined,true,f.schematic)
-  const table=type==='median'?medianExercise(original,f.b.digest):type==='channel'?strobeExercise(f.src,data,f.b.digest):undefined
+  const table=type==='median'?medianExercise(original,f.b.digest):full(type)?strobeExercise(f.src,data,f.b.digest):undefined
   if(table)write(join(out,'length-targets.json'),table)
-  const {report:v}=innerPlan(f.src,data,f.schematic,[],table)
+  const {report:v}=innerPlan(f.src,data,f.schematic,[],table,type==='guided'?21:undefined)
   const count=full(type)?64:32
   const names=Array.from({length:count},(_,i)=>'M_DATA_A'+i)
   assert.deepEqual(v.jobs.map(t=>t.net).sort(),names.sort())
@@ -143,7 +148,7 @@ export function trial(type,input,output,log=console.log){
 export function main(argv){
  const [mode,type,path,out]=argv
  if(!path||!modes.includes(type)||!(mode==='--replay'&&argv.length===3||mode==='--run'&&argv.length===4))
-  throw Error('用法  node examples/ten-board.mjs --run matrix|memory|channel|median 公开样板 新目录\n      node examples/ten-board.mjs --replay matrix|memory|channel|median 已完成的verified目录')
+  throw Error('用法  node examples/ten-board.mjs --run matrix|memory|channel|median|guided 公开样板 新目录\n      node examples/ten-board.mjs --replay matrix|memory|channel|median|guided 已完成的verified目录')
  const result=mode==='--run'?trial(type,path,out):replayTrial(type,path)
  console.log('HOLD · 未做电气签核或实物验证')
  console.log(JSON.stringify(result,null,2))

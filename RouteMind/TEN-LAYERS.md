@@ -8,9 +8,10 @@
 | --- | --- | --- |
 | `matrix` 整板 | Prompt Badge，295 个器件，719 个焊盘，74 个网络，无现成走线和过孔 | 嘉立创重铺后独立重开。飞线 621 → 0，PCB 报错 695 → 0，原理图仍有 1 条 ATTRMATCHCODE 和 24 条 CHECKFLOATPIN 提示 |
 | `memory` 四组内存线 | H610，保留原孔和顶层扇出，移除 32 条数据线在物理 L9 的 2,718 段走线 | 新增 1,589 段线，0 个新孔。重开后飞线 32 → 0。其他 128 条内存网络长度不变。PCB 报错 1,128 → 1,064 |
-| `channel` 全通道 | H610，同一层同时断开 A/0 到 A/7 的 64 条数据线，共移除 4,094 段。保留各组选通线 | 规划时要求八组都通过，缺任一组则不交付。验收还要求五次独立会话复核、其他 96 条内存网络长度不变和十层光绘对照 |
+| `channel` 全通道 | H610，同一层同时断开 A/0 到 A/7 的 64 条数据线，共移除 4,094 段。保留各组选通线 | 新增 2,921 段线，0 个新孔。重开后飞线 64 → 0，PCB 报错 1,192 → 1,064。其他 96 条内存网络长度不变 |
+| `median` 中位长度对照 | 与全通道练习断开相同的线，改用八组中位长度 | 新增 2,789 段线，0 个新孔。飞线、PCB 报错和另外 96 条内存网络的验收结果与全通道一致 |
 
-另设 `median` 对照。在公开原板上只统计八组中位长度作为指定目标，使用与 `channel` 相同的缺线方式。两者的求解器均不读取被移除线段的位置。`channel` 仅取缺线后保留的两条选通线的平均平面长度作为各组目标。四组练习则从同通道另外四个完整组推算。各实验目标不同，不能直接用偏差排名。
+`median` 只从公开原板统计八组中位长度。两者的求解器均不读取被移除线段的位置。`channel` 仅取缺线后保留的两条选通线的平均平面长度作为各组目标。四组练习则从同通道另外四个完整组推算。各实验目标不同，不能直接用偏差排名。
 
 ## 在本机复现
 
@@ -64,3 +65,30 @@ node skills/routemind/scripts/agent.mjs D:/jhh-ten-channel/input --length-target
 ```
 
 仅在图纸、器件、端点、过孔、内层和八组长度都能核实的情况下生成预览。打开 `inner-bank.html` 可逐网查看，添加避让框，核对既有盘中孔、端点和长度依据后再导出请求。导出的请求包含目标，执行时只传 `--request 选定的请求.json --repour`。任何一组失败、混用通道、目标表缺失或校验不一致，均不应将候选视为通过。操作和断点续查见[内层补线](INNER-BANK.md)及[中断恢复](RESUME.md)。
+
+
+## 相邻层铺铜复核
+
+在已完成的内存补线结果中，逐条检查物理 L9 的走线是否投影到相邻 L8 的铜区。使用嘉立创的层 ID 21。以下两条命令不启动编辑器，会先复算五次会话记录，再读取最终重开的板图和制版数据。打开新目录的 `index.html`，按网名筛选和定位，切换两种测量方法。包含走线坐标的页面和 `projection.json` 仅在本机生成。
+
+```powershell
+node --max-old-space-size=6144 skills/routemind/scripts/reference-review.mjs D:/jhh-ten-channel/verified 21 D:/jhh-plane
+node --max-old-space-size=6144 skills/routemind/scripts/reference-review.mjs D:/jhh-ten-median/verified 21 D:/jhh-plane-median
+```
+
+| 全通道实测 | 逐网最大长度偏差 | 组内最大极差 | 距既有障碍 / 新线之间最小间距 | 中心线中途待查 | 整个线宽中途待查 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `channel` 选通对均值 | 4.147960 | 5.894950 | 4.085711 / 4.179215 | 103 处，共 1,663.91 | 217 处，共 7,414.56 |
+| `median` 分组中位数 | 4.476775 | 5.548217 | 4.077491 / 4.100000 | 107 处，共 1,777.04 | 202 处，共 7,169.50 |
+
+长度均为 mil。逐网偏差在 ±5 mil 内，组内极差是另一项指标。中心线检查光绘填充与描边，不判定每处铜的网络。整个线宽模式只认可有 GND 过孔佐证的填充区，考虑 4.2 mil 线宽、钻孔和圆弧近似余量。与端点相接的待查区间另计，整条线都无法确认时按中途待查处理。例中 3 个填充区有 2 个包含 GND 过孔，合计 3,233 处。保守估计会在图形拼接和避空处提示。请逐处核对，不能据此断定回流中断或信号质量。
+
+`guided` 在 `channel` 的目标上增加等长平移搜索。每条改线要减少中心线中途待查总长，两种检查的中途处数、最大段长、总长和端点待查长度都不得增加。保留两项最小间距、原有孔和端点，重开后反向还原每一步并重算。没有可用改进时停止。固定样板可用下面的前两条命令复现，第三条只在已有输入上生成供人核对的预览。
+
+```powershell
+node --max-old-space-size=6144 examples/ten-board.mjs --run guided $h610 D:/jhh-ten-guided
+node --max-old-space-size=6144 examples/ten-board.mjs --replay guided D:/jhh-ten-guided/verified
+node --max-old-space-size=6144 skills/routemind/scripts/agent.mjs D:/jhh-ten-channel/input --length-targets D:/jhh-ten-channel/length-targets.json --reference-layer 21 --out D:/jhh-ten-guided-preview
+```
+
+核对 `inner-bank.html` 的调整次数、前后统计、盘中孔和目标。请求绑定试算内容。执行后查阅 `verified/reference.html` 和 `verified/inner-checked.html`。任何复核不一致时，均不要使用对应候选。只适用于整层无混合信号走线、能从光绘和孔位核实的相邻地铜内层。

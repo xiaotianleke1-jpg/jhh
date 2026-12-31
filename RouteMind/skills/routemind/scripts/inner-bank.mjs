@@ -8,6 +8,7 @@ import {boardRules} from './terminals.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
 import {launchBand,byteBarrier,descendingByte} from './inner-channel.mjs'
+import {guidePlane,verifyPlaneGuide} from './reference-guide.mjs'
 import {channelTable,groupName,specifiedTiming} from './inner-targets.mjs'
 import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds,escapeSeeds,pilotEscape,reserveNeighbour,denseTurnGuides} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
@@ -730,7 +731,7 @@ function innerScope(plans,avoid){
  check(!blocked.length,'避让框过于靠近固定端点，请调整后重试 '+blocked.join('、'))
  return {r,scope,all,multi,partial}
 }
-export function innerPlan(src,data,sch,avoid=[],table){
+export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
  const plans=study(src,data,sch,table),plan=plans[0]
  const {s,lane,rules,from,to,layer}=plan
  const {r,scope,all,multi,partial}=innerScope(plans,avoid),[x,y,X,Y]=scope.box
@@ -782,7 +783,10 @@ export function innerPlan(src,data,sch,avoid=[],table){
   }
   throw e
  }
- const {tracks,shiftMil}=result
+ const {shiftMil}=result
+ const tuned=referenceLayer===undefined?result:
+  guidePlane(result.tracks,{...r,targets},scope,s,referenceLayer,innerClearance)
+ const {tracks,reference}=tuned
  const gaps=innerClearance(tracks,layer,{...r,targets},scope)
  const {candidate,jobs,hash}=insert(s.b,r,tracks)
  for(const j of jobs){
@@ -803,6 +807,7 @@ export function innerPlan(src,data,sch,avoid=[],table){
   .map(g=>({id:g.id,kind:g.reason,path:g.vertices,paddingMil:g.padding,clearanceMil:r.edgeMil}))
  const report={type:'route-inner-bank',status:'HOLD',source:s.b.digest,sheets:sch.digest,hash,avoid,
   ...(table?{targets:structuredClone(table)}:{}),
+  ...(reference?{reference}:{}),
   ...(viaPads.length?{viaPads}:{}),
   ...(contours.length?{contours}:{}),
   ...(mounts.length?{mounts}:{}),
@@ -828,6 +833,7 @@ export function innerPlan(src,data,sch,avoid=[],table){
 export function innerTicket(report){
  return {action:'route-inner-bank',sha256:report.source,sheets:report.sheets,group:report.group,
   ...(report.targets?{targets:structuredClone(report.targets)}:{}),
+  ...(report.reference?{reviewedPlane:{layer:report.reference.layer,candidate:report.hash,changed:report.reference.changed}}:{}),
   ...(report.viaPads?.length?{reviewedViaPads:structuredClone(report.viaPads)}:{}),
   ...(report.partial?{reviewedSubset:structuredClone(report.partial)}:{}),
   ...(report.transitions?.length?{reviewedWidths:structuredClone(report.transitions)}:{}),
@@ -965,6 +971,7 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  const emitted=insert(b,{layer:v.layer,widthMil:v.widthMil},v.jobs)
  check(emitted.candidate===candidate&&eq(emitted.jobs,v.jobs.map(({net,added,path})=>({net,added,path}))),'候选与原板间出现规划外改动')
  const z=verifiedCopperSnapshot(parseBoard(isolated),last)
+ if(v.reference)verifyPlaneGuide(v.reference,tracks,{...r,targets},scope,z,innerClearance)
  const ref=openCopperSnapshot(parseBoard(control.isolated),control.last,nets)
  const byGroup=v.partial?.byGroup
  const baseline=isolateOpenByte(src,control.saved,control.raw,a.rats,byGroup)

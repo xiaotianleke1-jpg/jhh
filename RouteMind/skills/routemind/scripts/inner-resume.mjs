@@ -107,7 +107,7 @@ export function progressInfo(path,shared){
 // Comparing two plans is read-only. Never resume an incomplete run or
 // trust the coordinates of recheck.json alone. Replay the five captures
 // against a fresh plan, including copper, lengths and manufacturing files.
-export function replayInner(path){
+export function replayInner(path,{includeOutput=false}={}){
  const {root,stages,count,key,meta,previous,request}=inspectRun(path)
  check(count===steps.length&&previous?.type==='route-inner-bank'&&previous.status==='HOLD',
   '需要已有复检结果且五步记录完整的内层补线目录')
@@ -127,7 +127,7 @@ export function replayInner(path){
   return {raw,src:p.src}
  }
  const {raw:data}=stage(0)
- const plan=innerPlan(origin.src,data,origin.schematic,request.avoid,request.targets)
+ const plan=innerPlan(origin.src,data,origin.schematic,request.avoid,request.targets,request.reviewedPlane?.layer)
  checkInnerTicket(request,plan.report)
  check(plan.report.hash===key.candidate,'重新规划的候选不一致，不能比较')
  if(stages[0].mark)check(eq(planKey(request,plan.report,meta),key),'复算结果与原始确认方案不符')
@@ -135,11 +135,13 @@ export function replayInner(path){
   const {raw,src:saved}=stage(i),{raw:last,src:isolated}=stage(i+1)
   return {raw,saved,isolated,last}
  }
- const result=verifyInner(origin.src,data,origin.schematic,plan,pair(1),pair(3))
+ const control=pair(1),out=pair(3)
+ const result=verifyInner(origin.src,data,origin.schematic,plan,control,out)
  check(eq(JSON.parse(JSON.stringify(result)),previous)&&eq(read(root,'recheck.json'),previous)&&
   eq(read(root,'selected.json'),request),'本地复算与保存的请求或复检记录不同')
  origin.unchanged()
- return {root,meta,board:origin.b,report:result}
+ // Supply the exact snapshot just verified, without a second disk read.
+ return {root,meta,board:origin.b,report:result,...(includeOutput?{output:{src:out.isolated,data:out.last}}:{})}
 }
 
 function cloneStage(dir,meta,text,sch){

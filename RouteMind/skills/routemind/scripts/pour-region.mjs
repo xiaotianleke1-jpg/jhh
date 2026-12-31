@@ -11,16 +11,28 @@ export function copperRegions(text,origin=[0,0]){
 export function padRegions(text,origin=[0,0]){
  return readRegions(text,origin,'Pad');
 }
-function readRegions(text,origin,sectionName){
+// For adjacent-plane review retain both the positive interiors and
+// round boundary strokes. Other callers still use interiors alone.
+export function copperArtwork(text,origin=[0,0]){
+ const strokes=[]
+ const regions=readRegions(text,origin,'Copper',strokes)
+ return {regions,strokes}
+}
+function readRegions(text,origin,sectionName,strokes){
  const commands=plotStream(text).commands;
  const section=commands.split('G04 '+sectionName+' Start*'),tail=section[1]?.split('G04 '+sectionName+' End*');
  check(section.length===2&&tail?.length===2&&!commands.includes('%LP')&&section[0].includes('G75*')&&
   section[0].includes('G04 Scale: 100 percent, Rotated: No, Reflected: No*'),'铜区极性、比例或分段不支持');
  const regions=[];
- let path,at,total=0;
+ let path,at,tool,total=0;
  const add=p=>{
   check(++total<500000&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<1e6),'铜区路径过大');
-  path.push(p);
+  if(path)path.push(p)
+  else{
+   check(strokes&&at&&tool>0,'描边缺少起点或圆形光圈')
+   strokes.push({a:at,b:p,r:tool})
+   at=p
+  }
  };
  for(const row of tail[0].split('\n')){
   if(row==='G36*'){check(!path,'铜区嵌套');path=[];at=null;continue}
@@ -31,9 +43,20 @@ function readRegions(text,origin,sectionName){
     bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y);
     bounds[2]=Math.max(bounds[2],x);bounds[3]=Math.max(bounds[3],y);
    }
-   regions.push({path,bounds});path=null;continue;
+   regions.push({path,bounds});path=null;at=null;continue;
   }
-  if(!path){
+  if(!path&&strokes){
+   if(!row)continue
+   const aperture=/^SELECT C,(\d+(?:\.\d+)?)$/.exec(row)
+   if(aperture){
+    tool=+aperture[1]/.0508
+    check(Number.isFinite(tool)&&tool>0&&tool<1e4,'铜区描边光圈无效')
+    continue
+   }
+   const move=/^G01X(-?\d+)Y(-?\d+)D02\*$/.exec(row)
+   if(move){at=[move[1]/2540+origin[0],move[2]/2540+origin[1]];continue}
+   check(at&&tool,'铜区描边缺少光圈或起点')
+  }else if(!path){
    if(sectionName==='Pad')check(!row||/^SELECT (?:C,[\d.]+|[RO],[\d.]+X[\d.]+)$/.test(row)||
     /^G01X-?\d+Y-?\d+D03\*$/.test(row),'焊盘区域外存在未知指令');
    else check(!row||/^SELECT C,[\d.]+$/.test(row)||/^G0[123]X.*D0[12]\*$/.test(row),'铜区外存在未知指令');

@@ -145,7 +145,7 @@ export function buildFixture(type,input,out,log=console.log){
   assert.equal(sch.digest,badgeLinked)
   src=expandBadge(base).src
  }else{
-  assert.ok(['memory','channel','median'].includes(type))
+  assert.ok(['memory','channel','median','guided'].includes(type))
   assert.equal(sha(o.meta),'3a9b4656676836c4ec5ef8c8b9aa3341c7e787007ba8150b0db7fc0ede490ccf')
   const raw=expandH610(o),p=join(out,'reference')
   log('生成 H610 十层对照副本，重新填充铺铜')

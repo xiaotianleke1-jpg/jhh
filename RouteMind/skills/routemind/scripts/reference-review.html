@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>jhh · 相邻层铺铜复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#15322e;font:15px/1.52 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1480px;margin:auto;padding:24px clamp(12px,2.6vw,40px) 46px}
+header,.bar,.cap,.buttons,.legend,.head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header,.cap,.head{justify-content:space-between}
+header{padding-bottom:16px;border-bottom:1px solid #cddbd6}.brand{font:bold 24px/1 Consolas,monospace;color:#087e6a;letter-spacing:-1px}.upper{font-size:12px;color:#587069;letter-spacing:1.1px}.tag{border:1px solid #e1c080;color:#83520a;border-radius:5px;padding:4px 10px;background:#fff7e5;font-size:13px}
+h1{font-size:clamp(23px,2.2vw,34px);letter-spacing:-.6px;margin:22px 0 5px}h2,h3,p{margin:0}h2{font-size:20px;overflow-wrap:anywhere}h3{font-size:15px}.sub{color:#526b63}.tabs{display:flex;padding:3px;background:#e1eae6;border-radius:9px;margin:14px 0 2px}
+button,input{font:inherit;color:inherit}button{border:1px solid #c9d7d1;padding:6px 12px;background:white;cursor:pointer;border-radius:6px;font-size:14px}button:disabled{opacity:.48;cursor:default}button:hover:not(:disabled){border-color:#008973}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #2ca794;outline-offset:3px}button[aria-pressed=true]{background:#046b58;color:white;border-color:#046b58}.tabs button{border:0;background:transparent;border-radius:7px;padding:7px 16px}.tabs button[aria-pressed=true]{background:white;color:#045f51;box-shadow:0 1px 4px #062f2e18;font-weight:bold}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:20px 0;gap:1px;background:#dbe5e1;border:1px solid #dbe5e1;border-radius:10px;overflow:hidden}.stats>div{padding:14px 20px;background:white}.stats div span{display:block;font-size:13px;color:#4d685e}.stats b{font-size:clamp(22px,2.1vw,30px);font-weight:600;line-height:1.42}.stats small{color:#47645b;margin-left:5px}.stats .warning{color:#945912}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:17px;align-items:start}section,aside,details{min-width:0;background:white;border-radius:11px;border:1px solid #d8e4de;overflow:hidden}
+.cap,.below,.side{padding:14px 17px}.cap{min-height:64px}.buttons{gap:6px}.buttons button{padding:5px 11px}label{cursor:pointer}.bar label,.legend{font-size:13px;color:#49645c}input{accent-color:#077561}
+.scene{position:relative;background:#0d2428}canvas{display:block;width:100%;height:clamp(315px,51vh,650px);touch-action:pan-y}
+.scale,.xy{position:absolute;pointer-events:none;font:12px/1.5 Consolas,monospace;color:#e9fcf3;background:#0f272bdc;border-radius:4px;padding:3px 6px}.xy{bottom:12px;right:12px}.scale{bottom:12px;left:12px;border-radius:0;border-bottom:2px solid #d8eee6;text-align:center}
+.legend{gap:15px;padding:10px 17px;border-bottom:1px solid #e2ebe6}.legend i{display:inline-block;vertical-align:middle;margin-right:6px;width:16px;height:5px;background:var(--c);border-radius:2px}
+.below{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}.below p{font-size:14px;color:#516860}.below .sub{font-size:13px}
+.side{border-bottom:1px solid #d8e4de}.side input{display:block;width:100%;border:1px solid #c0d0c9;background:#fbfcfb;border-radius:6px;margin:12px 0 8px;padding:7px 10px}
+#nets{max-height:clamp(336px,59vh,710px);overflow:auto}#nets button{width:100%;display:flex;padding:11px 17px;text-align:left;align-items:center;border:0;border-radius:0;justify-content:space-between;gap:10px;border-bottom:1px solid #edf1ef;font:14px Consolas,monospace}#nets button:hover{box-shadow:inset 4px 0 #17aa8d}#nets button[aria-pressed=true]{background:#e1f3eb;box-shadow:inset 4px 0 #008773;color:#075547;font-weight:bold}
+#nets span{font-size:14px;color:#91520d}.side small{display:block;color:#647d72;font-size:13px}details{margin-top:16px;padding:12px 18px;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}details p{margin:10px 0;color:#3c574f}code{font:13px Consolas,monospace}#empty{padding:18px;color:#567169}
+#gain{background:#e2f3ec;color:#115c48;padding:10px 14px;border-left:4px solid #167961;border-radius:3px;margin:0 0 16px}
+@media(max-width:950px){.grid{grid-template-columns:minmax(0,1fr) 240px;gap:10px}.stats>div{padding:12px}.stats b{font-size:23px}}
+@media(max-width:750px){main{padding-top:15px}.grid{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:1fr 1fr;margin:14px 0}.side,.below,.cap,.legend{padding:12px}h1{margin-top:12px}.stats b{font-size:21px}.stats div span{font-size:12px}.tabs{margin-top:2px}.xy{font-size:10px}.scale{font-size:11px}canvas{height:360px}.upper{letter-spacing:0}.legend{gap:8px 14px}#nets{max-height:300px}}
+</style>
+</head>
+<body><main>
+<header><div class="bar"><span class="brand">jhh</span><span class="upper">/　PCB 工程复核</span></div><span class="tag">HOLD · 待人工复核</span></header>
+<div class="head"><div><h1 id="title">相邻层铺铜复核</h1><p id="meta" class="sub"></p></div>
+<div class="tabs" role="group" aria-label="复核方法"><button id="center" aria-pressed="true">中心线</button><button id="full" aria-pressed="false">整个线宽</button></div></div>
+<p id="method" class="sub"></p>
+<div class="stats" aria-live="polite">
+<div><span>有中途待查段的网络</span><b id="affected"></b><small id="total"></small></div>
+<div><span>中途待查段</span><b id="count"></b><small>处</small></div>
+<div><span>中途待查总长</span><b id="sum"></b><small>mil</small></div>
+<div><span>最长一段</span><b id="longest" class="warning"></b><small>mil</small></div>
+</div>
+<p id="gain" hidden aria-live="polite"></p>
+<div class="grid">
+<section>
+<div class="cap"><h2 id="net"></h2><div class="buttons"><button id="all">全局</button><button id="wire">整条线</button><button id="spot">查看局部</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button></div></div>
+<div class="scene"><canvas id="view" aria-label="信号走线投影到相邻铺铜层，橙色标出中途待查部分"></canvas><div id="scale" class="scale"></div><div id="xy" class="xy"></div></div>
+<div class="legend"><span><i style="--c:#3d8473"></i>铺铜</span><span><i style="--c:#1986b4"></i>所选线</span><span><i style="--c:#ef9a26"></i>中途待查</span><span><i style="--c:#a8b7bc"></i>两端待查</span><label><input id="other" type="checkbox"> 其他数据线</label><label><input id="plane" type="checkbox" checked> 铺铜图层</label></div>
+<div class="below"><div aria-live="polite"><h3 id="which"></h3><p id="point"></p><p class="sub" id="wireTotal"></p></div>
+<div class="buttons"><button id="prev">上一处</button><button id="next">下一处</button></div></div>
+</section>
+<aside><div class="side"><div class="cap" style="padding:0;min-height:0"><h3>按最长待查段排序</h3><small>mil</small></div><input id="search" type="search" placeholder="筛选网名，如 A29" aria-label="筛选网名"><small id="num"></small></div>
+<div id="nets"></div><p id="empty" hidden>没有匹配的网络。</p></aside>
+</div>
+<details open><summary>如何解读这些位置</summary>
+<p>橙色表示在相邻铜层的光绘数据里无法确认投影覆盖。请回到嘉立创核对该处的铺铜边界、焊盘开窗和孔位。焊盘与过孔附近的首尾区间单列，不计入中途待查统计。整段都无法确认的线会另行提示。</p>
+<p id="methodNote"></p>
+<p>计算只包含本次新增的内层线段。钻孔按外接圆避让，圆弧折线化后留有余量。光绘中的独立图形、转角和铜区拼接可能导致保守提示。此页不判断电气连通性、回流质量、阻抗或时序。</p>
+<p id="origin"></p>
+</details>
+</main>
+<script>
+'use strict'
+const data=/*DATA*/,m=data.metrics,pic=data.picture
+const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v
+const fmt=(x,d=2)=>x.toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d})
+const c=$('view'),ctx=c.getContext('2d',{alpha:false})
+let mode='center',selected,gaps=[],pos=0,view,scale=1,cx=0,cy=0
+const line=path=>{
+ const p=new Path2D()
+ p.moveTo(...path[0])
+ for(let i=1;i<path.length;i++)p.lineTo(...path[i])
+ return p
+}
+const lands=pic.regions.map(t=>({path:line(t.path),trusted:t.trusted}))
+const strokes=new Map()
+for(const [width,...points] of pic.paths){
+ if(!strokes.has(width))strokes.set(width,new Path2D())
+ strokes.get(width).addPath(line(points))
+}
+const holes=new Path2D()
+for(const [x,y,r] of pic.holes){holes.moveTo(x+r,y);holes.arc(x,y,r,0,Math.PI*2)}
+for(const t of data.rows)t.line=line(t.path)
+function paint(){
+ const W=c.clientWidth,H=c.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1)
+ if(!W||!H||!view)return
+ if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
+ const [x,y,X,Y]=view
+ scale=Math.min(W/(X-x),H/(Y-y))
+ cx=W/2-scale*(x+X)/2;cy=H/2+scale*(y+Y)/2
+ ctx.setTransform(dpr,0,0,dpr,0,0)
+ ctx.fillStyle='#0c242a';ctx.fillRect(0,0,W,H)
+ ctx.translate(cx,cy);ctx.scale(scale,-scale)
+ ctx.lineCap='round';ctx.lineJoin='round'
+ function draw(path,color,width){
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(path)
+ }
+ if($('plane').checked){
+  ctx.fillStyle='#276354'
+  for(const z of lands)if(z.trusted||mode==='center')ctx.fill(z.path,'evenodd')
+  if(mode==='center')for(const [w,p] of strokes)draw(p,'#276354',w)
+ }
+ ctx.fillStyle='#07191f';ctx.fill(holes)
+ if($('other').checked)for(const t of data.rows)if(t!==selected)draw(t.line,'#b5e3dd66',Math.max(.7/scale,m.widthMil))
+ draw(selected.line,'#091f29c9',Math.max(5/scale,m.widthMil+2/scale))
+ draw(selected.line,'#78dcff',Math.max(2.5/scale,m.widthMil))
+ for(const q of selected[mode].ranges){
+  const active=q===gaps[pos]
+  const color=q.terminal?'#b1c9ce':active?'#ffb22e':'#ff943c'
+  draw(interval(selected.path,q.startMil,q.endMil),color,Math.max(4/scale,m.widthMil))
+  if(active){
+   const p=new Path2D();p.arc(...q.at,Math.max(15/scale,m.widthMil*1.7),0,Math.PI*2)
+   draw(p,'#ffcf72',1.8/scale)
+  }
+ }
+ const step=75/scale,power=10**Math.floor(Math.log10(step)),unit=[1,2,5,10].find(v=>v*power>=step)*power
+ const size=unit*scale>W*.35?unit/2:unit
+ $('scale').style.width=size*scale+'px'
+ put('scale',Number(size.toPrecision(3))+' mil')
+ put('xy','坐标单位 mil')
+}
+function interval(path,from,to){
+ const p=new Path2D()
+ let a=0
+ for(let i=1;i<path.length;i++){
+  const [x,y]=path[i-1],[u,v]=path[i],d=Math.hypot(u-x,v-y),b=a+d
+  if(b>from&&a<to){
+   const r=Math.max(0,(from-a)/d),s=Math.min(1,(to-a)/d)
+   p.moveTo(x+(u-x)*r,y+(v-y)*r);p.lineTo(x+(u-x)*s,y+(v-y)*s)
+  }
+  a=b
+ }
+ return p
+}
+function focus(kind){
+ if(kind==='all')view=data.box
+ else if(kind==='spot'&&gaps[pos]){
+  const g=gaps[pos],[x,y]=g.at,r=Math.max(114,1.5*g.spanMil)
+  view=[x-r,y-r,x+r,y+r]
+ }else{
+  const xs=selected.path.map(p=>p[0]),ys=selected.path.map(p=>p[1])
+  view=[Math.min(...xs)-64,Math.min(...ys)-64,Math.max(...xs)+64,Math.max(...ys)+64]
+ }
+ for(const id of ['all','wire','spot'])$(id).setAttribute('aria-pressed',String(id===kind))
+ paint()
+}
+function move(i){
+ pos=gaps.length?(i+gaps.length)%gaps.length:0
+ const g=gaps[pos]
+ put('which',g?(g.whole?'全线待查':'第 '+(pos+1)+' / '+gaps.length+' 处')+'　'+fmt(g.spanMil,3)+' mil':'未发现中途待查段')
+ put('point',g?'中点  X '+fmt(g.at[0],3)+'　Y '+fmt(g.at[1],3)+' mil':'仍须核对两端、整层连通性和时序。')
+ $('spot').disabled=!g
+ $('next').disabled=$('prev').disabled=gaps.length<2
+ focus(g?'spot':'wire')
+}
+function choose(t){
+ selected=t
+ put('net',t.net)
+ const s=t[mode]
+ put('wireTotal','新线 '+fmt(s.lengthMil)+' mil　中途待查 '+fmt(s.interiorMil)+' mil　两端待查 '+fmt(s.terminalMil)+' mil')
+ gaps=s.ranges.filter(q=>!q.terminal).sort((a,b)=>b.spanMil-a.spanMil)
+ for(const b of $('nets').children)b.setAttribute('aria-pressed',String(b.dataset.net===t.net))
+ move(0)
+}
+function sorted(){
+ return data.rows.toSorted((a,b)=>b[mode].longestInteriorMil-a[mode].longestInteriorMil||a.net.localeCompare(b.net,'en',{numeric:true}))
+}
+function list(){
+ const src=$('search').value.trim().toLowerCase()
+ const rows=sorted().filter(t=>t.net.toLowerCase().includes(src))
+ put('num',rows.length+' / '+m.nets+' 条数据线')
+ $('nets').replaceChildren();$('empty').hidden=!!rows.length
+ for(const t of rows){
+  const b=document.createElement('button'),v=document.createElement('span')
+  b.type='button';b.textContent=t.net;b.dataset.net=t.net
+  b.setAttribute('aria-pressed',String(selected===t))
+  v.textContent=t[mode].interiorMil>0?fmt(t[mode].longestInteriorMil,3):'—'
+  b.append(v);b.onclick=()=>choose(t)
+  $('nets').append(b)
+ }
+}
+function change(id){
+ mode=id
+ const stats=m[mode]
+ if(data.comparison){
+  const {slides,changed,before}=data.comparison,old=before[mode]
+  $('gain').hidden=false
+  put('gain','保留长度和最小间距，调整 '+changed+' 条线，共平移 '+slides+' 次。中途待查从 '+old.interiorCount+' 处减至 '+stats.interiorCount+' 处，总长从 '+fmt(old.interiorMil)+' 降至 '+fmt(stats.interiorMil)+' mil。')
+ }
+ for(const k of ['center','full'])$(k).setAttribute('aria-pressed',String(mode===k))
+ put('method',mode==='center'?'沿中心线核对相邻层的铺铜填充和描边，未判定每处铜的网络。':'检查整条 '+m.widthMil+' mil 线宽下方是否落在有 GND 过孔佐证的铜区内部，仅统计填充。')
+ put('affected',stats.affected);put('total','/ '+m.nets+' 条')
+ put('count',stats.interiorCount);put('sum',fmt(stats.interiorMil,2));put('longest',fmt(stats.largest?.mil??0,3))
+ put('methodNote','本模式累计检查 '+fmt(stats.lengthMil)+' mil，其中投影可确认 '+fmt(stats.confirmedMil)+' mil。接触两端的待查区间合计 '+fmt(stats.terminalMil)+' mil。原始光绘中有 '+m.regions+' 个填充区，'+m.groundRegions+' 个区域内合计核实 '+m.witnesses+' 个 GND 过孔位置。已消除 '+m.retraced+' 对往返描绘的重合边。')
+ $('search').value=''
+ list()
+ choose(sorted()[0])
+ $('nets').scrollTop=0
+}
+function zoom(r){
+ const [x,y,X,Y]=view,u=(x+X)/2,v=(y+Y)/2
+ const w=Math.min(4500,Math.max(30,r*(X-x)/2)),h=Math.min(4500,Math.max(30,r*(Y-y)/2))
+ view=[u-w,v-h,u+w,v+h]
+ paint()
+}
+for(const i of ['center','full'])$(i).onclick=()=>change(i)
+for(const i of ['all','wire','spot'])$(i).onclick=()=>focus(i)
+$('plus').onclick=()=>zoom(.64);$('minus').onclick=()=>zoom(1.6)
+$('prev').onclick=()=>move(pos-1);$('next').onclick=()=>move(pos+1)
+$('other').onchange=$('plane').onchange=paint
+$('search').oninput=list
+$('search').onkeydown=e=>{if(e.key==='Enter')$('nets').firstElementChild?.click()}
+c.onpointermove=e=>put('xy','X '+((e.offsetX-cx)/scale).toFixed(2)+'  Y '+((cy-e.offsetY)/scale).toFixed(2))
+put('title','L'+m.physical.route+' 走线与 L'+m.physical.reference+' 铺铜')
+put('meta','独立重开后的 '+m.layers+' 层板　·　'+m.nets+' 条内存数据线　·　'+m.tracks+' 段新增走线')
+put('origin','物理层 L'+m.physical.route+'、L'+m.physical.reference+' 分别对应嘉立创层 ID '+m.layer+'、'+m.reference+'。重开板图 SHA-256  '+m.board+'　相邻层光绘 SHA-256  '+m.plot)
+change('center')
+new ResizeObserver(paint).observe(c)
+</script>
+</body>
+</html>

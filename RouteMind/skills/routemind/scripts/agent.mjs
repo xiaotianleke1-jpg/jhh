@@ -13,6 +13,7 @@ import {spacingPlan,chooseSpacing,verifySpacing,spacingPage,verifiedCopperSnapsh
 import {nestedNets,nestedPlan,nestedPage,chooseNested,verifyNested} from './nested-drills.mjs';
 import {lockedOptions,fieldOptions,contactNets,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
 import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from './track-ends.mjs';
+import {referenceReport,referencePage} from './reference-view.mjs';
 import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
 import {detourPage,detourSummary} from './inner-detour.mjs';
 import {startProgress,progressCss,progressPanel,steps as innerSteps} from './inner-progress.mjs';
@@ -96,6 +97,10 @@ export function runAgent(input,options={}){
  if(options.lengthTargets!==undefined)check(options.lengthTargets&&typeof options.lengthTargets==='object'&&
   !options.request&&!options.draft&&!options.trial&&!options.repour&&!options.spaceStitches&&!options.routeBlank&&
   !options.constraints&&!options.connectOnly&&!options.solver,'--length-targets 仅用于预览全通道的指定平面长度');
+ if(options.referenceLayer!==undefined)check(Number.isInteger(options.referenceLayer)&&
+  options.referenceLayer>=15&&options.referenceLayer<=22&&!options.request&&!options.draft&&!options.trial&&
+  !options.repour&&!options.spaceStitches&&!options.routeBlank&&!options.constraints&&!options.connectOnly&&!options.solver,
+  '--reference-layer 仅用于预览内存补线，需指定相邻内层 ID');
  const doNested=options.request?.action==='review-nested-drills';
  if(doNested){
   const q=options.request;
@@ -140,7 +145,7 @@ export function runAgent(input,options={}){
  if(options.draft)return runDraft(input,options,runStep);
  return runStep(input,options);
 }
-function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,lengthTargets,spaceStitches=false,autorouter=routeBlankCopy,matrixRouter=routeMatrixCopy,resume}={},draftStep=false){
+function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false,rebuild=repourCopy,controlRebuild=repourOpenByte,arrayControl=repourOpenArray,formats=inspectLibraryPages,log=()=>{},connectOnly=false,solver,constraints,routeBlank=false,lengthTargets,referenceLayer,spaceStitches=false,autorouter=routeBlankCopy,matrixRouter=routeMatrixCopy,resume}={},draftStep=false){
  check(!routeBlank||!draftStep&&!trial&&!request&&!constraints&&!repour,'--route-blank 需单独使用');
  check(!repour||trial||request||draftStep||spaceStitches,'重铺需要同时指定试修或请求');
  const {src,b,meta,name,unchanged,schematic}=project(input);
@@ -755,7 +760,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   inner=attempt(part?'保留原线的跨组内存补线':report.ratlines<8?'保留同组走线的内存补线':'保留过孔的内存整组布线',()=>{
    log('核对 '+report.ratlines+' 条飞线的扇出、过孔和插槽，按各组选通长度搜索内层路径');
    let next;
-   try{next=innerPlan(src,data,schematic,request?.avoid,request?.targets??lengthTargets)}
+   try{next=innerPlan(src,data,schematic,request?.avoid,request?.targets??lengthTargets,request?.reviewedPlane?.layer??referenceLayer)}
    catch(e){
     if(e.bound){
      const {net,lowerMil,limitMil,excessMil}=e.bound;
@@ -783,6 +788,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    return next;
   });
  }
+ if(referenceLayer!==undefined)check(inner?.report?.reference,'没有通过相邻铺铜层复核的内存优化方案。');
  if(lengthTargets!==undefined)check(inner,'指定长度的整通道规划失败，详见检查记录。');
  const pending=!inner&&!innerRequest&&!report.innerBound&&!brokenMemory&&map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
  const bundle=pending&&data.bus&&(!request||askedBus)&&attempt('内存总线规划',()=>{
@@ -942,6 +948,12 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    const trialData=processStage('rebuild','poured',inner.candidate,rebuild(join(dir,'rebuild'),meta,inner.candidate,undefined,schematic),false);
    const v=verifyInner(src,data,schematic,inner,control,trialData);
    if(resume?.expected)check(equal(JSON.parse(JSON.stringify(v)),resume.expected),'原复检报告与重新计算的结果不符');
+   if(v.reference){
+    const output={src:trialData.isolated,data:trialData.last};
+    const projection=referenceReport({report:v,output},v.reference.layer);
+    page('reference.html','按网定位相邻层铺铜待查段',referencePage(projection));
+    save('projection.json',{metrics:projection.metrics,nets:projection.rows.map(({path,...t})=>t)});
+   }
    page('inner-checked.html','查看 '+v.jobs.length+' 条内存线的内层布线复检',innerPage(v,inner.context,inner.review));
    save('recheck.json',v);report.trial=v;
    if(resume){
@@ -1680,7 +1692,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const [input,...args]=process.argv.slice(2);
-  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--route-blank | --space-stitches --repour | --trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json] [--length-targets 长度表.json]');
+  check(input,'用法  node agent.mjs 工程路径 [--out 新目录] [--route-blank | --space-stitches --repour | --trial | --request 文件.json | --draft [--connect-only]] [--repour] [--solver 程序] [--constraints 条件.json] [--length-targets 长度表.json] [--reference-layer 相邻地铜层ID]');
   const opts={log:console.log};
   while(args.length){
    const k=args.shift();
@@ -1692,6 +1704,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
    else if(k==='--repour'&&!opts.repour)opts.repour=true;
    else if(k==='--out'&&args.length&&!opts.out)opts.out=args.shift();
    else if(k==='--solver'&&args.length&&!opts.solver)opts.solver=resolve(args.shift());
+   else if(k==='--reference-layer'&&args.length&&!Object.hasOwn(opts,'referenceLayer'))opts.referenceLayer=Number(args.shift());
    else if(k==='--length-targets'&&args.length&&!Object.hasOwn(opts,'lengthTargets'))opts.lengthTargets=json(args.shift());
    else if(k==='--constraints'&&args.length&&!Object.hasOwn(opts,'constraints'))opts.constraints=json(args.shift());
    else if(k==='--request'&&args.length&&!opts.request&&!opts.trial){
