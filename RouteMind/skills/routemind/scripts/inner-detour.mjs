@@ -88,8 +88,13 @@ export function detourReview(plan,scope,r,miss){
 // Publish only scalar counts for the controlled example, never its design
 // geometry, private paths, identifiers or a route for the probe.
 export function detourSummary(review){
- const {net,baseMil,stepMil,probes}=review
- return {net,baseMil,stepMil,probes:probes.map(({net,rawMil,shorterMil,hits})=>
+ const {net,baseMil,stepMil,probes,bound}=review
+ const measures={}
+ if(bound){
+  const {net,stepMil,widthMil,gapMil,lowerMil,limitMil,excessMil}=bound
+  measures.bound={net,stepMil,widthMil,gapMil,lowerMil,limitMil,excessMil}
+ }
+ return {net,baseMil,stepMil,...measures,probes:probes.map(({net,rawMil,shorterMil,hits})=>
   ({net,rawMil,shorterMil,segments:hits.length,locked:hits.filter(t=>t.locked).length}))}
 }
 

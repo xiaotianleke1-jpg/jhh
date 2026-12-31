@@ -1,0 +1,123 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {excessBound,relaxedLength,fixedCopper} from '../skills/routemind/scripts/inner-bound.mjs'
+import {innerClearance} from '../skills/routemind/scripts/inner-bank.mjs'
+import {length} from '../skills/routemind/scripts/bus-length.mjs'
+import {lineDistance} from '../skills/routemind/scripts/copper.mjs'
+import {detourSummary} from '../skills/routemind/scripts/inner-detour.mjs'
+import {referenceLength} from './inner-bound-reference.mjs'
+
+const layer=15,net='DATA_2'
+const copper=(a,b=a,r=2,signal='KEEP')=>({a,b,r,layer,net:signal})
+const scopeFor=(shapes=[],box=[-5,-18,42,18])=>({db:{shapes,guards:[]},box,contacts:[],holes:[]})
+const link=(at,pad)=>({net,at,pad:{center:pad},path:[[at[0]-10,at[1]],at]})
+const rules={layer,widthMil:4,toleranceMil:5,targetMil:46}
+const random=()=>{
+ let value=218219
+ return ()=>((value=(Math.imul(value,1664525)+1013904223)>>>0)/2**32)
+}
+
+test('only exact clearance obstacles can strengthen the lower bound',()=>{
+ const via={...copper([14,5]),via:true,layer:1}
+ const other={...copper([14,10]),layer:1}
+ const fixed=copper([24,-5],[24,6])
+ const self=copper([12,-6],[12,7],2,net)
+ const scope=scopeFor([via,other,fixed,self,copper([200,-1])])
+ scope.contacts=[copper([33,9])]
+ scope.holes=[copper([28,6])]
+ scope.anchors=[copper([28,3])]
+ scope.db.guards=[{left:0,right:42,low:-18,high:18,manual:true,layer}]
+ assert.deepEqual(fixedCopper(scope,layer),[via,fixed,self,...scope.contacts,...scope.holes,...scope.anchors])
+ const t=link([0,0],[38,0])
+ const simple=scopeFor([self,other])
+ simple.db.guards=scope.db.guards
+ assert.equal(excessBound(t,rules,simple),undefined)
+ const hot=scopeFor([copper([20,-8],[20,8])])
+ const old=structuredClone(hot)
+ const b=excessBound(t,rules,hot)
+ assert.deepEqual(hot,old)
+ assert.equal(b.net,net)
+ assert.ok(b.lowerMil>51&&b.lowerMil<90)
+ assert.equal(b.limitMil,51)
+ assert.equal(excessBound(t,{...rules,targetMil:b.lowerMil-5},hot),undefined)
+ assert.equal(excessBound(t,{...rules,targetMil:90},hot),undefined)
+ assert.equal(excessBound(t,{...rules,targetMil:NaN},hot),undefined)
+ assert.equal(excessBound(undefined,rules,hot),undefined)
+ const summary=detourSummary({net,baseMil:0,stepMil:1,probes:[],bound:{...b,geometry:[fixed],id:'private'}})
+ assert.deepEqual(summary.bound,b)
+})
+
+test('small random windows match independent Dijkstra and full-box distance checks',()=>{
+ const rand=random(),box=[-15,-9,31,14]
+ const q=()=>[rand()*46-15,rand()*23-9]
+ let solved=0,detours=0
+ for(let i=0;i<96;i++){
+  const obstacles=Array.from({length:i%6},(_,j)=>{
+   const a=q(),b=j%3===0?a:j%3===1?q():[a[0],q()[1]]
+   return copper(a,b,rand()*3)
+  })
+  const step=[.25,.5,.625,1][i%4]
+  const start=i%5?[box[0]+.125,q()[1]]:[box[0],box[1]]
+  const end=i%7?[box[2]-.375,q()[1]]:[box[2],box[3]]
+  const width=i%2?4.2:1.5,args=[box,start,end,obstacles,width,step]
+  const v=relaxedLength(...args),d=referenceLength(...args)
+  if(d===undefined)assert.equal(v,undefined)
+  else{
+   solved++
+   assert.ok(Math.abs(v.gridMil-d)<1e-8)
+   const empty=relaxedLength(box,start,end,[],width,step)
+   if(d>empty.gridMil+.01)detours++
+   assert.ok(v.endpointMil<=step*Math.SQRT2+1e-8)
+   assert.ok(v.innerMil<=d-v.endpointMil)
+  }
+ }
+ assert.ok(solved>=32&&solved<96&&detours>4)
+})
+
+test('an actual checked off-grid route always beats or equals the relaxed lower bound',()=>{
+ const rand=random()
+ let count=0
+ for(let i=0;i<80;i++){
+  const x=rand(),y=rand(),rise=6+rand()*5
+  const path=[[x,y],[x+rise,y+rise],[x+35-rise,y+rise],[x+35,y]]
+  const t=link(path[0],path.at(-1))
+  const blocker=copper([x+17,y-5],[x+17,y+rise-8])
+  const scope=scopeFor([blocker])
+  const actual=length(path)+length(t.path)
+  const r={...rules,targetMil:actual-4.999999}
+  const g=innerClearance([{link:t,net,path}],layer,r,scope)
+  assert.ok(g.toExistingMil>=4)
+  assert.equal(excessBound(t,r,scope),undefined)
+  const relaxed=relaxedLength(scope.box,t.at,t.pad.center,[blocker],4)
+  assert.ok(relaxed.innerMil<=length(path))
+  if(relaxed.innerMil>35)count++
+ }
+ assert.ok(count>12)
+})
+
+test('a near-45 degree step, exact edge and touching clearance are not rounded into a refusal',()=>{
+ const a=[0,0],m=[.081000999,.081],b=[35,m[1]],path=[a,m,b]
+ const t=link(a,b),item=copper([21,b[1]+8-5e-7])
+ const scope=scopeFor([item],[0,-9,35,18])
+ const r={...rules,targetMil:length(path)+length(t.path)-5}
+ assert.ok(lineDistance(m,b,item.a,item.b)>8-1e-6)
+ assert.doesNotThrow(()=>innerClearance([{link:t,net,path}],layer,r,scope))
+ const steep=[a,[.081,.081000999],[35,.081000999]]
+ assert.throws(()=>innerClearance([{link:link(a,steep[2]),net,path:steep}],layer,rules,scope),/急弯/)
+ assert.equal(excessBound(t,r,scope),undefined)
+ assert.equal(relaxedLength(scope.box,a,a,[],4).innerMil,0)
+})
+
+test('unknown, blocked and oversized cases cannot yield clearance, a route or an early refusal',()=>{
+ const box=[0,0,100,40],a=[1,10],b=[99,10]
+ for(const args of [
+  [box,a,b,[copper(a)],4],[box,a,b,[copper(b)],4],
+  [box,a,b,[copper([50,-1],[50,41])],4],
+  [box,a,b,[copper([50,0],[Infinity,41])],4],
+  [box,a,b,[copper(a,b,-1)],4],[box,a,b,[],4,0],
+  [box,a,b,[],4,.6],[box,a,b,[],NaN],[box,a,b,[],0],
+  [box,a,[100.1,40],[],4],[box,a,[NaN,1],[],4],
+  [[1,2,1,3],a,b,[],4],[[.5,0,100,41],a,b,[],4],
+  [[0,0,10000,10000],a,b,[],4],[[0,0,90000,40],a,b,[],4]
+ ])assert.equal(relaxedLength(...args),undefined)
+})

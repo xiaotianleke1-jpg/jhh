@@ -54,6 +54,8 @@ if(subset?.blocked){
  let reason,detail
  assert.throws(()=>innerPlan(src,first.data,schematic),e=>{
   reason=e.message;detail=e.detour
+  assert.ok(e.bound&&e.bound===detail.bound)
+  assert.ok(e.bound.lowerMil<=detail.lastMil&&e.bound.excessMil>0)
   return /长度未达要求 M_DATA_A3/.test(reason)
  })
  const ratlines=names.length,drc=1064+ratlines*2
@@ -82,6 +84,8 @@ if(subset?.blocked){
   assert.equal(report.ratlines,ratlines)
   assert.equal(report.drc,drc)
   assert.deepEqual(report.detour,detour)
+  assert.ok(report.notes.some(t=>t.reason.includes(String(detour.bound.excessMil))))
+  assert.ok(readFileSync(join(out,'index.html'),'utf8').includes(String(detour.bound.lowerMil)))
   assert.equal(readFileSync(join(out,'inner-detour.html'),'utf8').replaceAll('\r\n','\n'),detourPage(detail).replaceAll('\r\n','\n'))
   assert.ok(readFileSync(join(out,'index.html'),'utf8').includes('inner-detour.html'))
   for(const name of ['inner-bank.html','selected.json','recheck.json','rebuild','poured'])

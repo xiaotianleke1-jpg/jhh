@@ -10,6 +10,7 @@ import {channelGrid} from './bus-grid.mjs'
 import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
 import {LengthMiss,detourReview} from './inner-detour.mjs'
+import {fixedCopper,innerGap,excessBound} from './inner-bound.mjs'
 import {innerLengths} from './inner-length.mjs'
 import {lengthTemplate} from './inner-length-view.mjs'
 import {matchLengths,length,total} from './bus-length.mjs'
@@ -296,10 +297,8 @@ function snapStart(path,center){
  path[0]=center;path[1]=corner
 }
 export function innerClearance(tracks,layer,r,scope){
- const {db,box,contacts,holes}=scope,[x0,y0,x1,y1]=box
- const existing=db.shapes.filter(t=>t.via||t.layer===layer)
- const fixed=existing.concat(contacts,holes,scope.anchors??[]).filter(t=>Math.max(t.a[0],t.b[0])+t.r+12>=x0&&Math.min(t.a[0],t.b[0])-t.r-12<=x1&&
-   Math.max(t.a[1],t.b[1])+t.r+12>=y0&&Math.min(t.a[1],t.b[1])-t.r-12<=y1)
+ const {db,box:[x0,y0,x1,y1]}=scope
+ const fixed=fixedCopper(scope,layer)
  const added=[],radius=r.widthMil/2
  let toOther=Infinity,between=Infinity
  for(const t of tracks){
@@ -319,7 +318,7 @@ export function innerClearance(tracks,layer,r,scope){
    for(const f of fixed){
     if(f.net===net)continue
     const d=lineDistance(a,b,f.a,f.b)-radius-f.r
-    check(d>=4-1e-6,'与原有走线、孔或焊盘间距不足 '+net)
+    check(d>=innerGap-1e-6,'与原有走线、孔或焊盘间距不足 '+net)
     toOther=Math.min(toOther,d)
    }
    for(const f of db.guards){
@@ -417,16 +416,27 @@ function solve(plan,r,scope,partition,profile){
  }
  if(plan.partial){
   const options=[partialTurnSeeds(profile,plan,db,scope.box,r),partialSeeds(plan,db,r)]
-  for(const seeds of options)for(const {paths,grid} of seeds){
+  // A long trial alone tells us nothing about the next seed. Stop only
+  // if even the relaxed, single-net lower bound exceeds the real limit.
+  const tried=new Set()
+  let bound
+  search:for(const seeds of options)for(const {paths,grid} of seeds){
    best=Math.max(best,paths.length)
    if(paths.length!==links.length)continue
    for(const quick of [true,false]){
     const candidate=finish(paths,grid,0,quick)
     if(candidate)return candidate
+    if(lastError instanceof LengthMiss&&lastError.actual>r.targetMil+r.toleranceMil&&!tried.has(lastError.net)){
+     tried.add(lastError.net)
+     const link=links.find(t=>t.net===lastError.net)
+     bound=excessBound(link,r,scope)
+     if(bound)break search
+    }
    }
   }
   const error=new NoInnerPath(plan.lane.channel+'/'+plan.lane.index+' 最多找到 '+best+' / '+links.length+' 条路径，未通过本次补线检查。'+issue)
   if(lastError instanceof LengthMiss)error.lengthMiss=lastError
+  if(bound)error.bound=bound
   throw error
  }
  if(profile)for(const seed of turnSeeds(profile,links,db,scope.box,r,!!partition)){
@@ -587,7 +597,10 @@ export function innerPlan(src,data,sch,avoid=[]){
   if(plan.partial&&e instanceof NoInnerPath&&e.lengthMiss){
    // This separate read-only probe can never authorize a route. Keep the
    // original refusal even if no diagnostic can be extracted.
-   try{e.detour=detourReview(plan,scope,regions[0].local,e.lengthMiss)}
+   try{
+    e.detour=detourReview(plan,scope,regions[0].local,e.lengthMiss)
+    if(e.detour&&e.bound)e.detour.bound=e.bound
+   }
    catch(reason){e.diagnosticFailure=reason.message}
   }
   throw e

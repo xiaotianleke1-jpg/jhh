@@ -22,6 +22,15 @@
       "net": "M_DATA_A3",
       "baseMil": 3087.19779,
       "stepMil": 1,
+      "bound": {
+        "net": "M_DATA_A3",
+        "stepMil": 0.5,
+        "widthMil": 4.2,
+        "gapMil": 4,
+        "lowerMil": 3082.921327,
+        "limitMil": 3078.125871,
+        "excessMil": 4.795456
+      },
       "probes": [
         {
           "net": "M_DATA_A0",

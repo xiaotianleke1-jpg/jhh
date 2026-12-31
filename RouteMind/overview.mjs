@@ -138,10 +138,10 @@ const reports={
  h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
  inner:'bank-review-quad/inner-checked.html',manual:'bank-review-quad-manual/inner-checked.html',
  preview:'bank-review-quad/inner-bank.html',trySingle:'bank-review-single/inner-bank.html',tryTrio:'bank-review-trio/inner-bank.html',
- single:'bank-review-single/inner-checked.html',trio:'bank-review-trio/inner-checked.html',held:'bank-review-blocked/index.html',
- two:'series-review-pair/inner-checked.html',fourHeld:'series-review-four-blocked/inner-detour.html',
- fiveHeld:'series-review-five-blocked/inner-detour.html',sixDone:'series-review-six/inner-checked.html',
- sevenDone:'series-review-seven/inner-checked.html',where:'series-review-blocked/inner-detour.html',
+ single:'bank-review-single/inner-checked.html',trio:'bank-review-trio/inner-checked.html',held:'bound-review-blocked/index.html',
+ two:'series-review-pair/inner-checked.html',fourHeld:'bound-review-four-blocked/inner-detour.html',
+ fiveHeld:'bound-review-five-blocked/inner-detour.html',sixDone:'series-review-six/inner-checked.html',
+ sevenDone:'series-review-seven/inner-checked.html',where:'bound-review-blocked/inner-detour.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
 const demos={accept:'acceptance.html',memory:'memory.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}

@@ -128,7 +128,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const {cases,refused}=memoryEvidence()
   for(const t of cases)for(const u of t.variants)
    console.log('PASS',u.variant,u.count+' 条，最大偏差 '+u.chart.maxDeviationMil+' mil，最大组内极差 '+u.chart.spreadMil+' mil')
-  for(const v of refused)console.log('PASS',v.variant,v.net,'超过上限 '+v.overMil+' mil，无候选')
+  for(const v of refused){
+   const b=v.detour.bound
+   console.log('PASS',v.variant,v.net,'试算超过上限 '+v.overMil+' mil，无候选。当前窗口下界 '+b.lowerMil+' mil，至少超出 '+b.excessMil+' mil')
+  }
   if(!args.length){
    const path=join(workspace(),'memory.html')
    write(path,memoryPage({cases,refused}))

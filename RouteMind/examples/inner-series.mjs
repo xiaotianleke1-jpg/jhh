@@ -39,8 +39,10 @@ function verifyRefusal(item,nets,retained){
  assert.ok(v.reason.startsWith('A/0 最多找到 '+nets.length+' / '+nets.length+' 条路径'))
  assert.match(v.reason,/长度未达要求 M_DATA_A3，当前 3086\.682105 mil，目标 3073\.125871 ± 5 mil$/)
  const {detour:d}=v
- assert.deepEqual(Object.keys(d).sort(),['baseMil','net','probes','stepMil'])
+ assert.deepEqual(Object.keys(d).sort(),['baseMil','bound','net','probes','stepMil'])
  assert.deepEqual([d.net,d.baseMil,d.stepMil],[net(3),3087.19779,1])
+ assert.deepEqual(d.bound,{net:net(3),stepMil:.5,widthMil:4.2,gapMil:4,lowerMil:3082.921327,limitMil:3078.125871,excessMil:4.795456})
+ assert.equal(round(d.bound.lowerMil-d.bound.limitMil),d.bound.excessMil)
  assert.deepEqual(d.probes.map(t=>t.net),retained)
  for(const row of d.probes){
   const [rawMil,segments]=row.net===net(0)?[2999.599811,8]:row.net===net(1)?[3028.143966,9]:[d.baseMil,0]

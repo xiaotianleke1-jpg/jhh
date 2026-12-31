@@ -55,6 +55,11 @@ footer{margin-top:15px}
 </div></header>
 <main>
 <div class="fact"><strong id="over"></strong><p id="refusal"></p></div>
+<section id="bound" hidden>
+<h2>为什么可以提前停止</h2>
+<p id="minimum"></p>
+<p id="conditions" class="muted"></p>
+</section>
 <div class="grid">
 <section>
 <div class="row"><h2>保留走线与复核点</h2><div><button id="all" aria-pressed="true">看全组</button> <button id="near" aria-pressed="false">放大选中点</button></div></div>
@@ -94,6 +99,12 @@ put('title',d.net+' 补线超长，已停止')
 put('context',d.group+' 组 · 内层 ID '+d.layer+' · '+d.from+' → '+d.to+' · 共有 '+d.missing.length+' 条缺线，未生成候选')
 put('over','最后一次试算超出上限 '+f(d.overMil)+' mil')
 put('refusal','路径长度 '+d.lastMil+' mil，推算目标 '+d.targetMil+' ± '+d.toleranceMil+' mil。原有走线和飞线均保留。')
+if(d.bound){
+ const b=d.bound
+ put('minimum','即使只给 '+b.net+' 一条线找路，平面长度也至少为 '+b.lowerMil+' mil。比上限 '+b.limitMil+' mil 至少多 '+b.excessMil+' mil，已停止重复试布。')
+ put('conditions','仅限当前窗口、内层、固定端点和保留线，采用水平、垂直或 45° 走线，线宽 '+b.widthMil+' mil，固定铜间距至少 '+b.gapMil+' mil。下界按 '+b.stepMil+' mil 网格放宽障碍并扣除端点误差，包含固定扇出。请先核对窗口和推算目标，保持锁定线不动。')
+ document.getElementById('bound').hidden=false
+}
 put('method','只对 '+d.net+' 做单线对照，忽略其他缺线之间的竞争。网格步长 '+d.stepMil+' mil。所有保留线都在时，未经端点精调的试算长度为 '+f(d.baseMil)+' mil。下表均与这个值比较。')
 put('source','输入板图 SHA-256　'+d.source+'　·　人工避让区 '+d.avoid.length+' 个')
 for(const p of d.probes){

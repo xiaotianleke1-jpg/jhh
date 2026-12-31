@@ -750,6 +750,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    let next;
    try{next=innerPlan(src,data,schematic,request?.avoid)}
    catch(e){
+    if(e.bound){
+     const {net,lowerMil,limitMil,excessMil}=e.bound;
+     report.notes.push({title:net+' 已停止重复试布',reason:'固定当前窗口、层、端点、保留线及线宽间距时，平面线长至少 '+lowerMil+' mil，比上限 '+limitMil+' mil 多出至少 '+excessMil+' mil。请复核布线范围和等长目标。'});
+    }
     if(e.detour)attempt('超长绕行定位',()=>{
      page('inner-detour.html','定位超长绕行，查看保留线上的复核点',detourPage(e.detour));
      report.detour=detourSummary(e.detour);

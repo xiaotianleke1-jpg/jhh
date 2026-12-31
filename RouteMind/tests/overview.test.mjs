@@ -64,12 +64,12 @@ test('portable start page contains only the shipped examples, local page uses th
  assert.ok(page.includes('href="RESUME.md"')&&page.includes('jhh-resume.cmd'))
  assert.ok(!page.includes('resume-quad-manual-v1'))
  for(const name of ['pair','six','seven'])assert.ok(local.includes('series-review-'+name+'/inner-checked.html'))
- for(const name of ['blocked','four-blocked','five-blocked'])assert.ok(local.includes('series-review-'+name+'/inner-detour.html'))
+ for(const name of ['blocked','four-blocked','five-blocked'])assert.ok(local.includes('bound-review-'+name+'/inner-detour.html'))
  for(const name of ['single','trio','quad']){
   assert.ok(local.includes('replay/bank-review-'+name+'/inner-bank.html'))
   assert.ok(local.includes('replay/bank-review-'+name+'/inner-checked.html'))
  }
- assert.match(local,/bank-review-blocked\/index\.html/)
+ assert.match(local,/bound-review-blocked\/index\.html/)
  assert.match(local,/h610-contacts\/recorded\/index\.html/)
  assert.match(local,/bank-review-quad-manual\/inner-checked\.html/)
  assert.doesNotMatch(local,/h610-contacts\/verified/)

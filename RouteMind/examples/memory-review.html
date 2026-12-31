@@ -45,6 +45,12 @@ section,details{border:1px solid #d2e2e2;border-radius:12px;padding:19px 22px;ba
 #stop{border-left:5px solid #aa571b}
 #stop strong{display:block;font:700 clamp(25px,3.4vw,38px)/1.6 Consolas,monospace;color:#91400c;margin:10px 0}
 #stop p+p{margin-top:10px}
+#limits{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 14px}
+#limits div{flex:1 1 176px;border-top:3px solid #3f847b;background:#eff7f5;padding:10px 13px;font-size:14px}
+#limits div+div{border-color:#c68330;background:#fff8ec}
+#limits div:last-child{border-color:#b55c22}
+#limits b{display:block;font:700 20px/1.4 Consolas,monospace}
+#assumption{font-size:14px;color:#43576a}
 #compare{margin-top:12px}
 #impact{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
 #impact div{flex:1 1 245px;background:#f3f7f8;border-radius:9px;padding:11px 15px}
@@ -85,7 +91,13 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <section id="stop" hidden aria-live="polite">
 <h2 id="blockedTitle"></h2>
 <strong id="over"></strong>
+<div id="limits">
+<div>允许的上限 · mil<b id="limit"></b></div>
+<div>保留原线时至少需要 · mil<b id="minimum"></b></div>
+<div>实际试算 · mil<b id="attempt"></b></div>
+</div>
 <p id="why"></p>
+<p id="assumption"></p>
 <p id="result"></p>
 <div id="impact"></div>
 <p id="probe"></p>
@@ -163,8 +175,13 @@ function showCase(sample,choice=0){
 function showStop(v){
  selectCase(v)
  put('blockedTitle','缺少 '+v.missing.map(n=>n.replace('M_DATA_','')).join('、')+' 时，A3 超长，整次补线停止')
- put('over','超过上限 '+v.overMil.toFixed(3)+' mil')
- put('why',v.net+' 最后一次试算路径长 '+v.lengthMil+' mil，推算目标为 '+v.targetMil+' ± '+v.toleranceMil+' mil，允许上限为 '+(v.targetMil+v.toleranceMil).toFixed(6)+' mil。')
+ const b=v.detour.bound
+ put('over','至少超出 '+b.excessMil+' mil')
+ put('limit',b.limitMil.toFixed(6))
+ put('minimum',b.lowerMil.toFixed(6))
+ put('attempt',v.lengthMil.toFixed(6))
+ put('why','目标为 '+v.targetMil+' ± '+v.toleranceMil+' mil。这一次试算超长 '+v.overMil+' mil。即使让 A3 独占剩余空间，长度下界仍高于上限，因此提前结束搜索。')
+ put('assumption','结论只适用于当前窗口和内层，保持端点、原线、'+b.widthMil+' mil 线宽和 '+b.gapMil+' mil 固定铜间距，限水平、垂直及 45° 走线。下界用 '+b.stepMil+' mil 网格放宽障碍，扣除端点误差并计入固定扇出。实际能走的最短长度可能更长。')
  put('result','未输出候选，未执行重铺。保留原输入的 '+v.ratlines+' 条飞线、'+v.drc.toLocaleString('en-US')+' 项 PCB 报错。')
  $('impact').replaceChildren()
  for(const p of v.detour.probes.filter(t=>t.segments)){
@@ -175,8 +192,9 @@ function showStop(v){
  }
  put('probe','以保留所有原线的单线网格试算 '+v.detour.baseMil.toFixed(3)+' mil 为基准，每次仅在网格中忽略一条保留线。以上变化量不能相加，也不能据此解锁或移动这些线段。')
  const single=v.key==='blocked',next=data.cases.find(t=>t.count===(single?1:6))
+ const other=next.variants[0].chart.groups[0].items.find(t=>t.net===v.net)
  put('lesson',single?'同一组只缺 A6 时能补回，只缺 A3 时没有通过。线数相同，位置不同，结果也会不同。':
-  (v.count===5?'另一副本仅多缺一条 A1。':'另一副本多缺 A1 和 A2。')+'六条线一起规划时通过复检。这个对照只说明保留线的位置会影响搜索，无法据此断言本例无解。')
+  (v.count===5?'另一副本仅多缺一条 A1。':'另一副本多缺 A1 和 A2。')+'六条线一起规划时，A3 复检长度为 '+other.lengthMil+' mil，落在允许范围内。两个副本的可用空间不同，不能直接套用路线。')
  $('compare').replaceChildren(button(single?'对照单独缺 A6 的副本 →':'对照六条缺线的副本 →',()=>{
   showCase(next)
   buttons.get(next).focus()

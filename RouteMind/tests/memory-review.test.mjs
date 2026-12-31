@@ -31,6 +31,9 @@ test('eleven successful summaries and three refusals stay distinct, with no PCB 
  assert.deepEqual(sample.refused.map(t=>t.key),[4,5,'blocked'])
  for(const v of sample.refused){
   assert.equal(v.overMil,8.556234)
+  assert.equal(v.detour.bound.excessMil,4.795456)
+  assert.equal(v.detour.bound.limitMil,v.targetMil+v.toleranceMil)
+  assert.ok(v.detour.bound.lowerMil<v.lengthMil)
   assert.equal(v.detour.probes.length,8-v.count)
   assert.equal(v.detour.probes.reduce((n,p)=>n+p.locked,0),17)
   for(const key of ['variants','artifact','chart','candidate'])assert.ok(!Object.hasOwn(v,key))
@@ -65,6 +68,12 @@ test('reject inconsistent captures before offering the offline viewer',()=>{
   ['-a123456',r=>{r.metrics.stale++;r.metrics.drc[1]++}],
   ['-a0123456',r=>r.metrics.ratlines[3]=1],
   ['-a3456-blocked',r=>r.metrics.detour.probes[0].locked--],
+  ['-a3456-blocked',r=>r.metrics.detour.bound.net='M_DATA_A1'],
+  ['-a3456-blocked',r=>r.metrics.detour.bound.stepMil=1],
+  ['-a3-blocked',r=>r.metrics.detour.bound.excessMil=8.556234],
+  ['-a3-blocked',r=>r.metrics.detour.bound.lowerMil-=.01],
+  ['-a3-blocked',r=>r.metrics.detour.bound.geometry=[]],
+  ['-a23456-blocked',r=>delete r.metrics.detour.bound],
   ['-a23456-blocked',r=>r.metrics.detour.probes[1].shorterMil-=2],
   ['-a23456-blocked',r=>r.metrics.detour.probes[1].xy=[0,0]],
   ['-a3456-blocked',r=>r.metrics.missing.pop()],
@@ -99,7 +108,7 @@ test('self-contained summaries link from the full offline guide, not an isolated
  assert.match(acceptancePage([],true),/href="memory\.html"/)
  assert.doesNotMatch(acceptancePage([]),/href="memory\.html"/)
  for(const name of ['examples/memory-review.html','examples/memory-review.mjs','examples/inner-series.mjs',
-  'skills/routemind/scripts/inner-detour.mjs','skills/routemind/scripts/inner-detour.html',
+  'skills/routemind/scripts/inner-detour.mjs','skills/routemind/scripts/inner-detour.html','skills/routemind/scripts/inner-bound.mjs',
   'skills/routemind/scripts/inner-length.mjs','skills/routemind/scripts/inner-length-view.mjs',
   'skills/routemind/scripts/inner-length-panel.html'])assert.ok(included(name))
  const launch=readFileSync(new URL('../windows.mjs',import.meta.url),'utf8')
@@ -113,6 +122,7 @@ test('the console rechecks all fourteen records without the CAD host and rejects
  assert.equal((r.stdout.match(/^PASS /gm)||[]).length,14)
  assert.equal((r.stdout.match(/无候选/g)||[]).length,3)
  assert.match(r.stdout,/超过上限 8\.556234 mil，无候选/)
+ assert.equal((r.stdout.match(/至少超出 4\.795456 mil/g)||[]).length,3)
  assert.doesNotMatch(r.stdout,/memory\.html|打开线长/)
  assert.equal(run('--apply').status,1)
 })
