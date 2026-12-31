@@ -96,12 +96,28 @@ export function detourSummary(review){
  if(bound){
   const {net,stepMil,widthMil,gapMil,lowerMil,limitMil,excessMil}=bound
   measures.bound={net,stepMil,widthMil,gapMil,lowerMil,limitMil,excessMil}
+  if(review.reduced){
+   const {fixed,ignored,lowerMil,excessMil}=review.reduced
+   const describe=({net,segments})=>({net,segments})
+   measures.reduced={fixed:fixed.map(describe),ignored:ignored.map(describe),lowerMil,excessMil}
+  }
  }
  return {net,baseMil,stepMil,...measures,probes:probes.map(({net,rawMil,shorterMil,hits})=>
   ({net,rawMil,shorterMil,segments:hits.length,locked:hits.filter(t=>t.locked).length}))}
 }
 
+// Same explanation in the native board report and the public example.
+export function retainedExplanation(reduced){
+ if(!reduced)return ''
+ const describe=list=>list.map(t=>t.net.replace(/^M_DATA_/,'')).join('、')+' 共 '+
+  list.reduce((sum,t)=>sum+t.segments,0)+' 段'
+ return '保持 '+describe(reduced.fixed)+' 内层走线不动。即使在计算中同时忽略同组的 '+
+  describe(reduced.ignored)+' 内层走线，仍至少需要 '+reduced.lowerMil+' mil，超出上限至少 '+
+  reduced.excessMil+' mil。只调整这些被忽略的线无法解决超长问题。此结论仅限当前窗口、端点、布线层和规则。板上没有移动或解锁任何走线。'
+}
+
 export function detourPage(review){
  const raw=readFileSync(new URL('./inner-detour.html',import.meta.url),'utf8')
- return raw.replace('/*INPUT*/',()=>JSON.stringify(review).replaceAll('<','\\u003c'))
+ return raw.replace('/*RETAINED*/',()=>retainedExplanation.toString())
+  .replace('/*INPUT*/',()=>JSON.stringify(review).replaceAll('<','\\u003c'))
 }

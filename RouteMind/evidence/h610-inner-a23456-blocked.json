@@ -32,6 +32,26 @@
         "limitMil": 3078.125871,
         "excessMil": 4.795456
       },
+      "reduced": {
+        "fixed": [
+          {
+            "net": "M_DATA_A0",
+            "segments": 28
+          },
+          {
+            "net": "M_DATA_A1",
+            "segments": 61
+          }
+        ],
+        "ignored": [
+          {
+            "net": "M_DATA_A7",
+            "segments": 66
+          }
+        ],
+        "lowerMil": 3082.921327,
+        "excessMil": 4.795456
+      },
       "probes": [
         {
           "net": "M_DATA_A0",

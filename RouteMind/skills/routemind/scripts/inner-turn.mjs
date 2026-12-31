@@ -57,6 +57,85 @@ export function turnPartition(lower,upper,profile,next,r,box){
  return guide([[x,box[1]],[x,first],[x+level-first,level],[corner,level],[landing,end],[box[2],end]])
 }
 
+// A partial byte next to a whole turning byte has no surviving outer
+// track on that side to keep the two fanouts apart. Suggest a continuous
+// divider halfway between the strobe runs, then leave a tuning bay before
+// the staggered connector. None of these segments are candidate copper.
+function parallelTurns(lower,upper,profile,next,x){
+ const {local:r,scope:{box},plan}=lower
+ const pitch=r.pitchMil
+ const middle=(a,b)=>Math.round((a+b)/(2*r.stepMil))*r.stepMil
+ const turn=middle(maxY(profile.stem),maxY(next.stem))
+ const flat=middle(maxY(profile.flat),maxY(next.flat))
+ const end=middle(maxX(profile.flat),maxX(next.flat))
+ const land=middle(Math.max(...plan.links.map(t=>t.pad.center[1])),
+  Math.min(...upper.plan.links.map(t=>t.pad.center[1])))
+ // Leave eleven pitches at the pads and two spans of seven pitches
+ // for the approach. A shorter channel falls back to the original search.
+ const stop=Math.min(...plan.links.map(t=>t.pad.center[0]))-11*pitch
+ const rise=14*pitch,level=land-rise
+ if(!(box[0]<x&&box[1]<turn&&turn<flat&&flat<level&&land<box[3]&&
+  x+flat-turn<end&&end+level-flat<stop-rise&&stop<box[2]))return
+ const points=[[x,box[1]],[x,turn],[x+flat-turn,flat],[end,flat],
+  [end+level-flat,level],[stop-rise,level],[stop,land],[box[2],land]]
+ return points.slice(1).map((b,i)=>block(points[i],b,r.layer))
+}
+
+// At a perpendicular transition, leave two separate temporary edges
+// one track pitch apart. The entering byte must not turn across the last
+// two launches of its neighbour. Retain the original 45-degree slope.
+function separateLaunches(lower,upper,profile,here,above){
+ const {local:r,scope:{box}}=upper
+ const [start,ramp]=here.reserve
+ if(!start||!ramp||start.a[0]!==start.b[0]||start.b[0]!==ramp.a[0]||start.b[1]!==ramp.a[1]||
+  ramp.b[0]<=ramp.a[0]||Math.abs(ramp.b[0]-ramp.a[0]-ramp.b[1]+ramp.a[1])>1e-6)return
+ const snap=v=>Math.round(v/r.stepMil)*r.stepMil
+ const pitch=r.pitchMil
+ const x=snap(Math.min(...lower.plan.links.map(t=>t.at[0]))-pitch/2)
+ const edge=x-Math.ceil((r.widthMil+r.clearanceMil)/r.stepMil)*r.stepMil
+ const corner=[edge,start.b[1]+edge-start.b[0]]
+ const first=Math.max(...upper.plan.links.map(t=>t.at[1]))+pitch
+ const last=snap(maxY(profile.stem)-4*pitch),level=snap(maxY(profile.flat)-5*pitch)
+ if(!(edge>start.a[0]&&edge<ramp.b[0]&&box[0]<x&&box[1]<first&&first<last&&
+  last<level&&level<box[3]&&x+level-last<box[2]))return false
+ here.reserve[0]={...start,a:[edge,start.a[1]],b:corner}
+ here.reserve[1]={...ramp,a:corner}
+ const bend=[x,last]
+ above.reserve.push(block([x,first],bend,r.layer,r.widthMil/2),
+  block(bend,[x+level-last,level],r.layer,r.widthMil/2))
+ return true
+}
+
+// Prefer a protected bend only in a dense mixed bundle with a viable
+// pilot. Clone the reservations so an unsuccessful attempt cannot affect
+// the standard dividers, either unguided order, or the shared length bound.
+export function denseTurnGuides(regions,bends,basic){
+ if(!basic||regions.length<4||regions.some(t=>t.plan.links.length<5))return
+ for(let i=1;i+2<regions.length;i++){
+  const below=regions[i-1],mid=regions[i],upper=regions[i+1],top=regions[i+2]
+  const profile=bends.get(upper.plan)
+  if(!mid.plan.partial||bends.get(mid.plan)||!profile?.flat||top.plan.partial)continue
+  const next=bends.get(top.plan)
+  if(!next?.flat)continue
+  const copy=new Map([...basic].map(([key,t])=>[key,{...t,reserve:t.reserve.slice()}]))
+  const before=copy.get(below.plan),here=copy.get(mid.plan),above=copy.get(upper.plan)
+  if(!before||!here||above?.reserve.length!==1)continue
+  const pilot=pilotEscape(mid,here.reserve)
+  if(!pilot)continue
+  if(upper.plan.partial){
+   const wall=parallelTurns(upper,top,profile,next,above.reserve[0].a[0])
+   if(!wall)continue
+   above.reserve=wall
+   above.preferEscapes=true
+  }else if(!separateLaunches(mid,upper,profile,here,above))continue
+  before.reserve.push(...pilot.passage)
+  here.reserve.push(...pilot.caps)
+  here.preferEscapes=true
+  here.pilot=true
+  return copy
+ }
+}
+
 export function turnOrders(links,pitch=12){
  const row=links.toSorted((a,b)=>b.pad.center[1]-a.pad.center[1])
  const top=row.slice(0,4).reverse(),base=row.slice(4)

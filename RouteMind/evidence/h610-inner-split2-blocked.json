@@ -43,6 +43,42 @@
         "limitMil": 3080.927168,
         "excessMil": 1.994159
       },
+      "reduced": {
+        "fixed": [
+          {
+            "net": "M_DATA_A0",
+            "segments": 28
+          },
+          {
+            "net": "M_DATA_A1",
+            "segments": 61
+          }
+        ],
+        "ignored": [
+          {
+            "net": "M_DATA_A2",
+            "segments": 46
+          },
+          {
+            "net": "M_DATA_A4",
+            "segments": 67
+          },
+          {
+            "net": "M_DATA_A5",
+            "segments": 81
+          },
+          {
+            "net": "M_DATA_A6",
+            "segments": 78
+          },
+          {
+            "net": "M_DATA_A7",
+            "segments": 66
+          }
+        ],
+        "lowerMil": 3082.921327,
+        "excessMil": 1.994159
+      },
       "probes": [
         {
           "net": "M_DATA_A0",

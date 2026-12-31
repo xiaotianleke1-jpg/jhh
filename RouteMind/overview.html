@@ -115,6 +115,8 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <section class="panel">
 <h2>原来八条线，只缺几条怎么办？</h2>
 <p>在同一块 H610 样板的独立副本中保留 A7，依次让 A6 到 A0 缺线。缺 1、2、3、6、7 条时飞线归零，缺 4、5 条时 A3 超出长度上限，程序停止。另一个只缺 A3 的对照也停止。</p>
+<p><strong>从哪条原线开始复核？</strong> 保持 A0、A1 的 89 段内层线不动，在下界计算中忽略其余五条同组原线的 338 段，A3 仍至少超长 4.795456 mil。<a href="{{memory}}#blocked">比较 A3 与不同原线一起缺失时的结果</a>。仅用缺线副本对照，没有解锁原板。</p>
+<!--local--><div class="links"><a href="{{pair03}}">A0 和 A3 补齐后</a><a href="{{pair13}}">A1 和 A3 补齐后</a><a href="{{pair23}}">A2 和 A3 超长定位</a></div><!--end-->
 <p>五线与六线副本的输入只差 A1。保留 A1 时，在当前窗口、内层及走线规则下，A3 至少超长 4.795456 mil，程序提前停止。另一副本连同 A1 一起规划，A3 复检长度为 3071.652668 mil。可在下方对照两份结果和 17 个已锁定的复核段。原板锁定保持不动。</p>
 <p><a href="{{memory}}">对照 {{memoryCount}} 份实测摘要，逐条查看线长偏差 ↗</a>　可切换人工避让前后，或试看更严的偏差范围。</p>
 <!--local--><div class="links"><a href="{{single}}">单线复检</a><a href="{{two}}">双线复检</a><a href="{{trio}}">三线复检</a><a href="{{fourHeld}}">四线定位</a><a href="{{fiveHeld}}">五线定位</a><a href="{{sixDone}}">六线复检</a><a href="{{sevenDone}}">七线复检</a></div>

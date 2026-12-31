@@ -7,11 +7,11 @@ import {laneMap,laneNets} from './lanes.mjs'
 import {boardRules} from './terminals.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
-import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds,escapeSeeds,pilotEscape,reserveNeighbour} from './inner-turn.mjs'
+import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds,escapeSeeds,pilotEscape,reserveNeighbour,denseTurnGuides} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
 import {distributedLanes,groupRoster} from './inner-scattered.mjs'
 import {LengthMiss,detourReview} from './inner-detour.mjs'
-import {fixedCopper,innerGap,fixedWindowCheck} from './inner-bound.mjs'
+import {fixedCopper,innerGap,fixedWindowCheck,retainedBound} from './inner-bound.mjs'
 import {nearestBoxPoint,zoneImpact,slideChoices} from './inner-slide.mjs'
 import {innerLengths} from './inner-length.mjs'
 import {lengthTemplate} from './inner-length-view.mjs'
@@ -527,7 +527,11 @@ function solveBundle(regions,r,shared){
  const attempts=distributed?[{steps:0,order:regions},{steps:0,order:regions.toReversed()}]:
   (movable?[0,-4,4,-2,2]:[0]).map(steps=>({steps,order:regions}))
  const guides=distributed&&partialGuides(regions,bends)
- if(guides)attempts.unshift({steps:0,order:regions,guides})
+ if(guides){
+  attempts.unshift({steps:0,order:regions,guides})
+  const dense=denseTurnGuides(regions,bends,guides)
+  if(dense)attempts.unshift({steps:0,order:regions,guides:dense})
+ }
  let last
  for(const {steps,order,guides} of attempts){
   const tracks=[],occupied=[]
@@ -717,6 +721,9 @@ export function innerPlan(src,data,sch,avoid=[]){
     if(e.detour&&e.bound){
      e.detour.bound=e.bound
      if(multi)e.detour.bundle={byGroup:partial.byGroup,window:scope.box}
+      const link=affected.plan.links.find(t=>t.net===e.detour.net)
+      const reduced=retainedBound(link,affected.local,scope,affected.plan.partial.retained,e.detour.probes)
+      if(reduced)e.detour.reduced=reduced
     }
    }
    catch(reason){e.diagnosticFailure=reason.message}

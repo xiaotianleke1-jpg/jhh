@@ -26,6 +26,8 @@ nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:8p
 .distribution b{font-size:15px;flex:0 0 auto}
 .distribution button{flex:1 1 160px;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:7px 13px}
 .distribution small{display:inline;margin:0}
+#cohort button{flex-basis:122px}
+#a3Note,#retainedTest{padding:10px 14px;border-left:4px solid #bc781e;background:#fff6e7;font-size:15px;margin:12px 0}
 #sameCount{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:#f2f6f7;padding:10px 14px;border-radius:8px;font-size:15px}
 #sameCount span{flex:1 1 310px}
 #sameCount button{font-size:14px;font-weight:600}
@@ -113,8 +115,10 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <p class="caption"><b>同组缺线试验</b>　每次用新副本，保留 A7，从 A6 逐条向 A0 增加缺线。橙色表示程序停止，未输出候选。</p>
 <nav id="cases" aria-label="从一条到七条缺线"></nav>
 <nav id="other" aria-label="单独缺 A3 与整组重布"></nav>
+<nav id="cohort" class="distribution" aria-label="同组另缺一条线时 A3 的结果"><b>A3 还和哪条一起缺？</b></nav>
 <nav id="split" class="distribution" aria-label="跨组局部补线"><b>跨组局部补线</b></nav>
 <nav id="mixed" class="distribution" aria-label="整组与局部缺线同时补"><b>整组与局部混合</b></nav>
+<p id="a3Note" hidden role="status"></p>
 <section id="report">
 <div class="choice"><h2 id="title"></h2><div id="modes" aria-label="选择同一输入上的布线方案"></div></div>
 <p id="condition"></p>
@@ -186,6 +190,7 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 </div>
 <p id="why"></p>
 <p id="assumption"></p>
+<p id="retainedTest" hidden></p>
 <p id="result"></p>
 <div id="impact"></div>
 <p id="probe"></p>
@@ -204,6 +209,7 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <script>
 'use strict'
 const data=/*EVIDENCE*/
+const explainRetained=/*RETAINED*/
 const attachLengths=/*LENGTH_VIEW*/
 const difference=/*PATH_DIFF*/
 const mountReview=/*PATH_VIEW*/
@@ -230,6 +236,16 @@ function selectCase(item){
  $('report').hidden=$('timeline').hidden=!$('stop').hidden
  $('modes').replaceChildren()
  $('contrast').hidden=item.key!=='split2'
+ $('a3Note').hidden=!(item.withNet||item.key==='blocked')
+ if(!$('a3Note').hidden){
+  const alone=data.refused.find(t=>t.key==='blocked')
+  const a3=item.variants?.[0].chart.groups[0].items.find(t=>t.net==='M_DATA_A3')
+  const outcome=a3?'同组还缺 '+item.withNet.slice(7)+' 时，A3 复检线长 '+a3.lengthMil.toFixed(6)+' mil，两条飞线归零。':
+   item.withNet?'同组还缺 '+item.withNet.slice(7)+' 时，仍至少超长 '+item.detour.bound.excessMil+' mil，两条飞线保留。':
+   '在上方选择 A3 和另一条同时缺线的副本，查看能否在保留其余六条的条件下补齐。'
+  put('a3Note','只缺 A3 时，至少超长 '+alone.detour.bound.excessMil+' mil。'+outcome+
+   '各例使用同一推算目标和不同的缺线副本。没有解锁原板或自动扩大修复范围。')
+ }
  steps.show()
  $('sameCount').hidden=true
  $('seeOther').onclick=null
@@ -282,7 +298,7 @@ function showCase(sample,choice=0,against,focusedNet){
   }))
  }
  if(!manual)steps.show(sample,against)
- chart.load(v.chart,focusedNet??v.changed?.[0])
+ chart.load(v.chart,focusedNet??v.changed?.[0]??(sample.withNet?'M_DATA_A3':undefined))
  for(const [k,stage] of ['缺线输入','试布后，重铺前','重铺后','独立重开'].entries()){
   const tr=document.createElement('tr')
   for(const [j,value] of [stage,v.ratlines[k],v.drc[k]].entries()){
@@ -299,6 +315,8 @@ function showStop(v){
  selectCase(v)
  put('blockedTitle','缺少 '+v.missing.map(n=>n.replace('M_DATA_','')).join('、')+' 时，A3 超长，整次补线停止')
  const b=v.detour.bound
+ $('retainedTest').hidden=!v.detour.reduced
+ put('retainedTest',explainRetained(v.detour.reduced))
  put('over','至少超出 '+b.excessMil+' mil')
  put('limit',b.limitMil.toFixed(6))
  put('minimum',b.lowerMil.toFixed(6))
@@ -315,19 +333,22 @@ function showStop(v){
  }
  put('probe','以保留所有原线的单线网格试算 '+v.detour.baseMil.toFixed(3)+' mil 为基准，每次仅在网格中忽略一条保留线。以上变化量不能相加，也不能据此解锁或移动这些线段。')
  const across=!!v.detour.byGroup,single=v.key==='blocked'
- const next=across?data.scattered.find(t=>t.key==='split2'):data.cases.find(t=>t.count===(single?1:6))
+ const next=across?data.scattered.find(t=>t.key==='split2'):
+  v.withNet?data.cases.find(t=>t.withNet==='M_DATA_A0'):data.cases.find(t=>t.count===(single?1:6))
  const other=next.variants[0].chart.groups[0].items.find(t=>t.net===v.net)
  put('lesson',across?'两份输入都缺 A22，另一条分别是 A3 和 A6。A/0 组的目标长度相同。这里按联合窗口计算下界，未计入 A22 的临时路径。上方的复核段只涉及 A/0 组。':
+  v.withNet?'对照同样缺两条的 A0、A3 副本。另一份副本中 A3 的复检线长为 '+other.lengthMil+' mil。两次保留的原线不同。':
   single?'同一组只缺 A6 时能补回，只缺 A3 时没有通过。线数相同，位置不同，结果也会不同。':
   (v.count===5?'另一副本仅多缺一条 A1。':'另一副本多缺 A1 和 A2。')+'六条线一起规划时，A3 复检长度为 '+other.lengthMil+' mil，落在允许范围内。两个副本的可用空间不同，不能直接套用路线。')
- $('compare').replaceChildren(button(across?'对照已补齐 A6、A22 的副本 →':single?'对照单独缺 A6 的副本 →':'对照六条缺线的副本 →',()=>{
+ $('compare').replaceChildren(button(across?'对照已补齐 A6、A22 的副本 →':v.withNet?'对照已补齐 A0、A3 的副本 →':single?'对照单独缺 A6 的副本 →':'对照六条缺线的副本 →',()=>{
   showCase(next)
   buttons.get(next).focus()
  }))
  put('explain','原始输入经过嘉立创检查。定位试算包含固定扇出，未经端点精调、补长及联合复检，因此与最后一次试算值有差别。公开摘要不含坐标。重新运行原生练习后，在检查报告的超长绕行定位页可查具体线段。')
  source(v)
 }
-const samples=[...data.cases,...data.refused.filter(t=>!t.detour.byGroup)]
+const samples=[...data.cases,...data.refused.filter(t=>!t.detour.byGroup)].filter(t=>!t.withNet)
+const partners=data.cases.concat(data.refused).filter(t=>t.withNet)
 const stopped=data.refused.find(t=>t.detour.byGroup)
 function register(item,area){
  const {count}=item,solo=item.key==='blocked',whole=count>=8
@@ -344,6 +365,14 @@ function register(item,area){
 }
 for(let n=1;n<=7;n++)register(samples.find(t=>t.key!=='blocked'&&t.count===n),'cases')
 register(data.refused.find(t=>t.key==='blocked'),'other')
+for(const v of partners){
+ const b=button(v.withNet.slice(7)+' + A3',v.variants?()=>showCase(v):()=>showStop(v))
+ const status=document.createElement('small')
+ status.textContent=v.variants?'已补齐':'超长拦截'
+ if(!v.variants)b.className='denied'
+ b.dataset.exercise=v.key;b.append(status)
+ buttons.set(v,b);$('cohort').append(b)
+}
 for(const sample of data.cases.filter(t=>t.count>=8))register(sample,'other')
 for(const sample of data.scattered){
  const b=button('补 '+sample.count+' 条',()=>showCase(sample))
@@ -365,6 +394,9 @@ $('mixed').hidden=!data.scattered.some(t=>t.parts.includes(8))
 put('totalCases',data.cases.concat(data.scattered).flatMap(t=>t.variants).length+' 份复检摘要和 '+data.refused.length+' 份拦截记录')
 function fromLink(){
  const requested=globalThis.location?.hash?.slice(1)
+ const partner=partners.find(t=>t.key===requested)
+ if(partner)return partner.variants?showCase(partner):showStop(partner)
+ if(requested==='blocked')return showStop(data.refused.find(t=>t.key==='blocked'))
  if(requested===stopped.key)return showStop(stopped)
  if(requested==='quad')return showCase(data.cases.find(t=>t.count===32))
  const manual=requested&&data.scattered.find(t=>t.variants[1]?.variant===requested)

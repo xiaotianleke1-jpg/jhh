@@ -80,6 +80,16 @@ if(subset?.blocked||scattered?.blocked){
  const detour=detourSummary(detail)
  const impacted=detail.probes.filter(t=>t.hits.length)
  assert.deepEqual(impacted.map(t=>[t.net,t.hits.length]),[['M_DATA_A0',8],['M_DATA_A1',9]])
+ const {reduced}=detour
+ assert.deepEqual(reduced.fixed.map(t=>t.net),impacted.map(t=>t.net))
+ assert.deepEqual(reduced.ignored.map(t=>t.net),detail.probes.filter(t=>!t.hits.length).map(t=>t.net))
+ for(const t of reduced.fixed.concat(reduced.ignored)){
+  const tracks=first.p.b.shapes.filter(q=>q.type==='LINE'&&q.layer===15&&q.net===t.net)
+  assert.equal(t.segments,tracks.length)
+  assert.ok(tracks.length&&tracks.every(q=>q.value.locked))
+ }
+ assert.equal(reduced.lowerMil,detail.bound.lowerMil)
+ assert.equal(reduced.excessMil,detail.bound.excessMil)
  for(const item of impacted)for(const t of item.hits){
   const line=first.p.b.items.get(t.id)
   assert.ok(t.locked&&line.value.locked&&line.net===item.net&&line.layer===15)
@@ -97,9 +107,10 @@ if(subset?.blocked||scattered?.blocked){
   assert.equal(report.ratlines,ratlines)
   assert.equal(report.drc,drc)
   assert.deepEqual(report.detour,detour)
+  assert.deepEqual(report.innerBound,detour.bound)
+  assert.ok(!report.bus&&!report.notes.some(t=>t.title==='内存总线规划'))
+  assert.ok(report.notes.some(t=>t.title==='只调整其他同组走线仍会超长'))
   if(scattered){
-   assert.deepEqual(report.innerBound,detour.bound)
-   assert.ok(!report.bus&&!report.notes.some(t=>t.title==='内存总线规划'))
    assert.ok(report.notes.some(t=>t.title==='联合补线整体暂停'&&t.reason.includes('2 条飞线均保留')))
   }
   assert.ok(report.notes.some(t=>t.reason.includes(String(detour.bound.excessMil))))
@@ -175,6 +186,12 @@ if(subset){
  assert.deepEqual(report.partial.retained.map(t=>t.net),members.filter(n=>!names.includes(n)))
  assert.equal(report.group,'A/0')
  assert.equal(report.timing.peers.length,7)
+ if(subset.withNet){
+  assert.deepEqual(report.partial.routed,[subset.withNet,'M_DATA_A3'])
+  assert.equal(report.hash,subset.candidate)
+  assert.equal(report.stale,subset.stale)
+  assert.equal(innerLengths(report).maxDeviationMil,subset.deviation)
+ }
  assert.equal(report.files,21)
  assert.equal(report.plots.find(t=>t.layer===15).added,report.lines)
 }

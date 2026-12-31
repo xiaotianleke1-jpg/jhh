@@ -753,8 +753,8 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    catch(e){
     if(e.bound){
      const {net,lowerMil,limitMil,excessMil}=e.bound;
+     report.innerBound={...e.bound};
      if(part){
-      report.innerBound={...e.bound};
       report.notes.push({title:'联合补线整体暂停',reason:report.ratlines+' 条飞线均保留。仅用原板固定障碍核算联合窗口，已排除其他组的试布线和临时预留通道。'});
      }
      report.notes.push({title:net+' 已停止重复试布',reason:'固定当前窗口、层、端点、保留线及线宽间距时，平面线长至少 '+lowerMil+' mil，比上限 '+limitMil+' mil 多出至少 '+excessMil+' mil。请复核布线范围和等长目标。'});
@@ -762,6 +762,9 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     if(e.detour)attempt('超长绕行定位',()=>{
      page('inner-detour.html','定位超长绕行，查看保留线上的复核点',detourPage(e.detour));
      report.detour=detourSummary(e.detour);
+     const reduced=report.detour.reduced;
+     if(reduced)report.notes.push({title:'只调整其他同组走线仍会超长',
+      reason:'固定 '+reduced.fixed.map(t=>t.net).join('、')+' 及当前窗口等条件，仅在下界计算中同时忽略同组另外 '+reduced.ignored.length+' 条原线的内层线段，仍至少超长 '+reduced.excessMil+' mil。未移动或解锁任何走线。'});
     });
     if(e.diagnosticFailure)report.notes.push({title:'超长绕行定位',reason:String(e.diagnosticFailure).slice(0,200)});
     throw e;

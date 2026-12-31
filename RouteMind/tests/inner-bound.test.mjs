@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {excessBound,relaxedLength,fixedCopper,fixedWindowCheck} from '../skills/routemind/scripts/inner-bound.mjs'
+import {excessBound,relaxedLength,fixedCopper,fixedWindowCheck,retainedBound} from '../skills/routemind/scripts/inner-bound.mjs'
 import {innerClearance} from '../skills/routemind/scripts/inner-bank.mjs'
 import {length} from '../skills/routemind/scripts/bus-length.mjs'
 import {lineDistance} from '../skills/routemind/scripts/copper.mjs'
@@ -45,6 +45,47 @@ test('only exact clearance obstacles can strengthen the lower bound',()=>{
  assert.equal(excessBound(undefined,rules,hot),undefined)
  const summary=detourSummary({net,baseMil:0,stepMil:1,probes:[],bound:{...b,geometry:[fixed],id:'private'}})
  assert.deepEqual(summary.bound,b)
+})
+
+test('a second lower bound omits all unflagged tracks together, not just the highlighted segments',()=>{
+ const line=(name,x,lo,hi)=>({...copper([x,lo],[x,hi],2,name),type:'LINE'})
+ const items=[line('watch',20,-8,8),line('watch',20,10,11),line('other',10,12,15),line('more',8,-13,-11)]
+ const scope=scopeFor(items)
+ const t=link([0,0],[38,0])
+ const retained=['watch','other','more'].map(net=>({net}))
+ const probes=retained.map(({net},i)=>({net,hits:i?[]:[{id:'private'}]}))
+ const copy=structuredClone({scope,retained,probes})
+ const b=retainedBound(t,rules,scope,retained,probes)
+ const full=excessBound(t,rules,scopeFor(items.slice(0,2)))
+ assert.deepEqual(b,{fixed:[{net:'watch',segments:2}],ignored:[{net:'other',segments:1},{net:'more',segments:1}],
+  lowerMil:full.lowerMil,excessMil:full.excessMil})
+ assert.deepEqual(retainedBound(t,rules,scope,retained,probes.toReversed()),b)
+ assert.deepEqual({scope,retained,probes},copy)
+ const clean=detourSummary({net,probes:[],bound:full,reduced:{...b,path:[0],fixed:[{...b.fixed[0],id:'private'}]}})
+ assert.deepEqual(clean.reduced,b)
+ assert.ok(!JSON.stringify(clean).includes('private'))
+ // The unflagged via remains binding, even though its trace was relaxed.
+ const noWall=scopeFor([line('watch',2,12,14),...items.slice(2)])
+ assert.equal(retainedBound(t,rules,noWall,retained,probes),undefined)
+ const via={...copper([20,0],[20,0],5,'other'),via:true,layer:1}
+ noWall.db.shapes.push(via)
+ const kept=retainedBound(t,rules,noWall,retained,probes)
+ assert.equal(kept.lowerMil,excessBound(t,rules,scopeFor([via])).lowerMil)
+})
+
+test('no retained-line explanation if a network is missing, unnamed or the relaxed check is inconclusive',()=>{
+ const retained=[{net:'watch'},{net:'another'}]
+ const scope=scopeFor(retained.map(({net},i)=>({...copper([18+i,-8],[18+i,8],2,net),type:'LINE'})))
+ const hot={net:'watch',hits:[{}]},cold={net:'another',hits:[]}
+ const check=(p,r=rules,s=scope)=>retainedBound(link([0,0],[38,0]),r,s,retained,p)
+ assert.ok(check([hot,cold]))
+ for(const p of [[],[hot],[hot,hot],[hot,{net:'unknown',hits:[]}],[hot,{...cold,hits:[{}]}],[{...hot,hits:[]},cold]]){
+  assert.equal(check(p),undefined)
+ }
+ assert.equal(check([hot,cold],{...rules,targetMil:100}),undefined)
+ assert.equal(check([hot,cold],rules,scopeFor(scope.db.shapes.slice(0,1))),undefined)
+ assert.equal(retainedBound(link([0,0],[38,0]),rules,scope,[{net:''},retained[1]],[{...hot,net:''},cold]),undefined)
+ assert.equal(check([hot,cold],rules,{...scope,box:[-5000,-5000,5000,5000]}),undefined)
 })
 
 test('shared checks ignore provisional neighbours, local windows and unrelated targets',()=>{

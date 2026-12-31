@@ -141,10 +141,12 @@ const reports={
  h610:'h610-nested/verified/checked/nested-checked.html',stop:'h610-contacts/recorded/index.html',
  inner:'bank-review-quad/inner-checked.html',manual:'bank-review-quad-manual/inner-checked.html',
  preview:'bank-review-quad/inner-bank.html',trySingle:'bank-review-single/inner-bank.html',tryTrio:'bank-review-trio/inner-bank.html',
- single:'bank-review-single/inner-checked.html',trio:'bank-review-trio/inner-checked.html',held:'bound-review-blocked/index.html',
- two:'series-review-pair/inner-checked.html',fourHeld:'bound-review-four-blocked/inner-detour.html',
- fiveHeld:'bound-review-five-blocked/inner-detour.html',sixDone:'series-review-six/inner-checked.html',
- sevenDone:'series-review-seven/inner-checked.html',where:'bound-review-blocked/inner-detour.html',
+ single:'bank-review-single/inner-checked.html',trio:'bank-review-trio/inner-checked.html',held:'h610-blocked-net-review/blocked/index.html',
+ two:'series-review-pair/inner-checked.html',fourHeld:'h610-blocked-net-review/four-blocked/inner-detour.html',
+ fiveHeld:'h610-blocked-net-review/five-blocked/inner-detour.html',sixDone:'series-review-six/inner-checked.html',
+ sevenDone:'series-review-seven/inner-checked.html',where:'h610-blocked-net-review/blocked/inner-detour.html',
+ pair03:'relief-review-a03/inner-checked.html',pair13:'relief-review-a13/inner-checked.html',
+ pair23:'h610-blocked-net-review/pair23-blocked/inner-detour.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
 const demos={accept:'acceptance.html',memory:'memory.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
@@ -165,7 +167,7 @@ export function overview(commit,local=false){
  const summary=checkpoints()
  const split=scatteredRecords(aggregate,aggregate('h610-inner-a0123'))
  names.memoryCount=memoryCount
- names.splitStop=local?'replay/scattered-review-2-blocked/inner-detour.html':names.memory+'#'+crossStop.key
+ names.splitStop=local?'replay/h610-blocked-net-review/split2-blocked/inner-detour.html':names.memory+'#'+crossStop.key
  names.splitManual=names.memory+'#'+manualSample.key
  names.splitPreview='replay/scattered-review-28-v2/inner-bank.html'
  names.splitChecked='replay/scattered-review-28-manual-v2/inner-checked.html'
@@ -192,7 +194,8 @@ export function writeOverview(dest,commit,local=false){
  const links=[...page.matchAll(/href="([^"#][^"]*)"/g)].map(m=>m[1])
  for(const link of links){
   const [file,fragment,...extra]=link.split('#')
-  if(fragment!==undefined)assert.ok(file===(local?'packages/jhh-windows-x64-'+commit.slice(0,10)+'/demo/memory.html':'demo/memory.html')&&scatteredRecordsByKey.has(fragment)&&!extra.length)
+  if(fragment!==undefined)assert.ok(file===(local?'packages/jhh-windows-x64-'+commit.slice(0,10)+'/demo/memory.html':'demo/memory.html')&&
+   (scatteredRecordsByKey.has(fragment)||fragment==='blocked')&&!extra.length)
   const path=resolve(base,file)
   assert.ok(path.startsWith(base+sep),'Unexpected path '+link)
   assert.ok(statSync(path).isFile(),link)

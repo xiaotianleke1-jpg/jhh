@@ -12,9 +12,10 @@ import {offsetReading,mountOffset} from './inner-offset.mjs'
 import {bindVertices,pathDifference,mountPathReview,publicDifference} from './inner-vertices.mjs'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
 import {lengthTemplate} from '../skills/routemind/scripts/inner-length-view.mjs'
+import {retainedExplanation} from '../skills/routemind/scripts/inner-detour.mjs'
 
 const trials=[
- ...[...subsetSamples].filter(([,t])=>!t.blocked).map(([count,t])=>[count,t.file,t.removed,t.numbers,[t.variant]]),
+ ...[...subsetSamples.values()].filter(t=>!t.blocked).map(t=>[t.numbers.length,t.file,t.removed,t.numbers,[t.variant],t.withNet]),
  [8,'h610-inner',1072,[2],['automatic','manual']],
  [16,'h610-inner-a23',1799,[2,3],['multi','multi-manual']],
  [32,'h610-inner-a0123',2718,[0,1,2,3],['quad','quad-manual']]
@@ -53,12 +54,12 @@ export function memoryEvidence(read=aggregate){
  }
  checkpoints(lookup)
  const ref=lookup('h610-inner-a0123')
- const cases=trials.map(([count,key,cut,slots,types])=>{
+ const cases=trials.map(([count,key,cut,slots,types,withNet])=>{
   const files=types.map((_,i)=>key+(i?'-manual':''))
   const logs=files.map(lookup)
   const variants=logs.map((r,i)=>({...inspect(r,ref,types[i],count,cut,slots,i===1),file:files[i]+'.json'}))
   if(variants.length===2)compareTrials(...variants,...logs)
-  return {count,cut,variants}
+  return {count,cut,variants,...withNet?{key:types[0],withNet}:{}}
  })
  const scattered=scatteredRecords(lookup,ref)
  for(const item of scattered){
@@ -83,7 +84,7 @@ export function memoryEvidence(read=aggregate){
   assert.equal(toleranceMil,5)
   const overMil=round(lengthMil-targetMil-toleranceMil)
   assert.equal(overMil,paired?5.754937:8.556234)
-  return {key,variant:sample.variant??sample.key,count:sample.numbers.length,lengthMil,targetMil,toleranceMil,overMil,source:v.source,
+  return {key,variant:sample.variant??sample.key,count:sample.numbers.length,withNet:sample.withNet,lengthMil,targetMil,toleranceMil,overMil,source:v.source,
    net:v.detour.net,missing:v.missing,ratlines:v.ratlines,drc:v.drc,detour:v.detour,file:sample.file+'.json'}
  })
  const inputs=[...cases.concat(scattered).map(t=>t.variants[0].source),...refused.map(t=>t.source)]
@@ -94,6 +95,7 @@ export function memoryEvidence(read=aggregate){
 export function memoryPage(data){
  const page=readFileSync(new URL('memory-review.html',import.meta.url),'utf8')
  return lengthTemplate(page)
+  .replace('/*RETAINED*/',()=>retainedExplanation.toString())
   .replace('/*PATH_DIFF*/',()=>pathDifference.toString())
   .replace('/*PATH_VIEW*/',()=>mountPathReview.toString())
   .replace('/*OFFSET_CHECK*/',()=>offsetReading.toString()).replace('/*OFFSET_VIEW*/',()=>mountOffset.toString())

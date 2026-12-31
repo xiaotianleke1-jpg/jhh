@@ -122,6 +122,32 @@ export function excessBound(link,r,scope){
  return {net:link.net,stepMil:value.stepMil,widthMil,gapMil:innerGap,lowerMil,limitMil,excessMil}
 }
 
+// Ask a strictly easier question after a proved length refusal. Ignore
+// all the other retained data tracks of this byte together, keeping the
+// complete networks implicated by the probes. Only suppress LINEs on
+// this layer in the relaxed calculation. Never edit the planner's map.
+export function retainedBound(link,r,shared,retained,probes){
+ const names=retained.map(t=>t.net),all=new Set(names)
+ if(!link||all.has(link.net)||all.size!==names.length||names.some(n=>typeof n!=='string'||!n)||
+  names.length>7||names.length<2||
+  probes.length!==all.size||new Set(probes.map(t=>t.net)).size!==all.size||
+  probes.some(t=>!all.has(t.net)))return
+ const focus=new Set(probes.filter(t=>t.hits.length).map(t=>t.net))
+ if(!focus.size||focus.size===all.size)return
+ const lines=new Map(names.map(n=>[n,0]))
+ const shapes=shared.db.shapes.filter(t=>{
+  if(t.type!=='LINE'||t.via||t.layer!==r.layer||!all.has(t.net))return true
+  lines.set(t.net,lines.get(t.net)+1)
+  return focus.has(t.net)
+ })
+ if(names.some(n=>!lines.get(n)))return
+ const value=excessBound(link,r,{...shared,db:{...shared.db,shapes}})
+ if(!value)return
+ const describe=net=>({net,segments:lines.get(net)})
+ return {fixed:names.filter(n=>focus.has(n)).map(describe),ignored:names.filter(n=>!focus.has(n)).map(describe),
+  lowerMil:value.lowerMil,excessMil:value.excessMil}
+}
+
 // Bind a single optional proof to a network for this entire solve. The
 // caller supplies the common acceptance window BEFORE trying any
 // group order. Temporary reservations, new wires and smaller search boxes

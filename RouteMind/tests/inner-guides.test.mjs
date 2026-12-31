@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {innerPartition,partialGuides} from '../skills/routemind/scripts/inner-bank.mjs'
-import {pilotEscape,reserveNeighbour,escapeSeeds,turnProfile} from '../skills/routemind/scripts/inner-turn.mjs'
+import {pilotEscape,reserveNeighbour,escapeSeeds,turnProfile,denseTurnGuides} from '../skills/routemind/scripts/inner-turn.mjs'
 import {lineDistance} from '../skills/routemind/scripts/copper.mjs'
 
 const local={layer:15,widthMil:4,clearanceMil:4.05,padGapMil:4.15,edgeMil:12,
@@ -33,6 +33,94 @@ function fixture(dx=0,dy=0,rename=''){
  const bends=new Map(regions.map(t=>[t.plan,turnProfile(t.plan,t.scope.db,local)]))
  return {bottom,middle,top,regions,bends}
 }
+
+function crowded(whole=false,dx=0,dy=0,label=''){
+ const f=fixture(dx,dy,label)
+ const {top,regions,bends}=f
+ const p=(x,y)=>[x+dx,y+dy]
+ const pin=(name,x,y,Y)=>{
+  const at=p(x,y),pad=p(700,Y)
+  return {at,path:[at],net:name+label,drill:{r:3},pad:{center:pad,a:pad,b:pad,r:4}}
+ }
+ const strobe=(a,b,net)=>({a:p(...a),b:p(...b),net:net+label,r:2,layer:15})
+ top.scope.box=[...p(-500,-300),...p(885,950)]
+ for(const link of top.plan.links){link.at[1]-=40;link.at[0]=dx-48}
+ if(whole){
+  top.plan.partial=undefined
+  for(const v of [-60,-20,0])top.plan.links.push(pin('extra'+v,-48,v,440+v))
+  top.plan.lane.data=top.plan.links.map(t=>t.net)
+  top.scope.db.shapes=top.scope.db.shapes.filter(t=>t.net!=='tD'+label)
+ }
+ bends.set(top.plan,turnProfile(top.plan,top.scope.db,local))
+ const links=Array.from({length:8},(_,i)=>pin('high'+i,-350,-70+i*20,760+i*26))
+ const lane={data:links.map(t=>t.net),strobe:['P2'+label,'N2'+label]}
+ const plan={lane,links,connector:{pads:[]}}
+ const shapes=[strobe([-330,-5],[-330,280],'P2'),strobe([-318,-5],[-318,280],'N2'),strobe([-80,360],[100,360],'N2')]
+ const scope={db:{shapes,features:[],guards:[],arcs:[]},box:[...p(-580,-300),...p(885,1150)]}
+ regions.push({plan,scope,local})
+ bends.set(plan,turnProfile(plan,scope.db,local))
+ const basic=partialGuides(regions,bends)
+ return {...f,basic}
+}
+
+test('a dense partial byte before a complete turn leaves a continuous guide from via column to connector',()=>{
+ function check(dx,dy,label){
+  const {top,bottom,middle,regions,bends,basic}=crowded(false,dx,dy,label)
+  const input=structuredClone(regions),old=structuredClone([...basic.values()])
+  const guide=denseTurnGuides(regions,bends,basic)
+  assert.ok(guide?.get(middle.plan).pilot)
+  assert.ok(guide.get(bottom.plan).reserve.length>basic.get(bottom.plan).reserve.length)
+  const wall=guide.get(top.plan)
+  assert.equal(wall.preferEscapes,true)
+  assert.equal(wall.reserve.length,7)
+  assert.equal(wall.reserve[0].a[1],top.scope.box[1])
+  assert.equal(wall.reserve.at(-1).b[0],top.scope.box[2])
+  for(const [i,t] of wall.reserve.entries()){
+   if(i)assert.deepEqual(t.a,wall.reserve[i-1].b)
+   assert.ok(!t.net&&t.r===0&&t.layer===local.layer)
+   const x=t.b[0]-t.a[0],y=t.b[1]-t.a[1]
+   assert.ok(x>=0&&y>=0&&x+y>0&&(!x||!y||x===y))
+  }
+  assert.deepEqual(regions,input)
+  assert.deepEqual([...basic.values()],old)
+  return wall.reserve.map(t=>t.b.map((v,i)=>v-(i?dy:dx)))
+ }
+ assert.deepEqual(check(0,0,''),check(120,-190,'new'))
+})
+
+test('a full byte after a perpendicular entry gets a separate temporary edge without moving original copper',()=>{
+ const {top,middle,regions,bends,basic}=crowded(true)
+ const snapshot=structuredClone(regions),old=structuredClone([...basic.values()])
+ const guide=denseTurnGuides(regions,bends,basic)
+ assert.ok(guide)
+ const incoming=guide.get(middle.plan).reserve,entry=guide.get(top.plan).reserve
+ assert.equal(entry.length,3)
+ assert.equal(entry[1].r,local.widthMil/2)
+ assert.deepEqual(entry[1].b,entry[2].a)
+ assert.deepEqual(incoming[0].b,incoming[1].a)
+ assert.ok(incoming[0].a[0]>basic.get(middle.plan).reserve[0].a[0])
+ assert.equal(entry[1].a[0]-incoming[0].a[0],Math.ceil(local.widthMil+local.clearanceMil))
+ assert.deepEqual(regions,snapshot)
+ assert.deepEqual([...basic.values()],old)
+})
+
+test('a dense mixed attempt requires a usable pilot and space for both bends',()=>{
+ for(const change of [
+  t=>t.middle.scope.db.shapes.pop(),
+  t=>t.top.plan.links.pop(),
+  t=>t.bends.delete(t.regions.at(-1).plan),
+  t=>{t.regions.at(-1).plan.partial=true},
+  t=>{t.top.plan.links[0].pad.center[0]=350},
+  t=>{t.top.scope.box[3]=450}
+ ]){
+  const f=crowded()
+  change(f)
+  assert.equal(denseTurnGuides(f.regions,f.bends,f.basic),undefined)
+ }
+ const f=crowded(true)
+ f.basic.get(f.middle.plan).reserve[1].b[1]++
+ assert.equal(denseTurnGuides(f.regions,f.bends,f.basic),undefined)
+})
 
 test('dense groups reserve a path only for the adjacent escape and derive their geometry after translation',()=>{
  const result=(dx,dy,label)=>{

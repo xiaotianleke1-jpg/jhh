@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 import {aggregate} from '../overview.mjs'
 import {memoryEvidence,memoryPage} from '../examples/memory-review.mjs'
+import {memoryCount} from '../examples/inner-record.mjs'
 import {offsetReading,mountOffset} from '../examples/inner-offset.mjs'
 import {acceptancePage} from '../examples/acceptance.mjs'
 import {innerPage} from '../skills/routemind/scripts/inner-bank.mjs'
@@ -13,8 +14,10 @@ import {included} from '../windows.mjs'
 
 const sample=memoryEvidence()
 test('single-byte and multi-byte refusals stay distinct, with no PCB in the public view',()=>{
- assert.deepEqual(sample.cases.map(t=>t.count),[1,2,3,6,7,8,16,32])
- assert.equal(sample.cases.flatMap(t=>t.variants).length,11)
+ const original=sample.cases.filter(t=>!t.withNet)
+ assert.deepEqual(original.map(t=>t.count),[1,2,3,6,7,8,16,32])
+ assert.equal(original.flatMap(t=>t.variants).length,11)
+ assert.equal(sample.cases.concat(sample.scattered).flatMap(t=>t.variants).length+sample.refused.length,memoryCount)
  for(const item of sample.cases){
   const [a,b]=item.variants
   assert.deepEqual(a.ratlines,[item.count,0,0,0])
@@ -29,7 +32,7 @@ test('single-byte and multi-byte refusals stay distinct, with no PCB in the publ
  assert.deepEqual(manual.changed,['M_DATA_A6'])
  assert.equal(manual.chart.groups[0].items[6].changeMil,1.656854)
  assert.equal(manual.gapMil,13.9)
- assert.deepEqual(sample.refused.map(t=>t.key),[4,5,'blocked','split2-blocked'])
+ assert.deepEqual(sample.refused.map(t=>t.key),[4,5,'blocked','pair23-blocked','split2-blocked'])
  for(const v of sample.refused){
   const across=v.key==='split2-blocked'
   assert.equal(v.overMil,across?5.754937:8.556234)
@@ -41,6 +44,40 @@ test('single-byte and multi-byte refusals stay distinct, with no PCB in the publ
   for(const key of ['variants','artifact','chart','candidate'])assert.ok(!Object.hasOwn(v,key))
  }
  assert.doesNotMatch(JSON.stringify(sample),/"(?:shapes|jobs|path|fanout|points|raw|context)"|\.epcb2/i)
+})
+test('the retained-line test keeps whole networks, even where only a few segments were highlighted',()=>{
+ for(const v of sample.refused){
+  const {reduced,bound,probes}=v.detour
+  assert.deepEqual(reduced.fixed,[{net:'M_DATA_A0',segments:28},{net:'M_DATA_A1',segments:61}])
+  assert.deepEqual(reduced.ignored.map(t=>t.net),probes.filter(t=>!t.segments).map(t=>t.net))
+  assert.equal(reduced.excessMil,bound.excessMil)
+  assert.equal(reduced.lowerMil,bound.lowerMil)
+ }
+ const single=sample.refused.find(v=>v.key==='blocked')
+ assert.equal(single.detour.reduced.ignored.reduce((s,t)=>s+t.segments,0),338)
+ const pair=sample.refused.find(v=>v.withNet)
+ assert.deepEqual(pair.missing,['M_DATA_A2','M_DATA_A3'])
+ assert.deepEqual([pair.ratlines,pair.drc,pair.detour.reduced.ignored.length],[2,1068,4])
+ const [v]=sample.cases.find(s=>s.key==='pair03').variants
+ assert.deepEqual(v.ratlines,[2,0,0,0])
+ assert.deepEqual(v.drc,[1068,1074,1064,1064])
+ assert.equal(v.chart.groups[0].targetMil,pair.targetMil)
+ const fresh=v.chart.groups[0].items.filter(t=>!t.retained)
+ assert.deepEqual(fresh.map(t=>[t.net,t.lengthMil]),[['M_DATA_A0',3072.66108],['M_DATA_A3',3071.510532]])
+ assert.notEqual(pair.source,v.source)
+ const partners=sample.cases.filter(t=>t.withNet)
+ assert.deepEqual(partners.map(t=>t.key),['pair03','pair13'])
+ const [alt]=partners[1].variants
+ assert.deepEqual(alt.drc,[1068,1069,1064,1064])
+ assert.deepEqual(alt.ratlines,[2,0,0,0])
+ assert.equal(new Set([single.source,pair.source,v.source,alt.source]).size,4)
+ assert.equal(alt.chart.groups[0].targetMil,pair.targetMil)
+ assert.deepEqual(alt.chart.groups[0].items.filter(t=>!t.retained).map(t=>[t.net,t.lengthMil]),
+  [['M_DATA_A1',3072.914991],['M_DATA_A3',3071.468901]])
+ for(const x of [v,alt]){
+  assert.equal(x.chart.groups[0].items.filter(t=>t.retained).length,6)
+  assert.equal(x.unchanged,158)
+ }
 })
 test('the same A22 open and same target give different outcomes when A3 replaces A6',()=>{
  const [ok]=sample.scattered.find(t=>t.key==='split2').variants
@@ -141,7 +178,7 @@ test('the slider marks only the actual result as checked and resets when returni
  assert.equal(get('offsetDemo').hidden,false)
 })
 test('the one-to-seven series keeps A7 fixed, starts at A6 and changes exactly one net at a time',()=>{
- const items=[...sample.cases,...sample.refused.filter(t=>!t.detour.byGroup)]
+ const items=[...sample.cases,...sample.refused.filter(t=>!t.detour.byGroup)].filter(t=>!t.withNet)
  for(let n=1;n<=7;n++){
   const entries=items.filter(t=>t.count===n&&t.key!=='blocked')
   assert.equal(entries.length,1)
@@ -209,6 +246,15 @@ test('two different 16-wire inputs have eleven common nets and different referen
 })
 test('reject inconsistent captures before offering the offline viewer',()=>{
  const mutations=[
+  ['-a3-blocked',r=>r.metrics.detour.reduced.fixed[0].segments=8],
+  ['-a3456-blocked',r=>r.metrics.detour.reduced.ignored.reverse()],
+  ['-split2-blocked',r=>r.metrics.detour.reduced.excessMil=4.795456],
+  ['-pair23-blocked',r=>r.metrics.detour.reduced.ignored.pop()],
+  ['-pair03',r=>r.metrics.hash='a'.repeat(64)],
+  ['-pair03',r=>r.paths[1].dest='DIMMA1.333'],
+  ['-pair13',r=>r.metrics.partial.retained[0].net='M_DATA_A1'],
+  ['-pair13',r=>r.metrics.timing.peers[1].offsetMil+=.5],
+  ['-pair13',r=>r.metrics.timing.peers[2].group='A/2'],
   ['',r=>r.metrics.drc[1]++],
   ['-manual',r=>r.metrics.controlSha256='f'.repeat(64)],
   ['-a23',r=>r.metrics.plots[0].added++],
@@ -294,13 +340,13 @@ test('the console rechecks every published exercise without the CAD host and rej
   {windowsHide:true,encoding:'utf8'})
  const r=run('--check')
  assert.equal(r.status,0,r.stderr)
- assert.equal((r.stdout.match(/^PASS /gm)||[]).length,16+sample.scattered.length)
+ assert.equal((r.stdout.match(/^PASS /gm)||[]).length,memoryCount)
  assert.match(r.stdout,/PASS split28-manual 28 条，最大偏差 4\.693882 mil/)
  assert.match(r.stdout,/PASS split12 12 条，最大偏差 1\.411126 mil/)
- assert.equal((r.stdout.match(/无候选/g)||[]).length,4)
+ assert.equal((r.stdout.match(/无候选/g)||[]).length,5)
  assert.match(r.stdout,/PASS split2-blocked M_DATA_A3 .*至少超出 1\.994159 mil/)
  assert.match(r.stdout,/超过上限 8\.556234 mil，无候选/)
- assert.equal((r.stdout.match(/至少超出 4\.795456 mil/g)||[]).length,3)
+ assert.equal((r.stdout.match(/至少超出 4\.795456 mil/g)||[]).length,4)
  assert.doesNotMatch(r.stdout,/memory\.html|打开线长/)
  assert.equal(run('--apply').status,1)
 })

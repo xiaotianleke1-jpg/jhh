@@ -58,6 +58,7 @@ footer{margin-top:15px}
 <section id="bound" hidden>
 <h2>为什么可以提前停止</h2>
 <p id="minimum"></p>
+<p id="reduced" hidden></p>
 <p id="conditions" class="muted"></p>
 <p id="joint" hidden></p>
 </section>
@@ -106,6 +107,11 @@ if(d.bound){
  put('minimum','即使只给 '+b.net+' 一条线找路，平面长度也至少为 '+b.lowerMil+' mil。比上限 '+b.limitMil+' mil 至少多 '+b.excessMil+' mil，已停止重复试布。')
  put('conditions','仅限当前窗口、内层、固定端点和保留线，采用水平、垂直或 45° 走线，线宽 '+b.widthMil+' mil，固定铜间距至少 '+b.gapMil+' mil。下界按 '+b.stepMil+' mil 网格放宽障碍并扣除端点误差，包含固定扇出。请先核对窗口和推算目标，保持锁定线不动。')
  document.getElementById('bound').hidden=false
+ if(d.reduced){
+  const explain=/*RETAINED*/
+  put('reduced',explain(d.reduced))
+  $('reduced').hidden=false
+ }
  if(d.bundle){
   const {byGroup,window:[x,y,X,Y]}=d.bundle
   const names=byGroup.flatMap(t=>t.routed)
