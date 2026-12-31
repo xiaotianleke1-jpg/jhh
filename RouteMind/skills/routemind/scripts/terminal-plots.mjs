@@ -119,12 +119,35 @@ export function matchTracks(before,after,expected){
   if(known.get(k))known.set(k,known.get(k)-1);else added.push(t);
  }
  check([...known.values()].every(v=>v===0)&&added.length===expected.length,'原有走线曝光改变或新增数量不符');
- const point=(xy,v)=>near(xy,v.map(n=>n/2540));
+ // Index both orientations. The bucket is much wider than the 0.001
+ // mil comparison window. Neighbour lookups keep boundary matches.
+ // Index by occurrence, never object identity: duplicate strokes count.
+ const bins=new Map(),active=new Set(),key=(x,y)=>x+','+y;
+ const point=v=>v.map(n=>n/2540);
+ const strokes=added.map((t,i)=>{
+  const a=point(t.at),b=point(t.to);
+  for(const [x,y] of [a,b]){
+   const p=key(Math.floor(x),Math.floor(y));
+   if(!bins.has(p))bins.set(p,[]);
+   bins.get(p).push(i);
+  }
+  active.add(i);
+  return {a,b,width:t.tool/.0254,arc:t.arc};
+ });
  for(const e of expected){
-  const hits=added.filter(t=>!t.arc&&Math.abs(t.tool/.0254-e.width)<.001&&
-   (point(e.a,t.at)&&point(e.b,t.to)||point(e.a,t.to)&&point(e.b,t.at)));
-  check(hits.length===1,'新增走线的铜层、宽度或位置不符');
-  added.splice(added.indexOf(hits[0]),1);
+  const x=Math.floor(e.a[0]),y=Math.floor(e.a[1]),hits=new Set();
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+   const ids=bins.get(key(x+dx,y+dy));
+   if(!ids)continue;
+   for(const i of ids){
+    if(!active.has(i))continue;
+    const t=strokes[i];
+    if(!t.arc&&Math.abs(t.width-e.width)<.001&&
+      (near(e.a,t.a)&&near(e.b,t.b)||near(e.a,t.b)&&near(e.b,t.a)))hits.add(i);
+   }
+  }
+  check(hits.size===1,'新增走线的铜层、宽度或位置不符');
+  active.delete(hits.values().next().value);
  }
  return expected.length;
 }

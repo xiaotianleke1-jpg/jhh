@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>jhh · 十层板实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#152f32;font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1380px;margin:auto;padding:20px clamp(12px,3.4vw,48px) 55px}
+header,.line,.legend,.tabs,.meta,.guide,.score,.layer,.head{display:flex;align-items:center;gap:10px}header,.head,.meta{justify-content:space-between;flex-wrap:wrap}
+header{padding:0 0 16px;border-bottom:1px solid #cedad8}.logo{font:bold 25px/1 Consolas,monospace;letter-spacing:-1px;color:#006658}.fine{font-size:13px;color:#536965}.flag{font-size:13px;color:#804c0a;padding:4px 10px;border:1px solid #e5bf81;border-radius:5px;background:#fffaee}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,2.6vw,36px);font-weight:670;letter-spacing:-1px}h2{font-size:19px}h3{font-size:15px}.head{margin:20px 0 4px}.intro{color:#496260;line-height:1.7}.tabs{margin:12px 0 0;gap:5px;flex-wrap:wrap}.head .tabs{margin:0;background:#dfeae7;padding:4px;border-radius:8px}
+button{font:inherit;color:inherit;background:#fff;border:1px solid #c9d6d3;border-radius:7px;cursor:pointer;font-size:14px;padding:7px 13px}button:hover{border-color:#087864}button:focus-visible,summary:focus-visible{outline:3px solid #efaa38;outline-offset:2px}button[aria-pressed=true]{background:#086a59;border-color:#086a59;color:white}.head button{background:transparent;border:0}.head button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #25493a16;color:#095d51;font-weight:650}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;border:1px solid #d7e1de;border-radius:10px;overflow:hidden;background:#d7e1de;margin:17px 0}
+.stats>div{background:#fff;padding:12px 19px}.stats b{display:block;font-weight:640;font-size:clamp(24px,2.4vw,32px);letter-spacing:-.65px;line-height:1.45}.stats span,.stats small{display:block;font-size:13px;color:#49635e}.stats .amber{color:#94510a}.stats .green{color:#066551}
+.grid{display:grid;grid-template-columns:minmax(286px,.73fr) minmax(0,1.55fr);gap:16px;align-items:start}
+section,details{border-radius:11px;border:1px solid #d6e1de;background:white;min-width:0;padding:18px 20px}
+#layers{display:grid;gap:4px;margin:14px 0}#layers button{width:100%;color:#203c3b;text-align:left;padding:0 9px;height:31px;border:1px solid transparent;background:#f5f7f6;border-radius:4px;gap:11px;font:13px Consolas,monospace}
+#layers button:hover,#layers button[aria-pressed=true]{border-color:#118371;color:#045e51;background:#e4f3ed}
+.layer b{width:25px;font-size:14px}.layer span{position:relative;flex:1;height:11px;background:#e1e8e7;border-radius:2px;overflow:hidden}.layer i{display:block;height:100%;width:var(--w);background:#668895}.layer i.hot{background:#0f8d73}.layer .plane{background:repeating-linear-gradient(-45deg,#a3cfc4,#a3cfc4 3px,#cce7df 3px,#cce7df 6px)}.layer em{font-style:normal;width:64px;text-align:right;font-size:14px}
+.legend{flex-wrap:wrap;gap:5px 15px;color:#516862;font-size:13px}.legend i{display:inline-block;height:10px;width:12px;background:var(--c);margin-right:5px;border-radius:2px}
+#layerNote,.focus{background:#f1f6f4;border-radius:6px;padding:12px;margin:12px 0 0;color:#305951;min-height:67px;font-size:14px}
+#focusName{color:#0b6658;font-size:16px;font-weight:650;overflow-wrap:anywhere}.focus p{margin-top:5px}.focus b{font-weight:600}
+#map{display:grid;grid-template-columns:45px repeat(8,minmax(0,1fr));gap:5px;margin:13px 0;align-items:center}
+#map .label{color:#536a68;font:14px Consolas,monospace;text-align:center}
+#map button{background:var(--cell);color:var(--ink);border:1px solid transparent;display:flex;align-items:center;justify-content:center;flex-direction:column;border-radius:5px;min-width:0;padding:5px 0;gap:2px;line-height:1.2}
+#map button[aria-pressed=true],#map button:hover{border-color:#182c32;box-shadow:inset 0 0 0 1px #182c32}
+#map button span{font-size:12px;line-height:1.18}#map button b{font:600 14px/1.2 Consolas,monospace;letter-spacing:-.3px}
+#bars{margin:12px 0}.score{margin:9px 0;font-size:13px}.score label{width:80px}.score span{flex:1;height:13px;background:#e7efec;border-radius:3px}.score i{display:block;background:#108872;width:var(--w);height:100%;border-radius:3px}.score b{min-width:65px;text-align:right}
+.panel{margin-top:16px}.explain{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:15px 0 0}.explain p{font-size:14px;line-height:1.65;color:#465f5c;margin:5px 0}
+#compare{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:14px 0 8px}
+#compare h3{display:flex;align-items:center;justify-content:space-between;gap:6px}#compare strong{font-size:19px;font-weight:600;color:#046451}
+#compare .score label{width:54px}#compare .score b{min-width:88px}#compare .prior{background:#8c9eaa}
+#compare .fine{margin-top:3px}.panel summary{font-weight:650;cursor:pointer}
+.warning{margin:16px 0;border-left:4px solid #c88932;padding:12px 15px;background:#fdf7e9;line-height:1.7;color:#704718}.digest{font:13px/1.7 Consolas,monospace;overflow-wrap:anywhere;padding:8px 0 0}.digest p{margin-top:5px}code{font:13px/1.5 Consolas,monospace;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:980px){section,details{padding:15px}.grid{gap:11px;grid-template-columns:minmax(234px,.7fr) minmax(0,1.5fr)}.head{align-items:flex-start}.stats>div{padding:12px}.stats b{font-size:24px}#map{gap:4px;grid-template-columns:32px repeat(8,minmax(0,1fr))}#map button b{font-size:12px}#layers button{gap:6px}}
+@media(max-width:815px){.grid,.explain,#compare{grid-template-columns:minmax(0,1fr);gap:14px}.grid section:first-child{order:2}.stats{grid-template-columns:1fr 1fr}.head .tabs{width:100%;gap:3px}.head button{flex:1;white-space:nowrap;padding:8px 3px}#map button b{font-size:15px}#layers button{height:30px}main{padding-top:14px}}
+@media(max-width:540px){.head{margin-top:12px}.intro{font-size:14px}h2{font-size:17px}.tabs button{font-size:13px;padding:7px 8px}.head .tabs button{padding:6px 1px;font-size:12px}.stats{margin:12px 0}.stats b{font-size:22px}.stats span,.stats small,.fine,.flag{font-size:12px}.stats>div{padding:10px}section,details{padding:12px}.explain{gap:7px}#map{grid-template-columns:24px repeat(8,minmax(0,1fr));gap:3px}#map button b{font-size:11px;letter-spacing:-.7px}#map button span,#map .label{font-size:11px}#map button{padding:7px 0}.score label{width:64px}.score{gap:6px}.logo{font-size:23px}.line{gap:5px}}
+@media(max-width:385px){#map{grid-template-columns:26px repeat(4,minmax(0,1fr))}#map .label{grid-row:span 2}#map button b{font-size:14px}.tabs button{font-size:12px;padding:7px 5px}.stats b{font-size:20px}.head .tabs{gap:0}.flag{padding:3px 6px}}
+@media print{body{background:#fff}main{padding:0}.stats,section,details{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="line"><span class="logo">jhh</span><span class="fine">/　PCB 实测记录</span></div><span class="flag">HOLD · 未放行生产</span></header>
+<div class="head"><h1>十层板实测</h1><div class="tabs" id="boards" role="group" aria-label="选择板型">
+<button data-board="memory">内存补线</button><button data-board="matrix">整板布线</button><button data-board="hdi">原生十层 HDI</button>
+</div></div>
+<p id="intro" class="intro"></p>
+<div id="plans" class="tabs" role="group" aria-label="选择实验">
+<button data-mode="guided">64 条 · 铺铜优化</button><button data-mode="channel">64 条 · 优化前</button>
+<button data-mode="median">64 条 · 中位长度</button><button data-mode="memory">32 条 · 四组</button></div>
+<div id="stats" class="stats" aria-live="polite"></div>
+<div class="grid">
+<section><div class="meta"><h2>十个铜层</h2><span class="fine" id="stackMeta"></span></div>
+<div id="layers" aria-label="按物理顺序选择铜层"></div>
+<div class="legend" id="stackKey"></div>
+<p id="layerNote" aria-live="polite"></p>
+</section>
+<section>
+<div class="meta"><h2 id="mapTitle"></h2><span class="fine" id="mapUnit"></span></div>
+<div id="map"></div>
+<div id="bars" hidden></div>
+<div class="legend" id="mapKey"></div>
+<div class="focus" aria-live="polite"><div class="meta"><b id="focusName"></b><span id="focusValue"></span></div><p id="detail"></p></div>
+</section>
+</div>
+<section id="plane" class="panel">
+<div class="meta"><h2>L9 走线投影到 L8 铺铜</h2><span id="moves" class="fine"></span></div>
+<div id="compare"></div>
+<p class="fine">统计相邻层光绘里覆盖不确定的中途区间，首尾单列。中心线模式含描边，整线宽模式只计有 GND 过孔佐证的填充区。两种数值都不能用来判断回流或信号质量。</p>
+</section>
+<section class="panel"><h2>怎么验证的</h2><div id="steps" class="explain"></div></section>
+<p class="warning" id="hold"></p>
+<details class="panel"><summary>复现方法和工程指纹</summary>
+<div class="digest"><p id="guide"></p><p><code id="cmd"></code></p><p id="src"></p><p id="dst"></p></div></details>
+<p class="fine" style="margin-top:13px">本页只读，使用已复检的实测摘要。保留具体走线和制造文件的工程副本只存放在测试机。1 mil = 0.0254 mm。</p>
+</main>
+<script>
+'use strict'
+const {jlc,hdi}=/*DATA*/
+const $=id=>document.getElementById(id)
+const put=(id,t)=>$(id).textContent=t
+const fmt=(n,d=0)=>n.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d})
+const signed=(n,d=2)=>(n>0?'+':'')+n.toFixed(d)
+const worst=rows=>rows.reduce((a,b)=>Math.abs(a.delta)>=Math.abs(b.delta)?a:b)
+const label=(s,t)=>s.setAttribute('aria-pressed',String(t))
+const add=(root,tag,text,css)=>{
+ const e=document.createElement(tag)
+ if(text!=null)e.textContent=text
+ if(css)e.className=css
+ root.append(e)
+ return e
+}
+function metric(a,b,c,css){
+ const p=add($('stats'),'div')
+ add(p,'span',a);add(p,'b',b,css);add(p,'small',c)
+}
+function key(id,items){
+ const parent=$(id)
+ parent.replaceChildren()
+ for(const [color,t] of items){
+  const item=add(parent,'span')
+  if(color)add(item,'i').style.setProperty('--c',color)
+  item.append(t)
+ }
+}
+function score(root,name,v,max,desc,prior=false){
+ const row=add(root,'div',null,'score')
+ add(row,'label',name)
+ const bar=add(add(row,'span'),'i',null,prior?'prior':'')
+ bar.style.setProperty('--w',100*v/max+'%')
+ add(row,'b',desc)
+}
+function step(name,text){
+ const q=add($('steps'),'div')
+ add(q,'h3',name);add(q,'p',text)
+}
+function layers(rows,active,kind){
+ const box=$('layers')
+ box.replaceChildren()
+ const max=Math.max(...rows.map(t=>t.n))
+ function pick(i){
+  for(const [k,b] of [...box.children].entries())label(b,i===k)
+  const item=rows[i]
+  put('layerNote','L'+(i+1)+' · '+item.name+'　'+item.text)
+ }
+ for(const [i,q] of rows.entries()){
+  const b=add(box,'button',null,'layer')
+  add(b,'b','L'+(i+1))
+  const bar=add(b,'span')
+  if(q.n)add(bar,'i',null,q.hot?'hot':'').style.setProperty('--w',Math.max(1.5,q.n/max*100)+'%')
+  else bar.className='plane'
+  add(b,'em',q.n?fmt(q.n):'铺铜')
+  b.setAttribute('aria-label','L'+(i+1)+' '+q.name+' '+q.text)
+  b.onclick=()=>pick(i)
+ }
+ put('stackMeta','走线段数 · 点选查看')
+ const keys=[['#668895','走线层'],['#0f8d73',kind]]
+ if(rows.some(t=>!t.n))keys.push(['#a3cfc4','仅铺铜'])
+ key('stackKey',keys)
+ pick(active)
+}
+function map(rows,isHdi){
+ const root=$('map')
+ root.replaceChildren()
+ put('mapTitle',isHdi?'32 条数据线的长度偏差':'逐条查看平面长度偏差')
+ put('mapUnit',isHdi?'调长后 · μm':'每行一个字节组 · mil')
+ const max=isHdi?25:5
+ function pick(t){
+  for(const b of root.querySelectorAll('button'))label(b,b.dataset.net===t.net)
+  put('focusName',t.net)
+  put('focusValue','偏差 '+signed(t.delta,isHdi?3:6)+(isHdi?' μm':' mil'))
+  put('detail',t.detail)
+ }
+ for(const [i,t] of rows.entries()){
+  if(i%8===0)add(root,'span',t.group,'label')
+  const b=add(root,'button'),d=t.delta
+  b.dataset.net=t.net
+  b.title=t.net+'　'+t.detail
+  b.setAttribute('aria-label',t.net+' 偏差 '+signed(d,isHdi?3:6)+(isHdi?' 微米':' mil'))
+  b.style.setProperty('--cell',Math.abs(d)<.001?'#e9eeed':d<0?'hsl(204 52% '+(94-34*Math.abs(d)/max)+'%)':'hsl(36 87% '+(94-33*Math.abs(d)/max)+'%)')
+  b.style.setProperty('--ink',d<0?'#083753':'#4e310b')
+  add(b,'span',t.short)
+  const digits=isHdi?1:2
+  add(b,'b',Math.abs(d)<.5*10**-digits?'≈0':signed(d,digits))
+  b.onclick=()=>pick(t)
+ }
+ key('mapKey',[['#91c6e6','偏短'],['#e9eeed','接近目标'],['#f7bb55','偏长'],[null,'点选数据线查看精确值']])
+ pick(worst(rows))
+}
+function project(){
+ const {before,after,changed,slides}=jlc.guided.projection
+ put('moves','调整 '+changed+' 条 · '+slides+' 次等长平移')
+ const c=$('compare')
+ c.replaceChildren()
+ for(const [k,name] of [['center','中心线中途待查'],['full','整个线宽中途待查']]){
+  const a=before[k],b=after[k],q=add(c,'div'),h=add(q,'h3',name)
+  add(h,'strong','−'+fmt(100*(1-b.interiorMil/a.interiorMil),1)+'%')
+  score(q,'优化前',a.interiorMil,a.interiorMil,fmt(a.interiorMil,2)+' mil',true)
+  score(q,'优化后',b.interiorMil,a.interiorMil,fmt(b.interiorMil,2)+' mil')
+  add(q,'p',a.affected+' → '+b.affected+' 条涉及网络，'+a.interiorCount+' → '+b.interiorCount+' 处。最长一段在 '+b.largest.net+'，长 '+fmt(b.largest.mil,2)+' mil。','fine')
+ }
+}
+const boardName={memory:'内存补线',matrix:'整板布线',hdi:'原生十层 HDI'}
+const sources={guided:'同组选通对均值，加等长平移',channel:'同组选通对均值',median:'原板各组长度中位数',memory:'从同通道完整组估算'}
+let board='memory',mode='guided'
+function memory(){
+ const v=jlc[mode],n=v.ratlines[0]
+ put('intro','嘉立创 · H610 六层样板的十层测试副本。保留器件、过孔和顶层扇出，移除 L9 上的 '+n+' 条内存数据线，再从断点重新布线。')
+ metric('飞线',n+' → 0','重铺后独立重开','green')
+ metric('新增走线段',fmt(v.tracks),'原有 '+fmt(v.viaCount)+' 个过孔，未增孔')
+ metric('最大绝对偏差',fmt(v.maxDeviationMil,3)+' mil','逐条目标容差 ±5 mil')
+ metric('仍有 PCB 报错',fmt(v.drc.at(-1)),'原板遗留，另有格式问题','amber')
+ layers(jlc.matrix.byLayer.map(({layer},i)=>{
+  const t=v.plots.find(q=>q.layer===layer),n=t.existing+t.added
+  return {name:'嘉立创层 ID '+layer,n,hot:!!t.added,text:n?'保留 '+fmt(t.existing)+' 段走线，新增 '+fmt(t.added)+' 段。'+(t.added?'仅在这一层重新布线。':''):'无信号走线，保留铺铜。'+(i===7?'用于复核相邻 L9 的投影。':'')}
+ }),8,'本次补线')
+ const r=[]
+ for(const [i,t] of v.lengths.entries()){
+  const span=Math.max(...t.deltas)-Math.min(...t.deltas)
+  for(const [j,d] of t.deltas.entries()){
+   const s='A'+(8*i+j)
+   r.push({group:t.group,net:'M_DATA_'+s,short:s,delta:d,detail:'目标 '+fmt(t.targetMil,6)+' mil，实测 '+fmt(t.targetMil+d,6)+' mil。该组最长线与最短线相差 '+fmt(span,6)+' mil。'})
+  }
+ }
+ map(r,false)
+ step('在相同断路上分别做对照','未补线的对照组只重铺，'+n+' 条飞线仍在。补线组从 '+fmt(v.drc[0])+' 项降到 '+fmt(v.drc.at(-1))+' 项。重新填充 '+v.rebuilt+' 处铜区，复核 '+v.files+' 份输出。其余 '+v.unchanged+' 条内存网络的平面长度不变。')
+ step('目标取自'+sources[mode],'新线与既有障碍最小间距 '+fmt(v.gaps.toExistingMil,6)+' mil，新线之间 '+fmt(v.gaps.betweenMil,6)+' mil。组内最大极差 '+fmt(v.spreadMil,6)+' mil。每条线对目标的偏差和组内极差分开计算。')
+ put('hold','保留 '+fmt(v.drc.at(-1))+' 项原有 PCB 报错和 '+fmt(v.formatErrors)+' 项格式错误。请核对选通对极性、锁定对象'+(v.viaPads?'和 '+v.viaPads+' 个原有盘中孔':'')+'。长度是练习目标，尚未验证时序、阻抗或回流连续性。')
+ source(v)
+}
+function matrix(){
+ const v=jlc.matrix
+ put('intro','嘉立创 · Prompt Badge 四层样板的十层测试副本。器件位置已固定，从空走线、空过孔开始。jhh 预布 48 条阵列主线，再由嘉立创原生布线器补齐其他连接。')
+ metric('飞线','621 → 0','74 个网络，719 个焊盘','green')
+ metric('PCB 报错','695 → 0','重铺后独立重开','green')
+ metric('走线段数',fmt(v.plots.tracks),'分布在六个信号层')
+ metric('原理图提示','25','仍需逐项核对','amber')
+ const layersWithTracks=v.byLayer.filter(t=>t.tracks)
+ layers(v.byLayer.map(({layer,tracks})=>({name:'嘉立创层 ID '+layer,n:tracks,hot:tracks>0,text:tracks?'有 '+fmt(tracks)+' 段信号走线，占总段数的 '+fmt(tracks*100/v.plots.tracks,1)+'%。':'保留铺铜，未分配信号走线。'})),0,'信号走线')
+ put('mapTitle','六个信号层的走线分布')
+ put('mapUnit','单位 · 线段')
+ const p=$('bars')
+ for(const t of layersWithTracks){
+  const i=v.byLayer.indexOf(t)
+  score(p,'L'+(i+1),t.tracks,v.byLayer[0].tracks,fmt(t.tracks))
+ }
+ key('mapKey',[[null,'直条按走线段数显示，不代表铜面积。']])
+ put('focusName','四层留给铺铜')
+ put('focusValue','L2、L3、L5、L8')
+ put('detail','保留 '+v.pours+' 处铺铜，核对 '+v.plots.drills+' 个通孔和 '+fmt(v.plots.viaFlashes)+' 个过孔曝光。十层合计平面走线长度 '+fmt(v.totalMil*.0254,2)+' mm。')
+ step('输入与分工','在副本核对 U6 关联后清空信号线和过孔。295 个器件的摆放沿用原项目，程序只处理已有布局的连接和检查。')
+ step('独立复检','重铺后重新打开工程，按铜层对照走线、过孔与制版输出。只在六层布信号，另外四层留给铺铜。')
+ put('hold','原理图仍有 1 条 ATTRMATCHCODE 和 24 条 CHECKFLOATPIN 提示。叠层参数为测试值。尚未验证器件功能、工艺或实物。')
+ source(v)
+}
+function native(){
+ const v=hdi
+ put('intro','KiCad · Tau Zero 原生十层 HDI 测试副本。在五个铜层各移除部分 DDR 数据线，合计 32 处断路。保留微孔和通孔，先从断点接通，再按目标长度微调。')
+ metric('未连接','32 → 0','无新孔，保留 '+fmt(v.after.vias)+' 个过孔','green')
+ metric('独立重开 DRC','0','图板不一致项为 0','green')
+ metric('最大长度偏差',fmt(v.planar.maxTunedMm*1000,3)+' μm','练习容差 ±25 μm')
+ metric('保留微孔','308','L1 到 L2，另有 758 个通孔')
+ layers(v.after.layers.map((t,i)=>({name:t.layer,n:t.segments,hot:v.affected.includes(t.layer),text:'保留 '+fmt(t.viaBarrels)+' 个过孔截面。线段数 '+fmt(v.before.layers[i].segments)+' → '+fmt(t.segments)+'，走线总长 '+fmt(t.trackLengthMm,2)+' mm。'})),2,'本次补线')
+ map(v.planar.rows.map((t,i)=>({group:'DQ',net:t.net,short:t.net.replace('DDR_DQ','D'),delta:t.deltaMm*1000,detail:t.layer+'　目标 '+fmt(t.targetMm,6)+' mm，第一次接通 '+fmt(t.initialMm,6)+' mm，调长后 '+fmt(t.finalMm,6)+' mm。'})),true)
+ step('从剩余线头重新搜索','移除的线段总长 '+fmt(v.missingMm,3)+' mm。第一轮不提供原路径和长度，最大平面偏差 '+fmt(v.planar.maxInitialMm,6)+' mm。第二轮只补充每条网的原平面总长，最大偏差降到 '+fmt(v.planar.maxTunedMm,6)+' mm。')
+ step('重新填铜、保存并独立重开','原始副本通过 DRC。制造断路后出现 64 项警告和 32 处断路。修复后核对 '+fmt(v.plots.tracks)+' 段走线、'+fmt(v.plots.viaPads)+' 处过孔曝光及 '+fmt(v.plots.drills)+' 个过孔坐标和跨层范围。')
+ put('hold','这是在已有十层板上局部补线的实测。未重新布局或设计微孔。未评估封装内延时、信号完整性、电源或板厂工艺，不能作为投产依据。')
+ put('guide','参阅 TEN-HDI.md 获取固定版样板。以下命令在本地复算已有工程记录。')
+ put('cmd','node examples/ten-hdi.mjs --replay 已有复核目录')
+ put('src','原始板图 SHA-256　'+v.source)
+ put('dst','重开并保存 SHA-256　'+v.saved)
+}
+function source(v){
+ put('guide','参阅 TEN-LAYERS.md 获取固定版样板和运行命令。在 RouteMind 目录复算本机的五步记录或整板复核记录。')
+ put('cmd','node --max-old-space-size=6144 examples/ten-results.mjs --compare '+v.type+' 复核目录/verified')
+ put('src','输入板图 SHA-256　'+v.source)
+ put('dst',(v.board?'重开板图':'布线候选')+' SHA-256　'+(v.board||v.hash))
+}
+function render(){
+ for(const id of ['map','bars','layers','stats','steps'])$(id).replaceChildren()
+ for(const b of $('boards').children)label(b,b.dataset.board===board)
+ for(const b of $('plans').children)label(b,b.dataset.mode===mode)
+ $('plans').hidden=board!=='memory'
+ $('plane').hidden=board!=='memory'||!['guided','channel'].includes(mode)
+ $('map').hidden=board==='matrix'
+ $('bars').hidden=board!=='matrix'
+ if(board==='memory')memory()
+ else if(board==='matrix')matrix()
+ else native()
+ document.title=boardName[board]+' · jhh 十层板实测'
+}
+for(const b of $('boards').children)b.onclick=()=>{board=b.dataset.board;render()}
+for(const b of $('plans').children)b.onclick=()=>{mode=b.dataset.mode;render()}
+project()
+render()
+</script>
+</body>
+</html>

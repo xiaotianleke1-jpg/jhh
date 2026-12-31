@@ -74,6 +74,7 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 <label><input id="timing" type="checkbox"> 已核对选通极性和长度依据，理解平面长度不能代替时序验证。</label>
 <label id="subsetLabel" hidden><input id="subsetConfirm" type="checkbox"> <span id="subsetText"></span></label>
 <label id="refLabel" hidden><input id="refConfirm" type="checkbox"> 已检查相邻铺铜投影和移动范围，理解仍需电气复核。</label>
+<label id="tailLabel" hidden><input id="tailConfirm" type="checkbox"> 已逐项核对锁定扇出分支、孔内短线和长度口径。<span id="tailList"></span></label>
 <label id="padViaLabel" hidden><input id="padViaConfirm" type="checkbox"> 已逐项核对保留的盘中孔和原有孔位。填孔工艺与装配仍需另行确认。<span id="padViaList"></span></label>
 <label id="widthLabel" hidden><input id="widthConfirm" type="checkbox"> 已核对以下过孔换层处的线宽变化和阻抗要求。<span id="widthList"></span></label>
 <div class="row"><button id="save" disabled>导出独立试布请求</button>
@@ -127,6 +128,10 @@ if(d.partial){
 const widthText=t=>t.net+' 顶层 '+t.topMil+' mil → 内层 '+t.innerMil+' mil'
 const list=[...widths.values()].map(widthText).join('，')
 $('refLabel').hidden=!d.reference
+const preserved=(d.forks||[]).map(t=>t.net+' 在 '+t.via+' 附近保留 '+t.extra.length+' 条分支线段，共 '+fmt(t.lengthMil)+' mil'+(t.tip?'，含短线端 '+t.tip:''))
+ .concat((d.tails||[]).map(t=>t.net+' 在 '+t.via+' 钻孔范围内有短线 '+t.id+'，长 '+fmt(t.lengthMil)+' mil'))
+$('tailLabel').hidden=!preserved.length
+put('tailList',preserved.join('。'))
 $('padViaLabel').hidden=!d.viaPads?.length
 if(d.viaPads?.length)put('padViaList',d.viaPads.map(t=>t.net+' · '+t.pin+' · '+t.via).join('，'))
 $('widthLabel').hidden=!widths.size
@@ -148,6 +153,7 @@ if(d.reference){
  const q=d.reference
  $('basis').append('\n按相邻 L'+q.physical.reference+' 铺铜位置，对 '+q.changed+' 条线做了 '+q.steps.length+' 次等长平移。中心线中途待查总长从 '+fmt(q.before.center.interiorMil)+' 降至 '+fmt(q.after.center.interiorMil)+' mil。此图只绘制走线，需在复检后查看相邻层投影。')
 }
+if(preserved.length)$('basis').append('\n'+preserved.join('。')+'。按宿主统计所有平面线段，保留这些记录。存在多条连接路径时，此数值无法表示唯一传播路径的长度。')
 if(d.viaPads?.length)$('basis').append('\n原工程已有 '+d.viaPads.length+' 个盘中孔，保留原孔位。请核对填孔工艺与装配要求。'+d.viaPads.map(t=>t.net+' / '+t.pin).join('、'))
 if(d.partial)$('basis').append('\n本次仅补 '+job.length+' 条。组内极差包括原有走线，保留线的长度不作调整。请结合器件资料复核整组偏差。')
 put('evidence',(job.length>1?'新线之间最小净距 '+fmt(d.gaps.betweenMil)+' mil。':'仅补一条，无新线间距比较。')+'至已建模的原有走线、孔和异网焊盘最小净距 '+fmt(d.gaps.toExistingMil)+' mil。'+(verified?'核对 '+d.netsChecked+' 条内存网络，另外 '+d.unchanged+' 条原生长度未变。':'仍须通过原生间距检查。'))
@@ -326,7 +332,7 @@ for(const [i,j] of job.entries()){
 $('all').onclick=()=>{selected=-1;peer=undefined;focus=false;boundary=null;zoneIndex=-1;paint()};$('zoom').onclick=()=>{focus=true;zoneIndex=-1;paint()}
 $('prev').onclick=()=>{part--;zoneIndex=-1;pointOfInterest=null;paint()};$('next').onclick=()=>{part++;zoneIndex=-1;pointOfInterest=null;paint()}
 function disarm(){
- $('fixed').checked=$('timing').checked=$('widthConfirm').checked=$('padViaConfirm').checked=$('refConfirm').checked=$('subsetConfirm').checked=false
+ $('fixed').checked=$('timing').checked=$('widthConfirm').checked=$('padViaConfirm').checked=$('tailConfirm').checked=$('refConfirm').checked=$('subsetConfirm').checked=false
  lockExport(true)
 }
 const gapLabel=t=>t.gapMil<=0?'铜线与框相交或相切':'铜边净距 '+fmt(t.gapMil)+' mil'
@@ -423,13 +429,13 @@ canvas.onpointerup=e=>{
  if(error)put('hint',error+' '+$('hint').textContent)
 }
 canvas.onpointercancel=()=>{start=preview=null;reset()}
-const ready=()=>!verified&&!start&&!coords.value.trim()&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!d.reference||$('refConfirm').checked)&&(!d.viaPads?.length||$('padViaConfirm').checked)&&(!widths.size||$('widthConfirm').checked)&&(!d.partial||$('subsetConfirm').checked)
+const ready=()=>!verified&&!start&&!coords.value.trim()&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!d.reference||$('refConfirm').checked)&&(!d.forks?.length&&!d.tails?.length||$('tailConfirm').checked)&&(!d.viaPads?.length||$('padViaConfirm').checked)&&(!widths.size||$('widthConfirm').checked)&&(!d.partial||$('subsetConfirm').checked)
 function lockExport(locked){
  $('save').disabled=$('inspectRequest').disabled=locked
  $('requestPanel').hidden=true;$('inspectRequest').setAttribute('aria-expanded','false')
  $('requestText').value='';put('copyState','')
 }
-$('fixed').onchange=$('timing').onchange=$('widthConfirm').onchange=$('padViaConfirm').onchange=$('refConfirm').onchange=$('subsetConfirm').onchange=()=>lockExport(!ready())
+$('fixed').onchange=$('timing').onchange=$('widthConfirm').onchange=$('padViaConfirm').onchange=$('tailConfirm').onchange=$('refConfirm').onchange=$('subsetConfirm').onchange=()=>lockExport(!ready())
 function requestText(){
  if(!ready()||$('save').disabled||$('inspectRequest').disabled)return ''
  return JSON.stringify(innerTicket({...d,avoid:zones}),null,2)

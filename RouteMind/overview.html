@@ -72,6 +72,12 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <!--package--><a class="cta" href="{{accept}}">查看五个验收案例 ↗</a><!--end--></div>
 </div></header>
 <main>
+<section class="panel" aria-label="十层板实测">
+<div class="row"><h2>十层板实测</h2><a class="cta" href="{{tenReport}}">逐层查看布线与 64 条线长 ↗</a></div>
+<p>嘉立创改层练习中，整板从 621 条飞线降到 0。另一块板重新接通八组 64 条内存线，保留 1,064 项原有 PCB 报错。原生十层 KiCad HDI 板完成 32 处局部补线。均为测试副本，未做电气签核。</p>
+<!--local--><div class="links"><a href="replay/ten-layer/matrix-release-1/verified/matrix-board-checked.html">十层整板</a><a href="replay/ten-layer/guided-restored-1/inner-checked.html">八组补线</a><a href="replay/ten-layer/guided-restored-1/reference.html">相邻层铺铜复核</a><a href="replay/ten-layer/median-release-1/verified/inner-checked.html">中位长度对照</a><a href="replay/ten-layer/hdi-release-1/metrics.json">原生十层 HDI 数据</a></div><!--end-->
+<!--package--><div class="links"><a href="TEN-LAYERS.md">嘉立创复现步骤</a><a href="TEN-HDI.md">原生十层复现步骤</a><a href="evidence/ten-jlc.json">嘉立创实测数据</a><a href="evidence/ten-hdi.json">HDI 实测数据</a></div><!--end-->
+</section>
 <section aria-label="三个目标">
 <h2>三个目标做到哪了</h2>
 <div class="grid">
@@ -85,9 +91,9 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 </article>
 <article>
 <span class="tag">02 / 自动布线</span>
-<h3>已有布局的四层板能整板试布</h3>
+<h3>已有布局的四层和十层板试布</h3>
 <div class="metric">621 → 0 <small>条飞线</small></div>
-<p>四层 Prompt Badge 保留 295 个器件的位置，移除走线、过孔和铺铜缓存后，预布 48 组阵列，再由嘉立创完成布线。74 条网络布通，PCB 报错从 695 降至 0。原理图警告仍在。</p>
+<p>Prompt Badge 四层和十层测试副本均保留 295 个器件的位置，预布 48 条阵列主线，再由嘉立创完成布线。74 条网络布通，PCB 报错从 695 降至 0。原理图警告仍在。</p>
 <!--local--><div class="links"><a href="{{badge}}">四层整板结果</a><a href="{{inner}}">六层内存重布 · 32 条</a></div><!--end-->
 <!--package--><div class="links"><a href="{{ten}}">合成示例 · 十层布线</a></div><!--end-->
 </article>

@@ -2,7 +2,7 @@
 // lattice. The caller checks the full group together against the original
 // obstacles, then all groups together in the shared window.
 import {channelGrid} from './bus-grid.mjs'
-import {length,total} from './bus-length.mjs'
+import {length,leadLength,total} from './bus-length.mjs'
 
 export function downTurn(plan,db,r){
  if(plan.links.length!==8||!plan.lane?.strobe?.length||!plan.links.every(t=>t.at[0]<t.pad.center[0]))return
@@ -90,7 +90,7 @@ function turnSide(side,shape,grid,r,finish){
     const t=paths[i],others=paths.filter(q=>t!==q),high=total(t)>r.targetMil+r.stepMil
     const style=high?{bias:.98,bend:.08}:{roomMil:65,repulsion:.26,bend:1.55,bias:1.04,reverse:seq[0]===3}
     const alt=grid.solve(t.link,others,style)
-    if(alt.path&&(high?length(alt.path)<length(t.path):length(alt.path)+length(t.link.path)<=r.targetMil-r.stepMil))t.path=alt.path
+    if(alt.path&&(high?length(alt.path)<length(t.path):length(alt.path)+leadLength(t.link)<=r.targetMil-r.stepMil))t.path=alt.path
    }
    if(paths.some(t=>total(t)>r.targetMil+r.toleranceMil+.1))continue
    const tracks=match(paths,grid,finish)

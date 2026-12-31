@@ -8,7 +8,8 @@ import {drawnTracks} from './terminal-plots.mjs'
 import {contactArtwork} from './contact-artwork.mjs'
 import {viaField,fieldLimit} from './via-field.mjs'
 import {verifyHoleTrial,fieldLabels} from './stitch-spacing.mjs'
-import {inside,copperRegions} from './pour-region.mjs'
+import {inside} from './pour-region.mjs'
+import {viaRegions,fixedArtwork} from './via-planes.mjs'
 import {spacingScope,spread,samePolygon,verifiedCopperSnapshot,spacingPlan,drillOverlaps,padBound} from './stitch-spacing.mjs'
 const check=(v,m)=>{if(!v)throw Error(m)}
 const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])
@@ -79,7 +80,7 @@ export function nearStack(vs){
  return d
 }
 function planes(s){
- return [...s.layers].map(([layer,text])=>[layer,copperRegions(text,s.origin)])
+ return [...s.layers].map(([layer])=>[layer,viaRegions(s,layer)])
 }
 function fixedContacts(s,coords,net,r){
  const touches=(p,t)=>lineDistance(p,p,t.a,t.b)<t.r+r+.002
@@ -475,9 +476,8 @@ function verifyLockedSites(left,right,jobs,last){
  const fixedMarks=verifyDrawing(left,right,jobs)
  const a=fixed(left),b=fixed(right)
  check(eq(a,b),'未选制版文件变化')
- for(const [layer,t] of left.layers){
-  const fixedPart=text=>plotStream(text).commands.split('G04 Copper End*')[1]?.split('G04 Pad Start*')[0]
-  check(fixedPart(t)&&fixedPart(t)===fixedPart(right.layers.get(layer)),'固定铜区制版图形变化')
+ for(const layer of left.layers.keys()){
+  check(fixedArtwork(left,layer)===fixedArtwork(right,layer),'固定铜区制版图形变化')
  }
  let contactStats
  if(rings){

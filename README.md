@@ -8,7 +8,7 @@
 
 | 我想做什么 | 如何开始 | 已验证的范围 |
 | --- | --- | --- |
-| 试用十层布线 | 运行[嘉立创十层练习](RouteMind/TEN-LAYERS.md)，另见[原生十层 HDI 补线](RouteMind/TEN-HDI.md) | 嘉立创改层副本的 74 个网络整板布通，另一份副本补回八组 64 条内存数据线，可逐网检查相邻层铺铜。KiCad 原生十层板从残留线头恢复 32 处断路。均未做电气签核 |
+| 试用十层布线 | 先看[十层实测对照页](RouteMind/TEN-LAYERS.md#直接查看实测结果)，另见[原生十层 HDI 补线](RouteMind/TEN-HDI.md) | 嘉立创改层副本的 74 个网络整板布通，另一份副本补回八组 64 条内存数据线，可逐网检查相邻层铺铜。KiCad 原生十层板从残留线头恢复 32 处断路。均未做电气签核 |
 | 找出问题并试修 | 打开 [jhh.cmd](RouteMind/jhh.cmd)，选目录工程的 `.eprj3`，第一次选「否」只检查 | [四层板定位孔](RouteMind/HOLE-DETOUR.md)的 3 项间距报错修至 0。[六层 H610](RouteMind/NESTED-DRILLS.md) 的 PCB 报错从 1,064 降至 773，保留其他待查问题 |
 | 让程序试布复杂板 | 先阅读[整板试布](RouteMind/MATRIX-BOARD.md)与[内存线重布](RouteMind/INNER-BANK.md#四组相邻内存数据线联合试布) | 在给定器件位置的四层板上布通 74 条网络。六层 H610 测试副本保留扇出与过孔，联合重布人为移除的 32 条内存数据线，飞线 32 → 0 |
 | 自己画，随时检查 | 在嘉立创 PCB 中选中 1 至 32 个直线段或普通过孔，双击 [jhh-selection.cmd](RouteMind/jhh-selection.cmd) | [选区报告](RouteMind/SELECTION.md)列出相关间距、对象编号及网络长度，可比较两次手工检查。需要保留空间时可画避让框重新试布 |

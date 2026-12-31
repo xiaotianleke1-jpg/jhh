@@ -130,7 +130,8 @@ function spread(t,routes,grid,r){
   }
   if(best)t.path.splice(best.i,0,...best.path);
 }
-export const total=t=>length(t.path)+length(t.link.path);
+export const leadLength=link=>length(link.path)+(link.fork?.lengthMil??0);
+export const total=t=>length(t.path)+leadLength(t.link);
 // A tightly packed bundle can trap the middle conductors between its outer
 // tracks. Move only newly generated straight spans, leaving a tapered bay.
 function openBays(routes,grid,r,ratio){

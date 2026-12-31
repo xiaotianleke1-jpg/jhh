@@ -67,7 +67,7 @@ function compareInputs(a,b,summary){
  }
  const left=rest(a,summary.newlyRouted),right=rest(b,summary.nowRetained)
  check(left.length===right.length&&left.every((s,i)=>s===right[i]),'除缺线差异外，原板还有其他变化，不能归为线路改道')
- const pins=t=>[t.source,t.dest,t.via,t.viaDiameter,t.padDiameter,t.beforeMil,t.fanout,t.path[0],t.path.at(-1)]
+ const pins=t=>[t.source,t.dest,t.via,t.viaDiameter,t.padDiameter,t.beforeMil,t.fanout,t.fork,t.path[0],t.path.at(-1)]
  for(const [net,x] of a.jobs){
   const y=b.jobs.get(net)
   if(y)check(eq(pins(x),pins(y)),'同名网络的焊盘、扇出或过孔不同 '+net)

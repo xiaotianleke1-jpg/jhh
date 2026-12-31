@@ -1,0 +1,688 @@
+{
+  "matrix": {
+    "type": "matrix",
+    "status": "HOLD",
+    "source": "0c71ccb6961f3aed0584989ee6d80d759e3209abd8f76cfcae092f3e2bd2b74c",
+    "hash": "90d42c4b4815b970dbfe806cf874c2dae6a8591439a10e41670fefffd781c2d3",
+    "ratlines": [
+      621,
+      0
+    ],
+    "drc": [
+      695,
+      0
+    ],
+    "parts": 295,
+    "nets": 74,
+    "pads": 719,
+    "plots": {
+      "layers": 10,
+      "tracks": 1815,
+      "viaFlashes": 3230,
+      "drills": 323
+    },
+    "byLayer": [
+      {
+        "layer": 1,
+        "tracks": 1387
+      },
+      {
+        "layer": 15,
+        "tracks": 0
+      },
+      {
+        "layer": 16,
+        "tracks": 0
+      },
+      {
+        "layer": 17,
+        "tracks": 88
+      },
+      {
+        "layer": 18,
+        "tracks": 0
+      },
+      {
+        "layer": 19,
+        "tracks": 75
+      },
+      {
+        "layer": 20,
+        "tracks": 75
+      },
+      {
+        "layer": 21,
+        "tracks": 0
+      },
+      {
+        "layer": 22,
+        "tracks": 79
+      },
+      {
+        "layer": 2,
+        "tracks": 111
+      }
+    ],
+    "drillGapMil": 20.0023,
+    "totalMil": 125982.2004,
+    "warnings": [
+      [
+        "ATTRMATCHCODE",
+        1
+      ],
+      [
+        "CHECKFLOATPIN",
+        24
+      ]
+    ],
+    "pours": 6
+  },
+  "memory": {
+    "type": "memory",
+    "status": "HOLD",
+    "source": "433440a922b4a148bbd161b1305cf576e952e989b5f59a689c5bfa92c9442a11",
+    "hash": "400609d1412314f083849c45002024219fa05d59a7e0a961491d5b9806a3419a",
+    "ratlines": [
+      32,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1128,
+      1064,
+      1064,
+      1064
+    ],
+    "layer": 22,
+    "tracks": 1589,
+    "viaCount": 6646,
+    "unchanged": 128,
+    "formatErrors": 1384,
+    "gaps": {
+      "toExistingMil": 4.085711,
+      "betweenMil": 4.285281
+    },
+    "maxDeviationMil": 4.524834,
+    "spreadMil": 5.667777,
+    "viaPads": 0,
+    "basis": "peer-offset",
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 11219,
+        "added": 0
+      },
+      {
+        "layer": 2,
+        "existing": 4627,
+        "added": 0
+      },
+      {
+        "layer": 15,
+        "existing": 436,
+        "added": 0
+      },
+      {
+        "layer": 16,
+        "existing": 266,
+        "added": 0
+      },
+      {
+        "layer": 17,
+        "existing": 6043,
+        "added": 0
+      },
+      {
+        "layer": 18,
+        "existing": 22,
+        "added": 0
+      },
+      {
+        "layer": 19,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 20,
+        "existing": 5063,
+        "added": 0
+      },
+      {
+        "layer": 21,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 22,
+        "existing": 2033,
+        "added": 1589
+      }
+    ],
+    "rebuilt": 111,
+    "files": 25,
+    "board": "79eb2f2aa6e77785eb7f780022e41520cc2b3dee87ad3a589fc06eaefd091d16",
+    "widthMil": 4.2,
+    "limitMil": 5,
+    "newVias": 0,
+    "risk": {
+      "channel": true,
+      "reversedStrobe": true,
+      "locked": true
+    },
+    "lengths": [
+      {
+        "group": "A/0",
+        "targetMil": 3071.239827,
+        "offsetMil": -34.189389,
+        "deltas": [0.734962, -0.218704, 0.260481, -1.763783, 0.954053, 0.451239, -1.301827, 0.695005]
+      },
+      {
+        "group": "A/1",
+        "targetMil": 2570.520749,
+        "offsetMil": -34.189389,
+        "deltas": [0.429444, 1.142943, -0.699019, -3.811717, 0.125209, -0.977316, -0.287122, -4.524834]
+      },
+      {
+        "group": "A/2",
+        "targetMil": 2679.787476,
+        "offsetMil": -34.189389,
+        "deltas": [-0.547139, -0.903617, 0.088583, -0.918885, -0.316699, 0.351133, -0.321457, -0.523636]
+      },
+      {
+        "group": "A/3",
+        "targetMil": 2176.363696,
+        "offsetMil": -34.189389,
+        "deltas": [-0.55509, 0.952626, 0.280217, -0.935007, 0.687828, 0.591267, 0.571069, -0.232885]
+      }
+    ]
+  },
+  "channel": {
+    "type": "channel",
+    "status": "HOLD",
+    "source": "903f2a308eb8ecb099d5de41594c72032b07bc4eee54b5cac45418494a477aa2",
+    "hash": "18d336ad39dc90185c39e31adece31c72002910e043b8328a57f26cd89a14cc4",
+    "ratlines": [
+      64,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1192,
+      1064,
+      1064,
+      1064
+    ],
+    "layer": 22,
+    "tracks": 2921,
+    "viaCount": 6646,
+    "unchanged": 96,
+    "formatErrors": 1384,
+    "gaps": {
+      "toExistingMil": 4.085711,
+      "betweenMil": 4.179215
+    },
+    "maxDeviationMil": 4.14796,
+    "spreadMil": 5.89495,
+    "viaPads": 6,
+    "basis": "mean-strobe-exercise",
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 11219,
+        "added": 0
+      },
+      {
+        "layer": 2,
+        "existing": 4627,
+        "added": 0
+      },
+      {
+        "layer": 15,
+        "existing": 436,
+        "added": 0
+      },
+      {
+        "layer": 16,
+        "existing": 266,
+        "added": 0
+      },
+      {
+        "layer": 17,
+        "existing": 6043,
+        "added": 0
+      },
+      {
+        "layer": 18,
+        "existing": 22,
+        "added": 0
+      },
+      {
+        "layer": 19,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 20,
+        "existing": 5063,
+        "added": 0
+      },
+      {
+        "layer": 21,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 22,
+        "existing": 657,
+        "added": 2921
+      }
+    ],
+    "rebuilt": 111,
+    "files": 25,
+    "board": "84f0f14637bee314823ba84285ce43a41e9837a72bcf74aeb72273b33abcca2f",
+    "widthMil": 4.2,
+    "limitMil": 5,
+    "newVias": 0,
+    "risk": {
+      "channel": true,
+      "reversedStrobe": true,
+      "locked": true
+    },
+    "lengths": [
+      {
+        "group": "A/0",
+        "targetMil": 3105.429216,
+        "offsetMil": 0,
+        "deltas": [0.545573, 0.219324, 0.071092, -1.325755, 0.137247, -0.365567, -1.532847, -2.866967]
+      },
+      {
+        "group": "A/1",
+        "targetMil": 2604.710138,
+        "offsetMil": 0,
+        "deltas": [0.181181, 0.953554, -0.947282, -1.373689, 0.563237, 0.833295, -0.535385, -4.086806]
+      },
+      {
+        "group": "A/2",
+        "targetMil": 2713.976865,
+        "offsetMil": 0,
+        "deltas": [0.57718, -0.264579, -0.100806, -1.167149, -0.564963, 0.10287, -0.853992, -0.771899]
+      },
+      {
+        "group": "A/3",
+        "targetMil": 2210.553085,
+        "offsetMil": 0,
+        "deltas": [-0.803354, 0.704363, 0.031953, -1.183271, 0.498439, 0.401878, 0.38168, -0.422274]
+      },
+      {
+        "group": "A/4",
+        "targetMil": 1885.584528,
+        "offsetMil": 0,
+        "deltas": [-0.376091, -3.617704, -0.088491, -0.251513, 1.187278, -4.14796, 1.74699, -1.458079]
+      },
+      {
+        "group": "A/5",
+        "targetMil": 1993.71944,
+        "offsetMil": 0,
+        "deltas": [-3.747233, -1.512901, -3.083864, 0.528816, -0.668186, 0.670483, 0.177597, 0.138145]
+      },
+      {
+        "group": "A/6",
+        "targetMil": 2402.802217,
+        "offsetMil": 0,
+        "deltas": [0.082543, -0.557695, -1.145415, -1.108174, 0.445494, 0.05719, -0.694795, -0.26338]
+      },
+      {
+        "group": "A/7",
+        "targetMil": 2888.674512,
+        "offsetMil": 0,
+        "deltas": [0.065465, 0.28027, -1.206072, 0.398004, 0.3608, 0.859335, 0.720078, -0.81727]
+      }
+    ]
+  },
+  "median": {
+    "type": "median",
+    "status": "HOLD",
+    "source": "1caf446451aa106f29dccb39c601749ebb335cfdcf1739076558de39179141c4",
+    "hash": "63497f8ebd1ea8d20dcd63f3c32784e3681e67597e16fde3089487246efffc2c",
+    "ratlines": [
+      64,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1192,
+      1064,
+      1064,
+      1064
+    ],
+    "layer": 22,
+    "tracks": 2789,
+    "viaCount": 6646,
+    "unchanged": 96,
+    "formatErrors": 1384,
+    "gaps": {
+      "toExistingMil": 4.077491,
+      "betweenMil": 4.1
+    },
+    "maxDeviationMil": 4.476775,
+    "spreadMil": 5.548217,
+    "viaPads": 6,
+    "basis": "intact-median-exercise",
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 11219,
+        "added": 0
+      },
+      {
+        "layer": 2,
+        "existing": 4627,
+        "added": 0
+      },
+      {
+        "layer": 15,
+        "existing": 436,
+        "added": 0
+      },
+      {
+        "layer": 16,
+        "existing": 266,
+        "added": 0
+      },
+      {
+        "layer": 17,
+        "existing": 6043,
+        "added": 0
+      },
+      {
+        "layer": 18,
+        "existing": 22,
+        "added": 0
+      },
+      {
+        "layer": 19,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 20,
+        "existing": 5063,
+        "added": 0
+      },
+      {
+        "layer": 21,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 22,
+        "existing": 657,
+        "added": 2789
+      }
+    ],
+    "rebuilt": 111,
+    "files": 25,
+    "board": "1798bbad4d9a8e83bb5b2d2dfecabfe72dbbd8f6514ffcfedc5eecff6bc4416f",
+    "widthMil": 4.2,
+    "limitMil": 5,
+    "newVias": 0,
+    "risk": {
+      "channel": true,
+      "reversedStrobe": true,
+      "locked": true
+    },
+    "lengths": [
+      {
+        "group": "A/0",
+        "targetMil": 3086.213636,
+        "offsetMil": -19.21558,
+        "deltas": [-0.238847, -0.565096, -0.713328, -0.110175, -0.019756, -0.52257, -0.175131, -2.965096]
+      },
+      {
+        "group": "A/1",
+        "targetMil": 2584.657056,
+        "offsetMil": -20.053082,
+        "deltas": [0.435273, 1.006636, -0.69319, -1.320607, 0.616319, 0.886377, -0.281293, -0.033724]
+      },
+      {
+        "group": "A/2",
+        "targetMil": 2677.585947,
+        "offsetMil": -36.390918,
+        "deltas": [-1.174037, -0.702088, 0.290112, -1.545783, -0.943597, -4.476775, -0.948355, -1.150534]
+      },
+      {
+        "group": "A/3",
+        "targetMil": 2201.675433,
+        "offsetMil": -8.877652,
+        "deltas": [-0.410983, 1.096733, 0.424324, -0.7909, -0.623909, -0.72047, -0.740668, -1.544622]
+      },
+      {
+        "group": "A/4",
+        "targetMil": 1858.883777,
+        "offsetMil": -26.700751,
+        "deltas": [-2.302757, -0.916953, 0.61226, 0.449238, -0.479503, -0.47034, 1.150562, -0.862364]
+      },
+      {
+        "group": "A/5",
+        "targetMil": 1957.644007,
+        "offsetMil": -36.075433,
+        "deltas": [-1.612926, -1.437468, -3.008431, 0.604249, -0.385228, 0.929682, 0.023419, 0.983131]
+      },
+      {
+        "group": "A/6",
+        "targetMil": 2364.711314,
+        "offsetMil": -38.090903,
+        "deltas": [-0.038747, -0.155175, -3.071756, -0.652698, -0.742824, -0.655948, -0.603892, 0.597075]
+      },
+      {
+        "group": "A/7",
+        "targetMil": 2856.371167,
+        "offsetMil": -32.303345,
+        "deltas": [0.36881, 0.583615, -0.216436, 0.559213, -4.122774, -1.027764, 1.425443, -0.680448]
+      }
+    ]
+  },
+  "guided": {
+    "type": "guided",
+    "status": "HOLD",
+    "source": "da91d6166fd725ff097ccab37aff93eebc6f9d62c2e1619d5dd46d8cd7227211",
+    "hash": "c894b3ad637176df61add9c4b5fdca71461df58beef207c8f6f700e6767d16d1",
+    "ratlines": [
+      64,
+      0,
+      0,
+      0
+    ],
+    "drc": [
+      1192,
+      1064,
+      1064,
+      1064
+    ],
+    "projection": {
+      "changed": 39,
+      "slides": 56,
+      "before": {
+        "center": {
+          "lengthMil": 157033.743143,
+          "confirmedMil": 152898.591699,
+          "terminalMil": 2471.240321,
+          "interiorMil": 1663.911127,
+          "interiorCount": 103,
+          "affected": 42,
+          "largest": {
+            "net": "M_DATA_A29",
+            "mil": 33.095797
+          }
+        },
+        "full": {
+          "lengthMil": 157033.743143,
+          "confirmedMil": 146137.217024,
+          "terminalMil": 3481.965765,
+          "interiorMil": 7414.560356,
+          "interiorCount": 217,
+          "affected": 56,
+          "largest": {
+            "net": "M_DATA_A43",
+            "mil": 111.68496
+          }
+        }
+      },
+      "after": {
+        "center": {
+          "lengthMil": 157033.743143,
+          "confirmedMil": 153678.864457,
+          "terminalMil": 2468.874661,
+          "interiorMil": 886.004028,
+          "interiorCount": 78,
+          "affected": 35,
+          "largest": {
+            "net": "M_DATA_A26",
+            "mil": 29.759581
+          }
+        },
+        "full": {
+          "lengthMil": 157033.743143,
+          "confirmedMil": 146394.709098,
+          "terminalMil": 3478.972979,
+          "interiorMil": 7160.061068,
+          "interiorCount": 216,
+          "affected": 56,
+          "largest": {
+            "net": "M_DATA_A43",
+            "mil": 111.68496
+          }
+        }
+      }
+    },
+    "layer": 22,
+    "tracks": 2921,
+    "viaCount": 6646,
+    "unchanged": 96,
+    "formatErrors": 1384,
+    "gaps": {
+      "toExistingMil": 4.085711,
+      "betweenMil": 4.179215
+    },
+    "maxDeviationMil": 4.14796,
+    "spreadMil": 5.89495,
+    "viaPads": 6,
+    "basis": "mean-strobe-exercise",
+    "plots": [
+      {
+        "layer": 1,
+        "existing": 11219,
+        "added": 0
+      },
+      {
+        "layer": 2,
+        "existing": 4627,
+        "added": 0
+      },
+      {
+        "layer": 15,
+        "existing": 436,
+        "added": 0
+      },
+      {
+        "layer": 16,
+        "existing": 266,
+        "added": 0
+      },
+      {
+        "layer": 17,
+        "existing": 6043,
+        "added": 0
+      },
+      {
+        "layer": 18,
+        "existing": 22,
+        "added": 0
+      },
+      {
+        "layer": 19,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 20,
+        "existing": 5063,
+        "added": 0
+      },
+      {
+        "layer": 21,
+        "existing": 0,
+        "added": 0
+      },
+      {
+        "layer": 22,
+        "existing": 657,
+        "added": 2921
+      }
+    ],
+    "rebuilt": 111,
+    "files": 25,
+    "board": "2810bacbc82981dbcffadad0820a57adbf6f3ec263749237943965d3ae2eac72",
+    "widthMil": 4.2,
+    "limitMil": 5,
+    "newVias": 0,
+    "risk": {
+      "channel": true,
+      "reversedStrobe": true,
+      "locked": true
+    },
+    "lengths": [
+      {
+        "group": "A/0",
+        "targetMil": 3105.429216,
+        "offsetMil": 0,
+        "deltas": [0.545573, 0.219324, 0.071092, -1.325755, 0.137247, -0.365567, -1.532847, -2.866967]
+      },
+      {
+        "group": "A/1",
+        "targetMil": 2604.710138,
+        "offsetMil": 0,
+        "deltas": [0.181181, 0.953554, -0.947282, -1.373689, 0.563237, 0.833295, -0.535385, -4.086806]
+      },
+      {
+        "group": "A/2",
+        "targetMil": 2713.976865,
+        "offsetMil": 0,
+        "deltas": [0.57718, -0.264579, -0.100806, -1.167149, -0.564963, 0.10287, -0.853992, -0.771899]
+      },
+      {
+        "group": "A/3",
+        "targetMil": 2210.553085,
+        "offsetMil": 0,
+        "deltas": [-0.803354, 0.704363, 0.031953, -1.183271, 0.498439, 0.401878, 0.38168, -0.422274]
+      },
+      {
+        "group": "A/4",
+        "targetMil": 1885.584528,
+        "offsetMil": 0,
+        "deltas": [-0.376091, -3.617704, -0.088491, -0.251513, 1.187278, -4.14796, 1.74699, -1.458079]
+      },
+      {
+        "group": "A/5",
+        "targetMil": 1993.71944,
+        "offsetMil": 0,
+        "deltas": [-3.747233, -1.512901, -3.083864, 0.528816, -0.668186, 0.670483, 0.177597, 0.138145]
+      },
+      {
+        "group": "A/6",
+        "targetMil": 2402.802217,
+        "offsetMil": 0,
+        "deltas": [0.082543, -0.557695, -1.145415, -1.108174, 0.445494, 0.05719, -0.694795, -0.26338]
+      },
+      {
+        "group": "A/7",
+        "targetMil": 2888.674512,
+        "offsetMil": 0,
+        "deltas": [0.065465, 0.28027, -1.206072, 0.398004, 0.3608, 0.859335, 0.720078, -0.81727]
+      }
+    ]
+  }
+}

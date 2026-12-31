@@ -1,7 +1,7 @@
 // A necessary length condition, never a route generator. The geometry used
 // here must be a subset of the exact clearance checks in inner-bank.mjs.
 // See INNER-BOUND.md for the continuous (off-grid) argument.
-import {length} from './bus-length.mjs'
+import {leadLength} from './bus-length.mjs'
 
 export const innerGap=4
 export function fixedCopper(scope,layer){
@@ -114,7 +114,7 @@ export function excessBound(link,r,scope){
  const items=fixedCopper(scope,layer).filter(t=>t.net!==link.net)
  const value=relaxedLength(scope.box,link.at,link.pad.center,items,widthMil)
  if(!value)return
- const tail=length(link.path)
+ const tail=leadLength(link)
  if(!coordinate(tail))return
  const lowerMil=down(tail+value.innerMil-1e-6),limitMil=targetMil+toleranceMil
  const excessMil=(Math.round(lowerMil*1e6)-Math.ceil(limitMil*1e6))/1e6

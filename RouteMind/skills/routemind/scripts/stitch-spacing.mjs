@@ -8,7 +8,8 @@ import {inspected,formatData,stableFindings} from './legacy.mjs'
 import {camFiles,drillFile,plotStream,fileDigests} from './cam-files.mjs'
 import {hostVias,viaFlashes} from './via-verify.mjs'
 import {matchHoles} from './cam.mjs'
-import {inside,copperRegions,regionLookup} from './pour-region.mjs'
+import {inside,regionLookup} from './pour-region.mjs'
+import {viaRegions,viaStatic} from './via-planes.mjs'
 import {isolatePours} from './pair-pours.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {polygonFlashes} from './pad-profile.mjs'
@@ -88,7 +89,7 @@ function snapshot(b,data,expectedRats){
 export const verifiedCopperSnapshot=(b,data)=>snapshot(b,data)
 export const openCopperSnapshot=(b,data,nets)=>snapshot(b,data,nets)
 function polygons(s){
- return new Map([...s.layers].map(([layer,t])=>[layer,copperRegions(t,s.origin)]))
+ return new Map([...s.layers].map(([layer])=>[layer,viaRegions(s,layer)]))
 }
 function containing(regions,p,hit=inside){
  return [...regions].filter(([,rs])=>rs.some(r=>hit(r,p,.15))).map(([layer])=>layer)
@@ -542,13 +543,6 @@ function verifyPlanes(left,right,changes){
  }
  return links
 }
-const staticSections=t=>{
- const stream=plotStream(t).commands
- const pad=stream.split('G04 Pad Start*')[1]?.split('G04 Pad End*')
- const track=stream.split('G04 Track Start*')[1]?.split('G04 Track End*')
- check(pad?.length===2&&track?.length===2,'走线或焊盘曝光区缺失')
- return [sha(pad[0]),sha(track[0])]
-}
 // Earlier removals can change native display numbers while the persistent
 // IDs stay the same. Bind both printed fields to the verified source rows
 // for the same holes, never infer a label from the new error list.
@@ -726,7 +720,7 @@ function checkHoleCopy(src,data,sch,plan,jobs,left,isolated,last,extraCheck,repo
   !data.lines.value.absent.length&&!last.lines.value.absent.length&&eq(data.lines.value.shapes,last.lines.value.shapes)&&
   eq(byId(left.pads),byId(right.pads))&&eq(left.origin,right.origin),'原生焊盘、走线或原点有变化')
  const keys=[...left.layers.keys()]
- check(eq(keys,[...right.layers.keys()])&&keys.every(k=>eq(staticSections(left.layers.get(k)),staticSections(right.layers.get(k)))),'铜层走线或焊盘曝光有变化')
+ check(eq(keys,[...right.layers.keys()])&&keys.every(k=>eq(viaStatic(left,k),viaStatic(right,k))),'铜层走线或焊盘曝光有变化')
  verifyDrills(left,right,changes,drop)
  const links=verifyPlanes(left,right,changes)
  const count=right.vias.length
