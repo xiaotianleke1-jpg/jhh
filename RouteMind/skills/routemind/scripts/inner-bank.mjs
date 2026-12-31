@@ -344,9 +344,24 @@ function snapStart(path,center){
  check(den&&scale>.1&&w.every((v,i)=>v===Math.sign(b[i]-corner[i])),'无法把线端对齐到原始孔心')
  path[0]=center;path[1]=corner
 }
+// A gap on either axis is a lower bound on the true capsule gap.
+// Only prune pairs that cannot change the minimum OR trigger a finding.
+// Keep the original scan order and do exact segment tests at the limit.
+function extent(a,b,r){
+ return {l:Math.min(a[0],b[0])-r,h:Math.max(a[0],b[0])+r,
+  d:Math.min(a[1],b[1])-r,u:Math.max(a[1],b[1])+r}
+}
+function apart(a,b,limit){
+ const e=limit+1e-6
+ return a.l-b.h>e||b.l-a.h>e||a.d-b.u>e||b.d-a.u>e
+}
 export function innerClearance(tracks,layer,r,scope){
  const {db,box:[x0,y0,x1,y1]}=scope
- const fixed=fixedCopper(scope,layer)
+ const fixed=fixedCopper(scope,layer).map(t=>{
+  const bounds=extent(t.a,t.b,t.r)
+  check([bounds.l,bounds.h,bounds.d,bounds.u].every(Number.isFinite)&&t.r>=0,'固定铜几何不完整')
+  return {bounds,t}
+ })
  const added=[],radius=r.widthMil/2
  let toOther=Infinity,between=Infinity
  for(const t of tracks){
@@ -362,9 +377,9 @@ export function innerClearance(tracks,layer,r,scope){
     const p=path[i-2]
     check((a[0]-p[0])*(b[0]-a[0])+(a[1]-p[1])*(b[1]-a[1])+1e-6>=dist(a,b)*dist(p,a)*Math.SQRT1_2,'走线有急弯')
    }
-   const item={a,b,r:radius,layer,net}
-   for(const f of fixed){
-    if(f.net===net)continue
+   const bounds=extent(a,b,radius),item={a,b,r:radius,layer,net,bounds}
+   for(const {bounds:box,t:f} of fixed){
+    if(f.net===net||apart(bounds,box,Math.max(innerGap,toOther)))continue
     const d=lineDistance(a,b,f.a,f.b)-radius-f.r
     check(d>=innerGap-1e-6,'与原有走线、孔或焊盘间距不足 '+net)
     toOther=Math.min(toOther,d)
@@ -389,6 +404,7 @@ export function innerClearance(tracks,layer,r,scope){
      rect.every((p,j)=>lineDistance(a,b,p,rect[(j+1)%4])>=radius+(f.manual?12:4)-1e-6),'走线进入避让区')
    }
    for(const f of added){
+    if(apart(bounds,f.bounds,f.net===net?1e-6:Math.max(innerGap,between)))continue
     const d=lineDistance(a,b,f.a,f.b)-2*radius
     if(f.net===net){
      check(d>1e-6||f===added.at(-1)||forwardBend(added,item,f),'补长自交 '+net)
