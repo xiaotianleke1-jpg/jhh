@@ -1,0 +1,635 @@
+{
+  "type": "ten-hdi",
+  "status": "HOLD",
+  "sample": "769210b477d05ccbee607356cd48cd81ab11d1c7",
+  "version": "10.0.9",
+  "stages": {
+    "reference": {
+      "violations": 0,
+      "opens": 0,
+      "parity": 0
+    },
+    "damaged": {
+      "violations": 64,
+      "opens": 32,
+      "parity": 0
+    },
+    "blind": {
+      "violations": 0,
+      "opens": 0,
+      "parity": 0
+    },
+    "tuned": {
+      "violations": 0,
+      "opens": 0,
+      "parity": 0
+    },
+    "reopened": {
+      "violations": 0,
+      "opens": 0,
+      "parity": 0
+    },
+    "saved": {
+      "violations": 0,
+      "opens": 0,
+      "parity": 0
+    }
+  },
+  "source": "f6256acec01611a23ae3b611c1eca4c71a8b9cf4539a9a1fda754378e448e1d3",
+  "damaged": "fb673c913f734ebd7d1c89994cf31ceda95fe7347847315ac4d1a288f8a24484",
+  "blind": "55cb2a0697c077f3b91771b39a43e85e381beddc17acf7fcaf5a57a492e55540",
+  "tuned": "1cfb8722dc3ad4bbbceea33bbb97c7f7dd7c802bcd13abd607de1503dd7a17b4",
+  "saved": "030d9f67498c18bab95fc4860dab0d9b110150018872aab52ff5695d4b84a088",
+  "opens": 32,
+  "affected": [
+    "In2.Cu",
+    "In3.Cu",
+    "In6.Cu",
+    "In7.Cu",
+    "B.Cu"
+  ],
+  "before": {
+    "source": "f6256acec01611a23ae3b611c1eca4c71a8b9cf4539a9a1fda754378e448e1d3",
+    "footprints": 209,
+    "segments": 3829,
+    "arcs": 0,
+    "vias": 1066,
+    "spans": {
+      "micro F.Cu In1.Cu": 308,
+      "through F.Cu B.Cu": 758
+    },
+    "layers": [
+      {
+        "position": 1,
+        "layer": "F.Cu",
+        "thicknessMm": 0.035,
+        "segments": 1045,
+        "trackLengthMm": 872.740467,
+        "viaBarrels": 1066
+      },
+      {
+        "position": 2,
+        "layer": "In1.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 105,
+        "trackLengthMm": 93.784695,
+        "viaBarrels": 1066
+      },
+      {
+        "position": 3,
+        "layer": "In2.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 468,
+        "trackLengthMm": 989.099268,
+        "viaBarrels": 758
+      },
+      {
+        "position": 4,
+        "layer": "In3.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 467,
+        "trackLengthMm": 887.00887,
+        "viaBarrels": 758
+      },
+      {
+        "position": 5,
+        "layer": "In4.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 112,
+        "trackLengthMm": 147.594123,
+        "viaBarrels": 758
+      },
+      {
+        "position": 6,
+        "layer": "In5.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 81,
+        "trackLengthMm": 108.88574,
+        "viaBarrels": 758
+      },
+      {
+        "position": 7,
+        "layer": "In6.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 488,
+        "trackLengthMm": 893.337169,
+        "viaBarrels": 758
+      },
+      {
+        "position": 8,
+        "layer": "In7.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 489,
+        "trackLengthMm": 889.766215,
+        "viaBarrels": 758
+      },
+      {
+        "position": 9,
+        "layer": "In8.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 20,
+        "trackLengthMm": 28.612894,
+        "viaBarrels": 758
+      },
+      {
+        "position": 10,
+        "layer": "B.Cu",
+        "thicknessMm": 0.035,
+        "segments": 554,
+        "trackLengthMm": 992.718081,
+        "viaBarrels": 758
+      }
+    ],
+    "zones": 31,
+    "decision": "HOLD"
+  },
+  "after": {
+    "source": "030d9f67498c18bab95fc4860dab0d9b110150018872aab52ff5695d4b84a088",
+    "footprints": 209,
+    "segments": 3938,
+    "arcs": 0,
+    "vias": 1066,
+    "spans": {
+      "micro F.Cu In1.Cu": 308,
+      "through F.Cu B.Cu": 758
+    },
+    "layers": [
+      {
+        "position": 1,
+        "layer": "F.Cu",
+        "thicknessMm": 0.035,
+        "segments": 1045,
+        "trackLengthMm": 872.740467,
+        "viaBarrels": 1066
+      },
+      {
+        "position": 2,
+        "layer": "In1.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 105,
+        "trackLengthMm": 93.784695,
+        "viaBarrels": 1066
+      },
+      {
+        "position": 3,
+        "layer": "In2.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 499,
+        "trackLengthMm": 989.110856,
+        "viaBarrels": 758
+      },
+      {
+        "position": 4,
+        "layer": "In3.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 502,
+        "trackLengthMm": 887.003355,
+        "viaBarrels": 758
+      },
+      {
+        "position": 5,
+        "layer": "In4.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 112,
+        "trackLengthMm": 147.594123,
+        "viaBarrels": 758
+      },
+      {
+        "position": 6,
+        "layer": "In5.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 81,
+        "trackLengthMm": 108.88574,
+        "viaBarrels": 758
+      },
+      {
+        "position": 7,
+        "layer": "In6.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 503,
+        "trackLengthMm": 893.337169,
+        "viaBarrels": 758
+      },
+      {
+        "position": 8,
+        "layer": "In7.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 492,
+        "trackLengthMm": 889.772149,
+        "viaBarrels": 758
+      },
+      {
+        "position": 9,
+        "layer": "In8.Cu",
+        "thicknessMm": 0.0152,
+        "segments": 20,
+        "trackLengthMm": 28.612894,
+        "viaBarrels": 758
+      },
+      {
+        "position": 10,
+        "layer": "B.Cu",
+        "thicknessMm": 0.035,
+        "segments": 579,
+        "trackLengthMm": 992.718081,
+        "viaBarrels": 758
+      }
+    ],
+    "zones": 31,
+    "decision": "HOLD"
+  },
+  "initialSegments": 171,
+  "addedSegments": 201,
+  "minSegmentMm": 0.036379,
+  "states": 4970812,
+  "optimizationStates": 245550,
+  "plots": {
+    "platedSpans": 2,
+    "drills": 1066,
+    "maxAxisOffsetUm": 0.5,
+    "plots": [
+      {
+        "layer": "F.Cu",
+        "tracks": 1045,
+        "viaPads": 1066
+      },
+      {
+        "layer": "In1.Cu",
+        "tracks": 105,
+        "viaPads": 1066
+      },
+      {
+        "layer": "In2.Cu",
+        "tracks": 499,
+        "viaPads": 758
+      },
+      {
+        "layer": "In3.Cu",
+        "tracks": 502,
+        "viaPads": 758
+      },
+      {
+        "layer": "In4.Cu",
+        "tracks": 112,
+        "viaPads": 758
+      },
+      {
+        "layer": "In5.Cu",
+        "tracks": 81,
+        "viaPads": 758
+      },
+      {
+        "layer": "In6.Cu",
+        "tracks": 503,
+        "viaPads": 758
+      },
+      {
+        "layer": "In7.Cu",
+        "tracks": 492,
+        "viaPads": 758
+      },
+      {
+        "layer": "In8.Cu",
+        "tracks": 20,
+        "viaPads": 758
+      },
+      {
+        "layer": "B.Cu",
+        "tracks": 579,
+        "viaPads": 758
+      }
+    ],
+    "tracks": 3938,
+    "viaPads": 8196
+  },
+  "planar": {
+    "maxInitialMm": 1.415168,
+    "maxTunedMm": 0.011587,
+    "limitMm": 0.025,
+    "within": 32,
+    "rows": [
+      {
+        "net": "DDR_DQ0",
+        "targetMm": 24.362415,
+        "initialMm": 24.32266,
+        "finalMm": 24.362415,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": -0.039755
+      },
+      {
+        "net": "DDR_DQ1",
+        "targetMm": 14.558787,
+        "initialMm": 14.452574,
+        "finalMm": 14.558787,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": -0.106213
+      },
+      {
+        "net": "DDR_DQ2",
+        "targetMm": 23.342902,
+        "initialMm": 23.342902,
+        "finalMm": 23.342902,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": 0
+      },
+      {
+        "net": "DDR_DQ3",
+        "targetMm": 14.950891,
+        "initialMm": 14.960251,
+        "finalMm": 14.956825,
+        "deltaMm": 0.005934,
+        "shortSegments": 0,
+        "layer": "In7.Cu",
+        "initialDeltaMm": 0.00936
+      },
+      {
+        "net": "DDR_DQ4",
+        "targetMm": 18.175122,
+        "initialMm": 16.759954,
+        "finalMm": 18.175123,
+        "deltaMm": 0.000001,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": -1.415168
+      },
+      {
+        "net": "DDR_DQ5",
+        "targetMm": 22.187438,
+        "initialMm": 22.187438,
+        "finalMm": 22.187438,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": 0
+      },
+      {
+        "net": "DDR_DQ6",
+        "targetMm": 15.467942,
+        "initialMm": 15.467942,
+        "finalMm": 15.467942,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In2.Cu",
+        "initialDeltaMm": 0
+      },
+      {
+        "net": "DDR_DQ7",
+        "targetMm": 20.793965,
+        "initialMm": 20.789197,
+        "finalMm": 20.78845,
+        "deltaMm": -0.005515,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": -0.004768
+      },
+      {
+        "net": "DDR_DQ8",
+        "targetMm": 16.715459,
+        "initialMm": 16.593887,
+        "finalMm": 16.715459,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "B.Cu",
+        "initialDeltaMm": -0.121572
+      },
+      {
+        "net": "DDR_DQ9",
+        "targetMm": 7.294184,
+        "initialMm": 7.294184,
+        "finalMm": 7.294184,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "B.Cu",
+        "initialDeltaMm": 0
+      },
+      {
+        "net": "DDR_DQ10",
+        "targetMm": 11.192937,
+        "initialMm": 11.204524,
+        "finalMm": 11.204524,
+        "deltaMm": 0.011587,
+        "shortSegments": 0,
+        "layer": "In2.Cu",
+        "initialDeltaMm": 0.011587
+      },
+      {
+        "net": "DDR_DQ11",
+        "targetMm": 11.410802,
+        "initialMm": 11.101256,
+        "finalMm": 11.410802,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "B.Cu",
+        "initialDeltaMm": -0.309546
+      },
+      {
+        "net": "DDR_DQ12",
+        "targetMm": 23.484736,
+        "initialMm": 23.02514,
+        "finalMm": 23.484736,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "B.Cu",
+        "initialDeltaMm": -0.459596
+      },
+      {
+        "net": "DDR_DQ13",
+        "targetMm": 17.819357,
+        "initialMm": 17.648183,
+        "finalMm": 17.819357,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "B.Cu",
+        "initialDeltaMm": -0.171174
+      },
+      {
+        "net": "DDR_DQ14",
+        "targetMm": 13.335939,
+        "initialMm": 13.930487,
+        "finalMm": 13.335939,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "B.Cu",
+        "initialDeltaMm": 0.594548
+      },
+      {
+        "net": "DDR_DQ15",
+        "targetMm": 22.002769,
+        "initialMm": 22.17348,
+        "finalMm": 22.002769,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "B.Cu",
+        "initialDeltaMm": 0.170711
+      },
+      {
+        "net": "DDR_DQ16",
+        "targetMm": 15.741628,
+        "initialMm": 15.739031,
+        "finalMm": 15.741628,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In6.Cu",
+        "initialDeltaMm": -0.002597
+      },
+      {
+        "net": "DDR_DQ17",
+        "targetMm": 12.461036,
+        "initialMm": 12.467258,
+        "finalMm": 12.461036,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In6.Cu",
+        "initialDeltaMm": 0.006222
+      },
+      {
+        "net": "DDR_DQ18",
+        "targetMm": 17.417562,
+        "initialMm": 17.372048,
+        "finalMm": 17.417562,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In6.Cu",
+        "initialDeltaMm": -0.045514
+      },
+      {
+        "net": "DDR_DQ19",
+        "targetMm": 11.394885,
+        "initialMm": 11.394885,
+        "finalMm": 11.394885,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In2.Cu",
+        "initialDeltaMm": 0
+      },
+      {
+        "net": "DDR_DQ20",
+        "targetMm": 10.933445,
+        "initialMm": 10.933707,
+        "finalMm": 10.933445,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In6.Cu",
+        "initialDeltaMm": 0.000262
+      },
+      {
+        "net": "DDR_DQ21",
+        "targetMm": 11.660993,
+        "initialMm": 11.660993,
+        "finalMm": 11.660993,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In6.Cu",
+        "initialDeltaMm": 0
+      },
+      {
+        "net": "DDR_DQ22",
+        "targetMm": 18.803525,
+        "initialMm": 18.280274,
+        "finalMm": 18.803525,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In6.Cu",
+        "initialDeltaMm": -0.523251
+      },
+      {
+        "net": "DDR_DQ23",
+        "targetMm": 10.697731,
+        "initialMm": 10.697731,
+        "finalMm": 10.697731,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In6.Cu",
+        "initialDeltaMm": 0
+      },
+      {
+        "net": "DDR_DQ24",
+        "targetMm": 18.75587,
+        "initialMm": 18.73606,
+        "finalMm": 18.75587,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": -0.01981
+      },
+      {
+        "net": "DDR_DQ25",
+        "targetMm": 18.162375,
+        "initialMm": 18.14782,
+        "finalMm": 18.162375,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In2.Cu",
+        "initialDeltaMm": -0.014555
+      },
+      {
+        "net": "DDR_DQ26",
+        "targetMm": 26.750224,
+        "initialMm": 25.453374,
+        "finalMm": 26.750224,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In2.Cu",
+        "initialDeltaMm": -1.29685
+      },
+      {
+        "net": "DDR_DQ27",
+        "targetMm": 26.807613,
+        "initialMm": 26.650266,
+        "finalMm": 26.807613,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In2.Cu",
+        "initialDeltaMm": -0.157347
+      },
+      {
+        "net": "DDR_DQ28",
+        "targetMm": 27.876329,
+        "initialMm": 27.715027,
+        "finalMm": 27.87633,
+        "deltaMm": 0.000001,
+        "shortSegments": 0,
+        "layer": "In2.Cu",
+        "initialDeltaMm": -0.161302
+      },
+      {
+        "net": "DDR_DQ29",
+        "targetMm": 16.946544,
+        "initialMm": 15.776092,
+        "finalMm": 16.946544,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": -1.170452
+      },
+      {
+        "net": "DDR_DQ30",
+        "targetMm": 33.866175,
+        "initialMm": 33.62051,
+        "finalMm": 33.866175,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In2.Cu",
+        "initialDeltaMm": -0.245665
+      },
+      {
+        "net": "DDR_DQ31",
+        "targetMm": 19.098509,
+        "initialMm": 19.1049,
+        "finalMm": 19.098509,
+        "deltaMm": 0,
+        "shortSegments": 0,
+        "layer": "In3.Cu",
+        "initialDeltaMm": 0.006391
+      }
+    ]
+  },
+  "missingMm": 412.955289,
+  "addedMm": 412.967295
+}
