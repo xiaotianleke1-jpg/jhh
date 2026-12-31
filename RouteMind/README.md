@@ -12,7 +12,7 @@
 
 在本目录运行 `node examples/acceptance.mjs`，打开终端打印的本地网页。可逐项查看局部试修、四层试布、跨层连接、人工避让和封路拦截。只看数字可执行 `node examples/acceptance.mjs all --check`，预期出现 5 项 PASS。离线案例使用合成输入，封路时必须拒绝生成候选。参见[目标验收表](ACCEPTANCE.md)和[AI 宿主复现](AGENT-RUN.md)。
 
-同一页面可打开[六层内存线长对照](INNER-BANK.md#对照每条线的长度)。单独运行 `node examples/memory-review.mjs` 会从 16 份复检摘要和 4 份拦截记录生成 `memory.html`。带 `--check` 时只核对记录。查看详细输入输出和限制，请从页面底部展开检查过程。
+同一页面可打开[六层内存线长对照](INNER-BANK.md#对照每条线的长度)。单独运行 `node examples/memory-review.mjs` 会从 17 份复检摘要和 4 份拦截记录生成 `memory.html`。带 `--check` 时只核对记录。查看详细输入输出和限制，请从页面底部展开检查过程。
 
 ## 从这里开始
 

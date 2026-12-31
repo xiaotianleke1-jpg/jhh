@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {partialGuides} from '../skills/routemind/scripts/inner-bank.mjs'
+import {innerPartition,partialGuides} from '../skills/routemind/scripts/inner-bank.mjs'
 import {pilotEscape,reserveNeighbour,escapeSeeds,turnProfile} from '../skills/routemind/scripts/inner-turn.mjs'
 import {lineDistance} from '../skills/routemind/scripts/copper.mjs'
 
@@ -73,6 +73,33 @@ test('a missing reference or intervening manual barrier never becomes a provisio
  regions[0].plan.links.push(regions[0].plan.links[0])
  regions[0].plan.partial=undefined
  assert.equal(partialGuides(regions,bends),undefined)
+})
+
+test('mixed groups can reserve a straight or bent channel without a pilot, even on a sparse lower row',()=>{
+ function sample(dx,dy){
+  const {bottom,middle,top,regions,bends}=fixture(dx,dy)
+  // Fill one entire row and keep just two opens on the lower side.
+  const row=middle.plan
+  row.partial=undefined
+  for(const y of [-64,-44,18]){
+   const at=[dx,y+dy],pad=[700+dx,y+dy]
+   row.links.push({net:'extra'+y,at,drill:{r:3},pad:{a:pad,b:pad,center:pad,r:4},path:[at]})
+  }
+  bottom.plan.links=bottom.plan.links.slice(0,2)
+  top.plan.links=top.plan.links.slice(0,1)
+  assert.equal(innerPartition(bottom.plan,row,local,bottom.scope.box),undefined)
+  const before=structuredClone(regions)
+  const guide=partialGuides(regions,bends)
+  assert.equal(guide.size,1)
+  const wall=guide.get(row)
+  assert.ok(wall.reserve.length>1)
+  assert.equal(wall.pilot,undefined)
+  assert.equal(wall.preferEscapes,undefined)
+  assert.deepEqual(regions,before)
+  for(const edge of wall.reserve)assert.ok(edge.r===0&&!edge.net&&edge.layer===15)
+  return wall.reserve.map(t=>[t.a,t.b].map(([x,y])=>[x-dx,y-dy]))
+ }
+ assert.deepEqual(sample(0,0),sample(900,-450))
 })
 
 test('reserving a neighbouring turn leaves the pad end narrower and never writes the inflated obstacles to copper',()=>{

@@ -170,7 +170,7 @@ test('distributed samples preserve the actual eight-line roster and separate the
  assert.equal(hits.length,6)
  assert.equal(hits.find(t=>t.net==='M_DATA_A12').deltaMil,-2.563177)
  for(const {count,parts,variants:[v]} of sample.scattered){
-  assert.ok(parts.length>=2&&parts.length<=4&&parts.every(n=>n>0&&n<8))
+  assert.ok(parts.length>=2&&parts.length<=4&&parts.every(n=>n>0&&n<=8)&&parts.some(n=>n<8))
   assert.equal(parts.reduce((a,b)=>a+b),count)
   const chart=v.chart
   assert.equal(chart.groups.length,parts.length)
@@ -178,6 +178,20 @@ test('distributed samples preserve the actual eight-line roster and separate the
   assert.equal(v.unchanged,160-count)
   assert.ok(chart.maxDeviationMil<=5)
  }
+})
+test('one full byte plus one partial keeps all seven untouched lines out of the new-wire budget',()=>{
+ const nine=sample.scattered.find(t=>t.key==='mix9')
+ assert.deepEqual(nine.parts,[1,8])
+ const [v]=nine.variants
+ assert.deepEqual(v.ratlines,[9,0,0,0])
+ assert.deepEqual(v.drc,[1082,1065,1064,1064])
+ assert.equal(v.unchanged,151)
+ assert.equal(v.chart.maxDeviationMil,1.709661)
+ assert.equal(v.chart.spreadMil,123.798533)
+ const [partial,whole]=v.chart.groups
+ assert.equal(whole.group,'A/2')
+ assert.equal(whole.items.every(t=>!t.retained),true)
+ assert.deepEqual(partial.items.filter(t=>!t.retained).map(t=>t.net),['M_DATA_A6'])
 })
 test('reject inconsistent captures before offering the offline viewer',()=>{
  const mutations=[
@@ -196,6 +210,10 @@ test('reject inconsistent captures before offering the offline viewer',()=>{
   ['-a123456',r=>{r.metrics.stale++;r.metrics.drc[1]++}],
   ['-a0123456',r=>r.metrics.ratlines[3]=1],
   ['-split12',r=>r.metrics.partial.byGroup[1].routed.pop()],
+  ['-mix9',r=>r.metrics.partial.byGroup[1].routed.pop()],
+  ['-mix9',r=>r.metrics.partial.retained[0].net='M_DATA_A23'],
+  ['-mix9',r=>r.metrics.groups[1].nets.reverse()],
+  ['-mix9',r=>r.metrics.groups[1].spreadMil+=.01],
   ['-split12',r=>r.metrics.partial.retained[0].net='M_DATA_A6'],
   ['-split12',r=>r.metrics.partial.retained[0].lengthMil+=200],
   ['-split12',r=>r.metrics.boundaries[0].gapMil=0],
@@ -315,6 +333,38 @@ test('tighter inspection highlights only new lines, selects a retained net and d
  assert.equal(get('lengthGroups').children[1]['aria-pressed'],'true')
  assert.equal(get('lengthRows').children.length,8)
 })
+test('one click separates the largest new deviation from the longest and shortest original tracks',()=>{
+ const seen=[],{chart,get}=view((...args)=>seen.push(args))
+ const trial=structuredClone(sample.scattered.find(t=>t.key==='split28').variants[0].chart)
+ const original=structuredClone(trial)
+ chart.load(trial)
+ get('lengthWorst').onclick()
+ assert.match(get('lengthDetail').textContent,/M_DATA_A13.*-4\.693882/)
+ get('lengthLocate').onclick()
+ get('lengthLimit').value='2';get('lengthLimit').onchange()
+ get('lengthWidest').onclick()
+ const widest=trial.groups.find(g=>g.spreadMil===trial.spreadMil)
+ assert.equal(widest.longest,'M_DATA_A31')
+ assert.equal(get('lengthLongest')['aria-pressed'],'true')
+ assert.match(get('lengthLongest').textContent,/A31.*保留/)
+ assert.match(get('lengthDetail').textContent,/M_DATA_A31.*保留线/)
+ get('lengthLocate').onclick()
+ get('lengthShortest').onclick()
+ assert.equal(get('lengthLongest')['aria-pressed'],'false')
+ assert.equal(get('lengthShortest')['aria-pressed'],'true')
+ get('lengthLocate').onclick()
+ assert.deepEqual(seen,[['A/1','M_DATA_A13',false],['A/3','M_DATA_A31',true],['A/3',widest.shortest,false]])
+ assert.equal(get('lengthLimit').value,'2')
+ assert.deepEqual(trial,original)
+ chart.load(sample.scattered.find(t=>t.key==='split12').variants[0].chart)
+ get('lengthWidest').onclick()
+ assert.match(get('lengthLongest').textContent,/A10.*保留/)
+ assert.match(get('lengthShortest').textContent,/A12.*保留/)
+ get('lengthShortest').onclick()
+ get('lengthLocate').onclick()
+ assert.deepEqual(seen.at(-1),['A/1','M_DATA_A12',true])
+})
+
 test('the cross-group panel jumps through outliers and can locate an untouched net without changing a request',()=>{
  const seen=[],{chart,get}=view((...args)=>seen.push(args))
  const data=structuredClone(sample.cases.at(-1).variants[0].chart)

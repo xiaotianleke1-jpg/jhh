@@ -101,12 +101,15 @@ const colors=job.map((j,i)=>d.groups?'hsl('+((groups.indexOf(groupOf(j))*147+gro
 let active=d.groups?groups[0]:null,boundary=null,zoneIndex=-1
 const prior=new Map((d.review?.previous||[]).map(t=>[t.net,t.path]))
 const widths=new Map((d.transitions||[]).map(t=>[t.net,t]))
+const mixed=d.partial?.byGroup?.some(g=>g.routed.length===8)
+const assignment=g=>g.routed.length===8?'整组补 8 条':'补 '+g.routed.length+' 条，保留 '+(8-g.routed.length)+' 条'
 let peer,inspection
 $('retained').hidden=$('subsetLabel').hidden=!d.partial
 if(d.partial){
  const {routed,retained}=d.partial
  put('keptInfo','仅补 '+routed.length+' 条，保留 '+retained.length+' 条。点击下方网名可用黄色标出窗口内的保留段，再点一次取消。')
  put('subsetText','仅补 '+routed.join('、')+'。已核对同组保留的 '+retained.length+' 条走线和整组极差，理解 ±'+d.toleranceMil+' mil 仅约束本次新线。')
+ if(mixed)$('subsetText').prepend(d.partial.byGroup.map(g=>g.group+' '+assignment(g)).join('。')+'。')
  for(const item of retained){
   const button=document.createElement('button'),name=document.createElement('span')
   name.textContent=item.net;button.append(name,document.createTextNode(fmt(item.lengthMil)))
@@ -144,6 +147,12 @@ $('groups').hidden=!d.groups
 if(d.groups)for(const g of [...groups,null]){
  const b=document.createElement('button')
  b.textContent=g?g.group:'全部'
+ if(mixed&&g){
+  const part=d.partial.byGroup.find(item=>item.group===g.group)
+  b.textContent+=' · '+(part.routed.length===8?'整组':'补 '+part.routed.length)
+  b.title=g.group+' '+assignment(part)
+  b.setAttribute('aria-label',b.title)
+ }
  b.onclick=()=>{active=g;selected=-1;peer=undefined;focus=false;part=0;boundary=null;zoneIndex=-1;paint()}
  $('groups').append(b)
 }
@@ -283,7 +292,8 @@ function paint(){
  if(d.partial?.byGroup){
   const fresh=active?job.filter(t=>groupOf(t)===active).length:job.length
   const count=active?8:groups.length*8
-  put('keptInfo',(active?active.group+' 组':'全部 '+groups.length+' 组')+' 补 '+fresh+' 条，保留 '+(count-fresh)+' 条。点网名可在窗口内标出保留线。')
+  put('keptInfo',count===fresh?active.group+' 整组补 8 条，本组没有保留线。可切换到其他组查看原线。':
+   (active?active.group+' 组':'全部 '+groups.length+' 组')+' 补 '+fresh+' 条，保留 '+(count-fresh)+' 条。点网名可在窗口内标出保留线。')
  }
  for(const [i,b] of [...$('peers').children].entries()){
   const item=d.partial.retained[i]

@@ -373,6 +373,7 @@ export function innerOrders(links){
 const range=(links,point)=>[Math.min(...links.map(point)),Math.max(...links.map(point))]
 const byHeight=links=>links.toSorted((a,b)=>b.pad.center[1]-a.pad.center[1])
 export function innerPartition(lower,upper,r,box,bend=0){
+ if(lower.links.length<3||!upper.links.length)return
  const sorted=byHeight(lower.links),[first,second,third]=sorted
  const viaY=t=>t.at[1],padY=t=>t.pad.center[1]
  const top=range(lower.links,viaY)[1],bottom=range(upper.links,viaY)[0]
@@ -476,11 +477,17 @@ function solve(plan,r,scope,partition,profile,proofFor){
  }
  throw new NoInnerPath(plan.lane.channel+'/'+plan.lane.index+' 最多找到 '+best+' 条路径，未形成可复查整组。'+issue)
 }
-// With a majority of each byte open, reserve escape space before tuning.
-// Pick guides from the actual via rows, strobe bends and surviving copper.
-// The extra pass is optional. It cannot eliminate either unguided order.
+// In a mixed repair even one early route can occupy the space needed by
+// the next byte. Try geometry-based dividers before either unguided order.
+// Pilot escapes depend on surviving copper and stay exclusive to dense
+// partial bytes. No provisional track is carried into the next attempt.
 export function partialGuides(regions,bends){
- if(regions.length<2||!regions.every(t=>t.plan.partial&&t.plan.links.length>=5))return
+ if(regions.length<2||!regions.some(t=>t.plan.partial))return
+ const mixed=regions.some(t=>!t.plan.partial)
+ for(const {plan} of regions){
+  const n=plan.links.length
+  if(plan.partial?(n<(mixed?1:5)||n>=8):n!==8)return
+ }
  const partitions=new Map()
  for(const [i,{plan,scope,local}] of regions.entries()){
   const next=regions[i+1]
@@ -488,12 +495,14 @@ export function partialGuides(regions,bends){
   const above=next.plan,profile=bends.get(plan),upper=bends.get(above)
   const divider=innerPartition(plan,above,local,scope.box)??turnPartition(plan,above,profile,upper,local,scope.box)
   if(!divider)continue
-  if(profile&&upper){
+  if(!mixed&&profile&&upper){
    divider.reserve.push(...reserveNeighbour(next))
    divider.preferEscapes=true
   }
   partitions.set(plan,divider)
  }
+ if(!partitions.size)return
+ if(mixed)return partitions
  for(let i=1;i+1<regions.length;i++){
   const mid=regions[i],before=partitions.get(regions[i-1].plan),here=partitions.get(mid.plan)
   if(!before||!here||bends.get(mid.plan)||!bends.get(regions[i+1].plan))continue
@@ -504,7 +513,7 @@ export function partialGuides(regions,bends){
   here.preferEscapes=true
   here.pilot=true
  }
- if(partitions.size)return partitions
+ return partitions
 }
 
 // A legal first byte can still crowd out the next one's length tuning.
@@ -513,7 +522,7 @@ export function partialGuides(regions,bends){
 function solveBundle(regions,r,shared){
  const proofFor=fixedWindowCheck(shared,regions)
  const bends=new Map(regions.map(({plan,scope})=>[plan,turnProfile(plan,scope.db,r)]))
- const distributed=regions.length>1&&regions.every(t=>t.plan.partial)
+ const distributed=regions.length>1&&regions.some(t=>t.plan.partial)
  const movable=!distributed&&regions.some(({plan,above,scope})=>above&&innerPartition(plan,above,r,scope.box))
  const attempts=distributed?[{steps:0,order:regions},{steps:0,order:regions.toReversed()}]:
   (movable?[0,-4,4,-2,2]:[0]).map(steps=>({steps,order:regions}))

@@ -15,11 +15,11 @@ function scenario(sizes=[1,2,3,6],index=sizes.map((_,i)=>i)){
   const l=lanes[index[i]],nets=l.data
   const group='A/'+l.index,targetMil=200+10*i
   const routed=nets.slice(0,n),retained=nets.slice(n).map((net,k)=>({net,lengthMil:targetMil+100+k}))
-  plans.push({lane:l,partial:{routed,retained}})
+  plans.push({lane:l,links:routed.map(net=>({net})),partial:n<8?{routed,retained}:undefined})
   jobs.push(...routed.map((net,j)=>({net,lengthMil:targetMil+3-j})))
   const timing={targetMil,offsetMil:10,strobeMil:targetMil-10,
    peers:[8,9,10,11].map(j=>({group:'A/'+j,offsetMil:10}))}
-  groups.push({group,nets,timing,spreadMil:100+(7-n)-(4-n)})
+  groups.push({group,nets,timing,spreadMil:n===8?7:103})
  }
  return {type:'route-inner-bank',source:'a'.repeat(64),sheets:'b'.repeat(64),avoid:[],
   status:'HOLD',group:groups.map(t=>t.group).join(' + '),toleranceMil:5,spreadMil:103,
@@ -48,10 +48,69 @@ test('partial rosters track two to four physical bytes even when the open count 
  assert.equal(distributedLanes(map,lanes.slice(0,2).flatMap(t=>t.data)),undefined)
 })
 
-test('reject mixed channels, incomplete physical lanes, duplicate or unrelated opens and mixed full groups',()=>{
+test('mixed repairs preserve every existing member even at the 31-line boundary',()=>{
+ for(const sizes of [[1,8],[8,1],[8,7],[2,3,8,3],[8,8,1],[8,7,8,1],[7,7,7,8],[7,7,8,8],[8,8,8,7]]){
+  const v=scenario(sizes),p=v.partial,names=p.routed.toReversed()
+  const expected=lanes.slice(0,sizes.length)
+  assert.deepEqual(distributedLanes(map,names),expected)
+  assert.deepEqual(p.byGroup.map(t=>t.routed.length),sizes)
+  assert.deepEqual(p.retained.map(t=>t.net),expected.flatMap((t,i)=>t.data.slice(sizes[i])))
+  const rats=names.map(rat)
+  assert.ok(sameInnerControl(rats.toReversed(),rats,p.byGroup))
+  assert.equal(sameInnerControl(rats,rats),false)
+  const view=innerLengths(v)
+  assert.deepEqual(view.groups.map(g=>g.items.filter(t=>!t.retained).length),sizes)
+  assert.deepEqual(view.groups.map(g=>g.spreadMil),sizes.map(n=>n===8?7:103))
+  assert.equal(view.maxDeviationMil,4)
+  const request=innerTicket(v)
+  checkInnerTicket(request,v)
+  const altered=structuredClone(v)
+  altered.partial.byGroup[sizes.indexOf(8)].routed.pop()
+  assert.throws(()=>innerLengths(altered))
+  assert.throws(()=>checkInnerTicket(request,altered))
+ }
+})
+
+test('whole-byte controls cannot impersonate a distributed partial roster, even with matching counts',()=>{
+ const whole=lanes.slice(0,2).map(t=>({group:'A/'+t.index,routed:t.data}))
+ const names=whole.flatMap(t=>t.routed)
+ assert.equal(validDistribution(whole,names),false)
+ assert.equal(sameInnerControl(names.map(rat),names.map(rat),whole),false)
+ const v=scenario([2,3,8,3]),p=v.partial
+ assert.equal(names.length,p.routed.length)
+ assert.equal(sameInnerControl(names.map(rat),names.map(rat),p.byGroup),false)
+ assert.equal(validDistribution(p.byGroup,names),false)
+ const broken=structuredClone(p.byGroup)
+ broken[2].routed[7]=p.retained[0].net
+ assert.equal(validDistribution(broken,broken.flatMap(t=>t.routed)),false)
+ const intact={lane:lanes[0],links:[{net:lanes[0].data[0]}],partial:{routed:lanes[0].data.slice(0,1),retained:lanes[0].data.slice(1).map(net=>({net}))}}
+ for(const links of [undefined,[],lanes[1].data.slice(1).map(net=>({net})),lanes[2].data.map(net=>({net}))])
+  assert.throws(()=>groupRoster([intact,{lane:lanes[1],links}]))
+})
+
+test('all 4669 nonempty count patterns with a retained net have one exact physical roster',()=>{
+ let checked=0
+ for(let n=2;n<=4;n++){
+  const selected=lanes.slice(0,n)
+  for(let code=0;code<8**n-1;code++){
+   const sets=selected.map((t,i)=>{
+    const count=1+(code>>>(3*i)&7)
+    return {group:'A/'+i,routed:i%2?t.data.slice(-count):t.data.slice(0,count)}
+   })
+   const names=sets.flatMap(r=>r.routed).reverse()
+   assert.equal(validDistribution(sets,names),true)
+   assert.deepEqual(distributedLanes(map,names),selected)
+   assert.equal(validDistribution(sets,names.slice(1)),false)
+   checked++
+  }
+ }
+ assert.equal(checked,4669)
+})
+
+test('reject mixed channels, incomplete physical lanes, duplicate or unrelated opens and excess groups',()=>{
  const a=lanes[0].data,b=lanes[1].data
  for(const names of [[a[1],b[2],a[1]],[a[1],b[2],'OTHER'],[a[1],b[2],'M_DATA_A09'],[a[1],'M_DATA_B8'],
-  a.concat(b[0]),lanes.slice(0,5).map(t=>t.data[3])])assert.throws(()=>distributedLanes(map,names))
+  a.concat(b[0],'OTHER'),a.concat('M_DATA_B8'),lanes.slice(0,5).map(t=>t.data[3])])assert.throws(()=>distributedLanes(map,names))
  const wrong={...lanes[1],data:b.toReversed()}
  assert.throws(()=>distributedLanes({lanes:[lanes[0],wrong]},[a[0],b[0]]))
  assert.throws(()=>groupRoster([{lane:lanes[0]},{lane:lanes[1],partial:{routed:[b[1]],retained:[]}}]))

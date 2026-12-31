@@ -22,10 +22,13 @@ nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:8p
 #other{grid-template-columns:repeat(4,minmax(0,1fr))}
 #other button{padding-block:7px;text-align:center}
 #other small{display:inline;margin-right:10px}
-#split{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:#e4eeef}
-#split b{font-size:15px;flex:0 0 auto}
-#split button{flex:1 1 160px;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:7px 13px}
-#split small{display:inline;margin:0}
+.distribution{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:#e4eeef}
+.distribution b{font-size:15px;flex:0 0 auto}
+.distribution button{flex:1 1 160px;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:7px 13px}
+.distribution small{display:inline;margin:0}
+#sameCount{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:#f2f6f7;padding:10px 14px;border-radius:8px;font-size:15px}
+#sameCount span{flex:1 1 310px}
+#sameCount button{font-size:14px;font-weight:600}
 .caption{font-size:14px;color:#415b69}
 button,select,summary{font:inherit;cursor:pointer}
 button{padding:8px 12px;color:#123a43;border:1px solid #c4d6da;background:#fff;border-radius:7px}
@@ -103,11 +106,13 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <p class="caption"><b>同组缺线试验</b>　每次用新副本，保留 A7，从 A6 逐条向 A0 增加缺线。橙色表示程序停止，未输出候选。</p>
 <nav id="cases" aria-label="从一条到七条缺线"></nav>
 <nav id="other" aria-label="单独缺 A3 与整组重布"></nav>
-<nav id="split" aria-label="跨组局部补线"><b>跨组局部补线</b></nav>
+<nav id="split" class="distribution" aria-label="跨组局部补线"><b>跨组局部补线</b></nav>
+<nav id="mixed" class="distribution" aria-label="整组与局部缺线同时补"><b>整组与局部混合</b></nav>
 <section id="report">
 <div class="choice"><h2 id="title"></h2><div id="modes" aria-label="选择同一输入上的布线方案"></div></div>
 <p id="condition"></p>
 <p id="outcome" role="status"></p>
+<div id="sameCount" hidden><span id="commonNets"></span><button type="button" id="seeOther"></button></div>
 <div id="contrast" hidden>
 <p>这次缺的是 A6 和 A22。保持 A22 缺线，只把另一条换成 A3，结果会怎样？</p>
 <button type="button" id="seeStop" class="denied">对照 A3、A22 的超长拦截 →</button>
@@ -195,6 +200,8 @@ function selectCase(item){
  $('report').hidden=$('timeline').hidden=!$('stop').hidden
  $('modes').replaceChildren()
  $('contrast').hidden=item.key!=='split2'
+ $('sameCount').hidden=true
+ $('seeOther').onclick=null
  $('changedNets').replaceChildren()
  $('stages').replaceChildren()
 }
@@ -202,11 +209,25 @@ function source(v){
  put('files','公开摘要　evidence/'+v.file)
  put('fingerprints','缺线输入　'+v.source+(v.artifact?'\n复检副本　'+v.artifact:''))
 }
+function compareCount(sample){
+ const other=(sample.parts?data.cases:data.scattered).find(s=>s.count===sample.count)
+ if(!other)return
+ const networks=v=>v.variants[0].chart.groups.flatMap(g=>g.items.filter(t=>!t.retained).map(t=>t.net))
+ const here=new Set(networks(sample))
+ const common=networks(other).filter(net=>here.has(net))
+ const layout=other.variants[0].chart.groups.map(g=>g.items.filter(t=>!t.retained).length).join(' + ')
+ $('sameCount').hidden=false
+ put('commonNets','同样缺 '+sample.count+' 条，另一份副本按 '+layout+' 分组。'+
+  (common.length?'两份都缺的有 '+common.length+' 条。':'两份缺线的网名完全不同。'))
+ put('seeOther','查看 '+layout+' 的记录 →')
+ $('seeOther').onclick=()=>{showCase(other);$('seeOther').focus()}
+}
 function showCase(sample,choice=0){
  selectCase(sample)
  const {variants,count}=sample,v=variants[choice]
  showOffset(v.local)
  const partial=count<8,manual=choice===1
+ if(!manual&&count>=8)compareCount(sample)
  if(variants.length>1)for(const [j,label] of ['自动方案','人工避让后'].entries()){
   const btn=button(label,()=>showCase(sample,j))
   btn.setAttribute('aria-pressed',String(j===choice));$('modes').append(btn)
@@ -298,7 +319,7 @@ for(const sample of data.scattered){
  label.textContent=sample.key==='split2'?'A6、A22':sample.parts.join(' + ')
  b.append(label);b.dataset.exercise=sample.key
  b.setAttribute('aria-label','跨组补 '+sample.count+' 条，各组分别补 '+sample.parts.join('、')+' 条')
- buttons.set(sample,b);$('split').append(b)
+ buttons.set(sample,b);$(sample.parts.includes(8)?'mixed':'split').append(b)
  if(sample.key==='split2'){
   const fail=button('2 条拦截',()=>showStop(stopped))
   const nets=document.createElement('small')
@@ -308,6 +329,7 @@ for(const sample of data.scattered){
   $('seeStop').onclick=()=>{showStop(stopped);fail.focus()}
  }
 }
+$('mixed').hidden=!data.scattered.some(t=>t.parts.includes(8))
 put('totalCases',data.cases.concat(data.scattered).flatMap(t=>t.variants).length+' 份复检摘要和 '+data.refused.length+' 份拦截记录')
 function fromLink(){
  const requested=globalThis.location?.hash?.slice(1)

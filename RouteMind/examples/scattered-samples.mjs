@@ -12,7 +12,12 @@ export const scatteredSamples=new Map([
   candidate:'633a1475d6d27f993409f86c659205e401438f6e211bdd7dcf9532ce91cf415a'}],
  ['split28',{file:'h610-inner-split28',numbers:[0,1,2,3,4,5,6,8,9,10,11,12,13,14,16,17,18,19,20,21,22,24,25,26,27,28,29,30],removed:2252,added:1554,stale:141,
   source:'d3668fa38390e01a6ed1d4a01ced2791bdbf4c294997b63a62a95ba458da6138',
-  candidate:'670dc1c21ab0cfb12e8bfd714994762346b5ecc3ef8909d6caa6acb864a6f453'}]
+  candidate:'670dc1c21ab0cfb12e8bfd714994762346b5ecc3ef8909d6caa6acb864a6f453'}],
+ // Each mixed exercise keeps at least one original data line and
+ // independently routes all eight lines of at least one other byte.
+ ['mix9',{file:'h610-inner-mix9',numbers:[6,16,17,18,19,20,21,22,23],removed:1150,added:827,stale:1,
+  source:'39ed85b1ab211c18537f2cd3da5ea6c946426f8d1f557f500b68b96aed7ebec3',
+  candidate:'6635c02cf536be51efef793d2c89617b7fe2df8a6478af0aa78012da1c3a9df7'}]
 ])
 // Hold A22 fixed as a missing network. Switching A6 to A3 is the only
 // change in the inputs. This refusal never has a candidate hash.

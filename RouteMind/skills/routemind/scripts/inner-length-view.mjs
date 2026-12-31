@@ -12,6 +12,8 @@ export function mountLengthPanel(locate){
   return child
  }
  const fmt=x=>x.toFixed(3),sign=(x,places=3)=>(x>0?'+':'')+x.toFixed(places)
+ const shortName=t=>t.net.replace(/^M_DATA_/,'')
+ const extremes=[['lengthLongest','longest','最长'],['lengthShortest','shortest','最短']]
  const limit=el('lengthLimit'),container=el('lengthRows'),groups=el('lengthGroups')
  let source,current,selected,cells=[],outside=[]
  // Keep controls stable across changes of group or tolerance so keyboard
@@ -28,13 +30,21 @@ export function mountLengthPanel(locate){
    for(const t of group.items){
     const cell=make('button'),state=make('small')
     cell.type='button';cell.dataset.net=t.net
-    cell.append(make('span',t.net.replace(/^M_DATA_/,'')),state)
+    cell.append(make('span',shortName(t)),state)
     cell.onclick=()=>draw(group,t.net)
     cells.push({cell,state,t,group})
     row.append(cell)
    }
    board.append(row)
   }
+  // The largest new deviation and the widest entire byte can be in
+  // different groups. Keep both independent of the display threshold.
+  const worst=cells.filter(x=>!x.t.retained).reduce((a,b)=>Math.abs(a.t.deltaMil)>=Math.abs(b.t.deltaMil)?a:b)
+  const widest=source.groups.reduce((a,b)=>a.spreadMil>=b.spreadMil?a:b)
+  put('lengthWorst','新线最大偏差　'+shortName(worst.t)+'　'+sign(worst.t.deltaMil)+' mil')
+  put('lengthWidest','最大整组极差　'+widest.group+'　'+fmt(widest.spreadMil)+' mil')
+  el('lengthWorst').onclick=()=>draw(worst.group,worst.t.net)
+  el('lengthWidest').onclick=()=>draw(widest,widest.longest)
  }
  function overview(){
   outside=[]
@@ -63,6 +73,7 @@ export function mountLengthPanel(locate){
  }
  function choose(t){
   selected=t
+  for(const [id,key] of extremes)el(id).setAttribute('aria-pressed',String(current[key]===t.net))
   for(const item of cells)item.cell.setAttribute('aria-pressed',String(item.t===t))
   for(const row of container.children)row.setAttribute('aria-pressed',String(row.dataset.net===t.net))
   let message=t.net+'　'+t.lengthMil.toFixed(6)+' mil，相对目标 '+sign(t.deltaMil,6)+' mil。'
@@ -87,7 +98,12 @@ export function mountLengthPanel(locate){
   put('lengthCount','±'+range+' mil 内 '+(fresh.length-count)+' / '+fresh.length+' 条新线')
   el('lengthState').classList.toggle('alert',count>0)
   put('lengthSpread',fmt(group.spreadMil))
-  put('lengthRange',group.longest+' − '+group.shortest)
+  for(const [id,key,label] of extremes){
+   const t=group.items.find(line=>line.net===group[key]),button=el(id)
+   button.textContent=label+' '+shortName(t)+(t.retained?' · 保留':' · 新线')
+   button.setAttribute('aria-label',group.group+' '+label+'的'+(t.retained?'保留线':'新线')+' '+t.net+'，'+t.lengthMil.toFixed(6)+' mil')
+   button.onclick=()=>choose(t)
+  }
   put('lengthLeft','−'+radius)
   put('lengthRight','+'+radius+' mil')
   put('lengthBasis','推算依据为选通对平均线长 '+fmt(group.strobeMil)+' mil，加上同通道另 '+group.peers+
