@@ -19,6 +19,11 @@ export const scatteredSamples=new Map([
 export const crossStop={key:'split2-blocked',file:'h610-inner-split2-blocked',numbers:[3,22],removed:132,blocked:true,
  source:'dcb33fb4efbc426856b130a611004b6e28e8c94566b6c8e3cccc6344dc7c977a'}
 export const scatteredExercises=new Map([...scatteredSamples,[crossStop.key,crossStop]])
+// Same input as split28. This is a separate checked result, not another
+// input selector. Its box is also the one used by the 32-line exercise.
+export const manualSample={...scatteredSamples.get('split28'),key:'split28-manual',file:'h610-inner-split28-manual',
+ avoid:[[8730,-10249,8770,-10225]],candidate:'f6c41ccf89919c8f56210213a78a623bfb7199905c0e874a7733118469388e67'}
+export const scatteredRecordsByKey=new Map([...scatteredExercises,[manualSample.key,manualSample]])
 export const indicesOf=spec=>[...new Set(spec.numbers.map(i=>Math.floor(i/8)))]
 export const scatteredNames=spec=>spec.numbers.map(i=>'M_DATA_A'+i)
 export const distributionOf=spec=>indicesOf(spec).map(i=>({

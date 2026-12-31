@@ -12,6 +12,7 @@ import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
 import {distributedLanes,groupRoster} from './inner-scattered.mjs'
 import {LengthMiss,detourReview} from './inner-detour.mjs'
 import {fixedCopper,innerGap,fixedWindowCheck} from './inner-bound.mjs'
+import {nearestBoxPoint,zoneImpact,slideChoices} from './inner-slide.mjs'
 import {innerLengths} from './inner-length.mjs'
 import {lengthTemplate} from './inner-length-view.mjs'
 import {matchLengths,length,total} from './bus-length.mjs'
@@ -599,6 +600,51 @@ export function zoneReview(jobs,baseline,avoid,widthMil){
  })
  return {previous,zones}
 }
+// With an explicit manual zone, first try to keep the user's unboxed
+// preview intact outside a small edit. Proposals never modify the original
+// solve. Any rejected proposal can fall back to the normal bundle search.
+export function slideInnerTracks(base,zones,r,scope){
+ if(!zones.length)return
+ const touched=new Map()
+ for(const {routed} of zoneImpact(base,[],zones,r.widthMil))for(const {net,parts} of routed){
+  if(!touched.has(net))touched.set(net,new Set())
+  for(const part of parts)touched.get(net).add(part)
+ }
+ if(touched.size>4)return
+ const tracks=base.slice(),fixed=fixedCopper(scope,r.layer)
+ const radius=r.widthMil/2
+ for(const [net,parts] of touched){
+  const slot=tracks.findIndex(t=>t.net===net),wire=tracks[slot]
+  const others=tracks.filter(t=>t.net!==net).flatMap(t=>t.path.slice(1).map((b,i)=>({a:t.path[i],b,r:radius})))
+  const guards=fixed.filter(t=>t.net!==net).concat(others)
+  let best,first,slack=-Infinity,budget=48
+  for(const {index,amount,spare,moved} of slideChoices(wire.path,[...parts],zones,r.widthMil)){
+   if(--budget<0||best&&amount>first+8)break
+   // Among nearby moves, prefer the one with more clearance left over
+   // on both sides. No part of this score relaxes a hard constraint.
+   let margin=spare
+   for(let i=0;i<3&&margin>=-1e-6;i++){
+    const a=moved[i],b=moved[i+1]
+    for(const g of guards){
+     margin=Math.min(margin,lineDistance(a,b,g.a,g.b)-radius-g.r-innerGap)
+     if(margin< -1e-6)break
+    }
+   }
+   if(margin< -1e-6||margin<=slack+1e-8)continue
+   const path=wire.path.slice()
+   path[index]=moved[1];path[index+1]=moved[2]
+   const trial={...wire,path}
+   if(round(total(trial))!==round(total(wire)))continue
+   try{innerClearance([trial],r.layer,r,scope)}catch{continue}
+   first??=amount;best=trial;slack=margin
+  }
+  if(!best)return
+  tracks[slot]=best
+ }
+ try{innerClearance(tracks,r.layer,r,scope)}catch{return}
+ return tracks
+}
+
 function innerPolicy(plan,multi){
  return {stepMil:1,widthMil:plan.rules.width,layer:plan.layer,marginMil:multi?240:170,
   padGapMil:4.15,clearanceMil:4.05,edgeMil:12,toleranceMil:5,pitchMil:12}
@@ -630,8 +676,28 @@ export function innerPlan(src,data,sch,avoid=[]){
   for(const link of t.links)targets.set(link.net,t.timing.targetMil)
   return {plan:t,above,local,scope:multi?corridor(t,local,avoid):scope}
  })
- let result
- try{result=solveBundle(regions,r,scope)}
+ // The same independent solve also supplies the before/after overlay.
+ // Strip only manual rectangles, never an editor guard or fixed copper.
+ let result,base,compared=false
+ const baseline=()=>{
+  if(compared)return base
+  compared=true
+  const withoutZones=area=>({...area,db:{...area.db,guards:area.db.guards.filter(t=>!t.manual)}})
+  const shared=withoutZones(scope)
+  try{
+   const normal=solveBundle(regions.map(t=>({...t,scope:withoutZones(t.scope)})),r,shared)
+   innerClearance(normal.tracks,layer,{...r,targets},shared)
+   base=normal
+  }catch(e){
+   if(!(e instanceof NoInnerPath))throw e
+  }
+  return base
+ }
+ if(avoid.length&&partial?.byGroup&&baseline()){
+  const kept=slideInnerTracks(base.tracks,avoid,{...r,targets},scope)
+  if(kept)result={...base,tracks:kept}
+ }
+ try{result??=solveBundle(regions,r,scope)}
  catch(e){
   if(partial&&e instanceof NoInnerPath&&e.lengthMiss&&(!multi||e.bound)){
    // This separate read-only probe can never authorize a route. Keep the
@@ -682,17 +748,7 @@ export function innerPlan(src,data,sch,avoid=[]){
    ...(partial?.retained.some(t=>t.net===q.net)?[q.net]:[])])
  let review
  if(avoid.length){
-  // Keep all original editor restrictions. Strip only appended manual
-  // rectangles, and never let a comparison path enter the actual candidate.
-  const withoutZones=area=>({...area,db:{...area.db,guards:area.db.guards.filter(t=>!t.manual)}})
-  try{
-   const base=solveBundle(regions.map(t=>({...t,scope:withoutZones(t.scope)})),r,withoutZones(scope))
-   innerClearance(base.tracks,layer,{...r,targets},withoutZones(scope))
-   review=zoneReview(jobs,base.tracks,avoid,r.widthMil)
-  }catch(e){
-   if(!(e instanceof NoInnerPath))throw e
-   review={unavailable:true}
-  }
+  review=baseline()?zoneReview(jobs,base.tracks,avoid,r.widthMil):{unavailable:true}
  }
  innerLengths(report)
  return {report,candidate,context,review}
@@ -933,12 +989,18 @@ export function innerDimension(a,b,box,widthMil,gapMil){
   }
  }
 }
+// A repour may outlive an update to the files on disk. Snapshot the
+// matching page with this module, before invoking the editor. Both
+// preview and post-reopen reports must use the very same controls.
+const viewer=lengthTemplate(readFileSync(new URL('./inner-bank.html',import.meta.url),'utf8'))
+  .replace('/*ANCHORS*/',()=>blockedAnchors.toString()).replace('/*PICK*/',()=>pickInnerSegment.toString())
+  .replace('/*BOX*/',()=>readInnerBox.toString()).replace('/*DIM*/',()=>innerDimension.toString())
+  .replace('/*NEAREST*/',()=>nearestBoxPoint.toString()).replace('/*IMPACT*/',()=>zoneImpact.toString())
+  .replace('/*TICKET*/',()=>innerTicket.toString())
 export function innerPage(report,context,review){
  const value=JSON.stringify({...report,context,review}).replaceAll('<','\\u003c')
  const summary=report.type==='route-inner-bank'?innerLengths(report):null
- return lengthTemplate(readFileSync(new URL('./inner-bank.html',import.meta.url),'utf8'))
-  .replace('/*ANCHORS*/',()=>blockedAnchors.toString()).replace('/*PICK*/',()=>pickInnerSegment.toString())
-  .replace('/*BOX*/',()=>readInnerBox.toString()).replace('/*DIM*/',()=>innerDimension.toString())
-  .replace('/*TICKET*/',()=>innerTicket.toString())
-  .replace(/\/\*(DATA|LENGTHS)\*\//g,(_,k)=>k==='DATA'?value:JSON.stringify(summary).replaceAll('<','\\u003c'))
+ const fields=[...viewer.matchAll(/\/\*([A-Z_]+)\*\//g)].map(m=>m[1]).sort()
+ check(eq(fields,['DATA','LENGTHS']),'内存布线页面与程序版本不符，请用同一版本重新生成报告')
+ return viewer.replace(/\/\*(DATA|LENGTHS)\*\//g,(_,k)=>k==='DATA'?value:JSON.stringify(summary).replaceAll('<','\\u003c'))
 }

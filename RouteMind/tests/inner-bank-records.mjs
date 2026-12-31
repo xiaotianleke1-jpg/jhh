@@ -4,23 +4,26 @@ import assert from 'node:assert/strict'
 import {basename,join} from 'node:path'
 import {mkdirSync,readdirSync,existsSync,readFileSync} from 'node:fs'
 import {project,write,json} from '../skills/routemind/scripts/agent-host.mjs'
-import {innerPlan,innerTicket,verifyInner} from '../skills/routemind/scripts/inner-bank.mjs'
+import {innerPlan,innerTicket,verifyInner,compareRoutePlots} from '../skills/routemind/scripts/inner-bank.mjs'
+import {openCopperSnapshot} from '../skills/routemind/scripts/stitch-spacing.mjs'
 import {detourSummary,detourPage} from '../skills/routemind/scripts/inner-detour.mjs'
 import {runAgent} from '../skills/routemind/scripts/agent.mjs'
 import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
 import {sameInnerControl} from '../skills/routemind/scripts/pair-pours.mjs'
 import {subsetSamples} from '../examples/inner-challenge.mjs'
-import {scatteredExercises,scatteredNames,indicesOf,distributionOf} from '../examples/scattered-samples.mjs'
+import {scatteredSamples,scatteredRecordsByKey,scatteredNames,indicesOf,distributionOf,manualSample} from '../examples/scattered-samples.mjs'
+import {offsetReading} from '../examples/inner-offset.mjs'
 import {innerLengths} from '../skills/routemind/scripts/inner-length.mjs'
 import {inspected} from '../skills/routemind/scripts/legacy.mjs'
 const [original,root,summary,folder,variant,manualDir,...extra]=process.argv.slice(2)
 const out=folder==='-'?undefined:folder
 const subset=[...subsetSamples.values()].find(t=>t.variant===variant)
-const scattered=scatteredExercises.get(variant)
+const scattered=scatteredRecordsByKey.get(variant)
+const shifted=variant===manualSample.key
 assert.ok(original&&root&&summary&&(!variant||subset||scattered||['manual','multi','multi-manual','quad','quad-manual'].includes(variant)))
 const quad=variant?.startsWith('quad'),multi=quad||variant?.startsWith('multi'),manual=variant?.endsWith('manual')
-const avoid=manual?[quad?[8730,-10249,8770,-10225]:multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
+const avoid=shifted?manualSample.avoid:manual?[quad?[8730,-10249,8770,-10225]:multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
 assert.ok(!extra.length&&(!manualDir||manual),'仅手动避让复核可指定独立的第二份采集目录')
 const actual=manual?(manualDir||join(root,'manual')):root
 const previous=json(new URL('../evidence/blank-boards.json',import.meta.url))
@@ -41,7 +44,8 @@ function capture(dir){
  assert.equal(p.schematic.digest,old.schematic.digest)
  return {p,data}
 }
-const first=capture(join(root,'source'))
+const primary=shifted?actual:root
+const first=capture(join(primary,'source'))
 assert.ok(first.p.src===old.b.rows.filter((_,i)=>!skip.has(i)).join('\n'))
 assert.deepEqual(first.data.drc.value.before.ratlines.map(t=>t.net).sort(),names.toSorted())
 function publish(record){
@@ -118,7 +122,7 @@ const load=(path,sub,name)=>{
  assert.ok(p.meta===first.p.meta)
  return {raw:json(join(path,sub,'repour.json')),saved:project(join(path,sub)).src,isolated:p.src,last:data}
 }
-const control=load(root,'control','reference'),final=load(actual,'rebuild','poured')
+const control=load(primary,'control','reference'),final=load(actual,'rebuild','poured')
 const {src,meta,schematic}=first.p
 const plan=innerPlan(src,first.data,schematic,avoid)
 const previousPlan=join(actual,'planned.json')
@@ -143,7 +147,7 @@ if(out){
   assert.ok(manifest===meta&&sch.digest===schematic.digest&&plan.candidate===text)
   dir(path,'rebuild');return final
  }
- report=runAgent(join(root,'source'),{out,inspect,controlRebuild,rebuild,request:expected,repour:true}).report.trial
+ report=runAgent(join(primary,'source'),{out,inspect,controlRebuild,rebuild,request:expected,repour:true}).report.trial
  assert.deepEqual(events,['source','control','reference','rebuild','poured'])
  assert.deepEqual(report,json(join(out,'recheck.json')))
  for(const name of ['index','inner-bank','inner-checked'])assert.ok(readFileSync(join(out,name+'.html'),'utf8').includes('</html>'))
@@ -225,6 +229,7 @@ for(const g of report.groups??[report]){
  assert.equal(lengths.length,8)
  assert.ok(Math.abs(Math.max(...lengths)-Math.min(...lengths)-g.spreadMil)<1e-6)
 }
+let local,controls
 if(manual){
  const prior=join(root,'planned.json')
  let before=json(existsSync(prior)?prior:join(root,'recheck.json'))
@@ -246,13 +251,20 @@ if(manual){
   return JSON.stringify(before.path)===JSON.stringify(t.path)?[]:[{net:t.net,path:before.path}]
  }))
  const distance=(jobs,u=point,v=point)=>Math.min(...jobs.flatMap(t=>t.path.slice(1).map((p,i)=>lineDistance(t.path[i],p,u,v))))
- assert.ok(distance(oldJobs)<1&&distance(report.jobs)>18)
+ if(!shifted)assert.ok(distance(oldJobs)<1&&distance(report.jobs)>18)
  const [x,y,X,Y]=avoid[0],corners=[[x,y],[x,Y],[X,Y],[X,y]]
  const gaps=corners.map((p,i)=>distance(report.jobs,p,corners[(i+1)%4])-report.widthMil/2)
- const expectedGap=multi&&!quad?14.9:13.9
+ const expectedGap=shifted?12.749242:multi&&!quad?14.9:13.9
  assert.ok(Math.abs(Math.min(...gaps)-expectedGap)<1e-6)
  assert.equal(plan.review.zones[0].gapMil,expectedGap)
- if(quad){
+ if(shifted){
+  assert.equal(before.hash,scatteredSamples.get('split28').candidate)
+  assert.deepEqual(before.partial,report.partial)
+  assert.deepEqual(plan.review.previous.map(t=>t.net),['M_DATA_A9'])
+  assert.deepEqual(plan.review.zones,[{net:'M_DATA_A9',part:13,gapMil:12.749242}])
+  local=checkSlide(before,report,avoid[0])
+  controls=compareControls(before,report)
+ }else if(quad){
   assert.deepEqual(plan.review.previous.map(t=>t.net),['M_DATA_A6'])
   assert.equal(plan.review.zones[0].net,'M_DATA_A6')
   assert.equal(report.shiftMil,undefined)
@@ -264,6 +276,7 @@ if(manual){
 }
 const {jobs,box,boundaries,contours,mounts,...metrics}=report
 if(scattered)metrics.maxDeviationMil=innerLengths(report).maxDeviationMil
+if(shifted)metrics.review={changed:plan.review.previous.map(t=>t.net),zones:plan.review.zones,local,controls}
 if(subset)metrics.maxDeviationMil=+Math.max(...jobs.map(t=>Math.abs(t.lengthMil-report.timing.targetMil))).toFixed(6)
 if(quad){
  metrics.obstacles={contours:contours.length,shapedPads:mounts.length,slots:mounts.filter(t=>t.slot).length}
@@ -276,4 +289,79 @@ const record={upstream:previous.upstream,original:old.b.digest,removed:skip.size
  variant:variant||'automatic',metrics,paths:jobs.map(({net,source,dest,beforeMil,lengthMil,jogs,added})=>({net,source,dest,beforeMil,lengthMil,jogs,segments:added.length}))}
 publish(record)
 console.log(record.variant,metrics.group,report.drc,report.ratlines,metrics.spreadMil,'mil',metrics.routeChanged)
+}
+
+// Record only a local illustration relative to the chosen box. Check
+// that the two editable corners really are the only changed vertices,
+// then verify the slider's projected gaps against finite line geometry.
+function checkSlide(before,after,[x,y,X,Y]){
+ const net='M_DATA_A9',peer='M_DATA_A11'
+ const at=(v,n)=>v.jobs.find(t=>t.net===n)
+ for(const t of after.jobs){
+  const old=at(before,t.net)
+  assert.equal(t.lengthMil,old.lengthMil)
+  if(t.net!==net){assert.deepEqual(t,old);continue}
+  assert.equal(t.path.length,old.path.length)
+  for(const [i,[u,v]] of old.path.entries())assert.deepEqual(t.path[i],[u+([13,14].includes(i)?42:0),v])
+  assert.deepEqual(t.added.map((id,i)=>id!==old.added[i]).flatMap((yes,i)=>yes?[i]:[]),[12,13,14])
+ }
+ const p=at(before,net).path,q=at(before,peer).path
+ const describe=(route,i)=>{
+  const [a,b]=route[i],[c,d]=route[i+1]
+  assert.equal(c-a,d-b);assert.ok(c>a)
+  assert.equal(route[i-1][1],b);assert.equal(route[i+2][1],d)
+  assert.ok(route[i-1][0]<a&&route[i+2][0]>c+50)
+  return {start:a-x,run:c-a,offset:a-x-(b-y)}
+ }
+ const local={net,peer,before:describe(p,13),neighbor:describe(q,6),frame:[X-x,Y-y],
+  widthMil:after.widthMil,boxGapMil:12,wireGapMil:4,shiftMil:42}
+ const corners=[[x,y],[x,Y],[X,Y],[X,y]]
+ const allowed=[]
+ for(let n=0;n<=50;n++){
+  const r=offsetReading(local,n)
+  const a=[p[13][0]+n,p[13][1]],b=[p[14][0]+n,p[14][1]]
+  const boxGap=Math.min(...corners.map((u,i)=>lineDistance(a,b,u,corners[(i+1)%4])))-local.widthMil/2
+  const wireGap=Math.min(...q.slice(1).map((v,i)=>lineDistance(a,b,q[i],v)))-local.widthMil
+  assert.ok(Math.abs(r.boxGap-boxGap)<1e-6&&Math.abs(r.wireGap-wireGap)<1e-6)
+  if(r.wireOK&&r.boxOK)allowed.push(n)
+ }
+ assert.deepEqual(allowed,[41,42,43])
+ return local
+}
+
+// Rebuilding the *same* open board in two native sessions produced
+// different pourFill cache strings. Check every row and compare actual
+// output commands, including every copper layer, across both controls.
+function compareControls(auto,manual){
+ const read=(path,report)=>{
+  const {p,data}=capture(join(path,'reference'))
+  assert.equal(p.b.digest,report.controlSha256)
+  const snapshot=openCopperSnapshot(p.b,data,report.partial.routed)
+  assert.equal(snapshot.files.size,21)
+  p.unchanged()
+  return {snapshot,rows:p.b.rows}
+ }
+ const a=read(root,auto),b=read(actual,manual)
+ assert.equal(a.rows.length,b.rows.length)
+ let changed=0
+ const strip=line=>{
+  const split=line.indexOf('||')
+  const head=line.slice(0,split)
+  assert.equal(JSON.parse(head).type,'POURED')
+  const {pourFill,...rest}=JSON.parse(line.slice(split+2).trim().replace(/\|$/,''))
+  assert.ok(pourFill)
+  return {head,rest}
+ }
+ for(let i=0;i<a.rows.length;i++){
+  if(a.rows[i]===b.rows[i])continue
+  assert.deepEqual(strip(a.rows[i]),strip(b.rows[i]))
+  changed++
+ }
+ assert.equal(changed,109)
+ assert.ok(sameInnerControl(a.snapshot.rats,b.snapshot.rats,manual.partial.byGroup))
+ const plots=compareRoutePlots(a.snapshot,b.snapshot,b.snapshot.b,[],15,false)
+ assert.deepEqual(plots.changed,[])
+ assert.ok(plots.counts.length===6&&plots.counts.every(t=>t.added===0))
+ return {before:auto.controlSha256,after:manual.controlSha256,changedCacheRows:changed,
+  files:b.snapshot.files.size,changedLayers:plots.changed,ratlines:b.snapshot.rats.length}
 }

@@ -21,6 +21,11 @@ button[aria-pressed=true],#save{background:#006864;color:white}button:disabled{o
 #lengths{scroll-margin-top:12px}
 #nets button[data-change=yes] span:after{content:" ↺";font-weight:bold}
 #comparison{border-top:1px solid #d8e1e6;margin-top:12px;padding-top:10px}
+#zoneImpact{margin-top:12px;padding:12px 14px;background:#eff6f5;border-left:4px solid #187467;border-radius:6px}
+#zoneImpact h2{margin:0}#zoneImpact p{font-size:14px}
+#impactRows button{font-size:14px;overflow-wrap:anywhere;text-align:left}
+#impactRows button[data-kind="保留线"]{border-style:dashed}
+#impactRows button:focus-visible{outline:3px solid #b55e1a;outline-offset:2px}
 label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 #widths{color:#794000;overflow-wrap:anywhere}#nets button{min-width:0;overflow-wrap:anywhere}
 #pin,#zones,#bounds,#location{overflow-wrap:anywhere;font-family:Consolas,monospace}#hint,#boxHelp{color:#995010}#pin{padding:10px;background:#f5f7fa;border-radius:8px}
@@ -36,6 +41,12 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 <canvas id="board" aria-label="内存各组内层走线、选通信号、原有线和过孔"></canvas>
 <div class="row"><button id="all">查看整组</button><button id="zoom">放大所选</button><button id="prev">上一段</button><button id="next">下一段</button><button id="compareLengths" aria-controls="lengths">对照八条线的长度</button></div>
 <div id="boundaries" class="row" aria-label="定位组间最近走线"></div>
+<div id="zoneImpact" hidden>
+<h2 id="impactTitle" role="status"></h2>
+<div id="impactRows"></div>
+<p>只检查图中各组的新线和有网名的同组保留线。按铜边距框 12 mil 筛选，点网名放大最近一处。保留线不会移动。此处未重算布线，也未检查其他铜、铺铜或完整板图。</p>
+<button type="button" id="editZones">返回避让区设置</button>
+</div>
 <div id="comparison" hidden>
 <h2>避让前后对照</h2><p id="changes"></p>
 <label id="overlayLabel"><input type="checkbox" id="overlay"> 用白色虚线叠加未加框时的自动方案</label>
@@ -58,6 +69,7 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 <div id="bounds"></div><div id="boxHelp" role="status"></div>
 </form>
 <div id="zones"></div><p id="hint" role="status"></p>
+<button id="seeImpact" type="button" hidden aria-controls="zoneImpact">查看避让影响</button>
 <label><input id="fixed" type="checkbox"> 已对照图纸确认全部所列组的引脚、通道标识和锁定原因，允许在副本中接到现有过孔。</label>
 <label><input id="timing" type="checkbox"> 已核对选通极性和长度依据，理解平面长度不能代替时序验证。</label>
 <label id="subsetLabel" hidden><input id="subsetConfirm" type="checkbox"> <span id="subsetText"></span></label>
@@ -77,6 +89,8 @@ const blockedAnchors=/*ANCHORS*/
 const pickInnerSegment=/*PICK*/
 const readInnerBox=/*BOX*/
 const innerDimension=/*DIM*/
+const nearestBoxPoint=/*NEAREST*/
+const zoneImpact=/*IMPACT*/
 const innerTicket=/*TICKET*/
 const anchors=job.map(t=>({net:t.net,ends:[t.path[0],t.path.at(-1)]}))
 const blocked=()=>blockedAnchors(anchors,zones,d.widthMil)
@@ -87,7 +101,7 @@ const colors=job.map((j,i)=>d.groups?'hsl('+((groups.indexOf(groupOf(j))*147+gro
 let active=d.groups?groups[0]:null,boundary=null,zoneIndex=-1
 const prior=new Map((d.review?.previous||[]).map(t=>[t.net,t.path]))
 const widths=new Map((d.transitions||[]).map(t=>[t.net,t]))
-let peer
+let peer,inspection
 $('retained').hidden=$('subsetLabel').hidden=!d.partial
 if(d.partial){
  const {routed,retained}=d.partial
@@ -172,8 +186,10 @@ $('compareLengths').onclick=()=>{
 $('lengths').ontoggle=()=>{if($('lengths').open)matchLength()}
 function paint(){
  const t=job[selected],zoom=focus&&t
+ const hit=inspection&&focus&&pointOfInterest===inspection.center&&
+  (inspection.retained?!t&&peer===inspection.net:t?.net===inspection.net&&part===inspection.part)?inspection:null
  const tag=t?.path[part],origin=pointOfInterest||tag
- box=zoom?[origin[0]-175,origin[1]-116,origin[0]+175,origin[1]+116]:d.box
+ box=zoom||hit?[origin[0]-175,origin[1]-116,origin[0]+175,origin[1]+116]:d.box
  if(zoneIndex>=0){
   const [a,b,c,e]=d.avoid[zoneIndex],x=(a+c)/2,y=(b+e)/2
   const gap=d.review.zones[zoneIndex].gapMil+d.widthMil
@@ -253,6 +269,14 @@ function paint(){
   put('location',boundary.nets.map((n,i)=>n+' 第 '+(boundary.parts[i]+1)+' 段').join(' 与 ')+'，铜边净距 '+fmt(boundary.gapMil)+' mil。白线连接两条走线的中心线。')
   put('pin',boundary.points.map((p,i)=>boundary.nets[i]+' ('+p.join(', ')+')').join(' ↔ ')+' mil')
  }
+ if(hit){
+  const [px,py]=project(hit.center)
+  ctx.save();ctx.beginPath();ctx.arc(px,py,Math.max(10,5*k),0,Math.PI*2)
+  ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();ctx.restore()
+  if(hit.retained)put('location',hit.net+' 是保留线，本次不移动。')
+  $('location').append('　框 '+(hit.index+1)+' · '+gapLabel(hit)+'。白圈标出线段上的复核位置。')
+ }
+ for(const b of $('impactRows').querySelectorAll('button'))b.setAttribute('aria-pressed',String(hit?.button===b))
  for(const [i,b] of [...$('boundaries').children].entries())b.setAttribute('aria-pressed',String(d.boundaries[i]===boundary))
  for(const [i,b] of [...$('distances').children].entries())b.setAttribute('aria-pressed',String(i===zoneIndex))
  for(const [i,b] of [...$('groups').children].entries())b.setAttribute('aria-pressed',String((groups[i]||null)===active))
@@ -285,6 +309,50 @@ function disarm(){
  $('fixed').checked=$('timing').checked=$('widthConfirm').checked=$('subsetConfirm').checked=false
  lockExport(true)
 }
+const gapLabel=t=>t.gapMil<=0?'铜线与框相交或相切':'铜边净距 '+fmt(t.gapMil)+' mil'
+$('editZones').onclick=()=>{$('manual').scrollIntoView({block:'start'});$('coords').focus({preventScroll:true})}
+$('seeImpact').onclick=()=>$('zoneImpact').scrollIntoView({block:'center'})
+function updateImpact(){
+ if(inspection){
+  if(pointOfInterest===inspection.center){focus=false;pointOfInterest=null}
+  inspection=null
+ }
+ const target=$('impactRows')
+ target.replaceChildren()
+ $('zoneImpact').hidden=$('seeImpact').hidden=verified||!zones.length
+ if(verified||!zones.length)return
+ const affected=new Set(),kept=new Set()
+ const rows=zoneImpact(job,d.context,zones,d.widthMil)
+ for(const {index,routed,retained} of rows){
+  const row=document.createElement('div'),caption=document.createElement('strong')
+  row.className='row'
+  caption.textContent='框 '+(index+1)+(routed.length||retained.length?'':' · 未发现需避让的新线或邻近保留线')
+  row.append(caption)
+  for(const [list,original] of [[routed,false],[retained,true]])for(const entry of list){
+   const {net,part:k,center}=entry
+   const button=document.createElement('button')
+   const kind=original?'保留线':'新线'
+   if(original)kept.add(net)
+   else affected.add(net)
+   button.type='button';button.dataset.net=net;button.dataset.kind=kind
+   button.textContent=kind+' '+net+' · '+gapLabel(entry)
+   button.onclick=()=>{
+    if(start||preview)return
+    if(drawing)$('draw').click()
+    inspection={...entry,index,retained:original,button}
+    selected=original?-1:job.findIndex(t=>t.net===net)
+    active=d.groups?groupOf(entry):null;peer=original?net:undefined
+    part=original?0:k;pointOfInterest=center;boundary=null;zoneIndex=-1;focus=true
+    paint();canvas.scrollIntoView({block:'center'})
+   }
+   row.append(button)
+  }
+  target.append(row)
+ }
+ const summary='预览中 '+affected.size+' 条新线需要避让，附近有 '+kept.size+' 条保留线'
+ put('impactTitle',summary)
+ put('seeImpact',summary+' · 查看位置')
+}
 function reset(){
  disarm();$('undo').disabled=$('clear').disabled=!zones.length
  put('zones',zones.map(z=>z.join(', ')).join('　/　')||'未设置避让区')
@@ -292,6 +360,7 @@ function reset(){
  $('comparison').hidden=!d.review||changed
  if(changed){$('overlay').checked=false;zoneIndex=-1}
  const conflicts=blocked()
+ updateImpact()
  put('hint',conflicts.length?'避让框过于靠近固定端点 '+conflicts.join('、')+'。请撤回并重新框选。':changed?'避让区已修改，需重新计算。':'')
  paint()
 }
@@ -322,7 +391,7 @@ $('byCoord').onsubmit=e=>{
  catch(error){coords.setAttribute('aria-invalid','true');put('boxHelp',error.message);return}
  coords.value='';coords.oninput();reset()
 }
-canvas.onpointerdown=e=>{if(!verified&&drawing&&zones.length<4){start=back(e);canvas.setPointerCapture(e.pointerId)}}
+canvas.onpointerdown=e=>{if(!verified&&drawing&&!start&&zones.length<4){disarm();start=back(e);canvas.setPointerCapture(e.pointerId)}}
 canvas.onpointermove=e=>{if(start){const [x,y]=start,[u,v]=back(e);preview=[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)];paint()}}
 canvas.onpointerup=e=>{
  if(!start)return

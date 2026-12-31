@@ -46,6 +46,15 @@ test('H610 summary links every source to the right predecessor including the sep
   ['h610-inner-split12',o=>o.metrics.groups[0].timing.peers[0].group='B/4'],
   ['h610-inner-split12',o=>o.metrics.groups[0].lines++],
   ['h610-inner-split12',o=>o.metrics.stale=0],
+  ['h610-inner-split28-manual',o=>o.metrics.review.local.shiftMil--],
+  ['h610-inner-split28-manual',o=>o.metrics.review.controls.changedLayers.push(15)],
+  ['h610-inner-split28-manual',o=>o.metrics.review.controls.changedCacheRows--],
+  ['h610-inner-split28-manual',o=>o.metrics.review.controls.before=o.metrics.review.controls.after],
+  ['h610-inner-split28-manual',o=>o.metrics.review.zones[0].gapMil+=.001],
+  ['h610-inner-split28-manual',o=>o.metrics.review.local.neighbor.offset--],
+  ['h610-inner-split28-manual',o=>o.metrics.review.local.net='M_DATA_A8'],
+  ['h610-inner-split28-manual',o=>o.metrics.avoid[0][1]--],
+  ['h610-inner-split28-manual',o=>o.metrics.controlSha256='a'.repeat(64)],
   ['h610-inner-split12',o=>o.metrics.unchanged=160],
   ['h610-inner-split12',o=>o.metrics.maxDeviationMil=0],
   ['h610-inner-split12',o=>o.metrics.boundaries[3]=o.metrics.boundaries[0]],
@@ -73,14 +82,18 @@ test('portable start page contains only the shipped examples, local page uses th
  assert.match(page,/demo\/memory\.html/)
  assert.ok(local.includes('packages/jhh-windows-x64-'+commit.slice(0,10)+'/demo/memory.html'))
  assert.match(page,/demo\/acceptance\.html/)
- assert.equal((local.match(/href="replay\//g)||[]).length,24+scatteredSamples.size)
+ assert.equal((local.match(/href="replay\//g)||[]).length,26+scatteredSamples.size)
+ assert.ok(page.includes('href="demo/memory.html#split28-manual"'))
+ assert.ok(local.includes('replay/scattered-review-28-manual-v2/inner-checked.html'))
+ assert.ok(local.includes('replay/scattered-review-28-v2/inner-bank.html'))
+ for(const p of [page,local])assert.ok(p.includes('12.749242 mil'))
  assert.ok(page.includes('href="demo/memory.html#split2-blocked"'))
  assert.ok(local.includes('replay/scattered-review-2-blocked/inner-detour.html'))
  for(const p of [page,local])assert.ok(p.includes('至少超长 1.994159 mil'))
  for(const [key,t] of scatteredSamples){
   assert.ok(page.includes('href="demo/memory.html#'+key+'"'))
-  assert.ok(local.includes('replay/scattered-review-'+t.numbers.length+'/inner-checked.html'))
-  for(const p of [page,local])assert.ok(p.includes('对照 '+(15+scatteredSamples.size)+' 份实测摘要'))
+  assert.ok(local.includes('replay/scattered-review-'+t.numbers.length+'-v2/inner-checked.html'))
+  for(const p of [page,local])assert.ok(p.includes('对照 '+(16+scatteredSamples.size)+' 份实测摘要'))
  }
  for(const name of ['resume-seven-after1-verified','resume-seven-after4-verified','resume-quad-manual-v1'])assert.ok(local.includes('replay/'+name+'/inner-checked.html'))
  for(const p of [page,local]){

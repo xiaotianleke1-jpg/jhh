@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {verifySeries} from './examples/inner-series.mjs'
 import {scatteredRecords,memoryCount} from './examples/inner-record.mjs'
-import {scatteredExercises,crossStop} from './examples/scattered-samples.mjs'
+import {scatteredRecordsByKey,manualSample,crossStop} from './examples/scattered-samples.mjs'
 import {progressCss,progressList} from './skills/routemind/scripts/inner-progress.mjs'
 import {readFileSync,statSync,writeFileSync} from 'node:fs'
 import {resolve,dirname,sep} from 'node:path'
@@ -166,9 +166,14 @@ export function overview(commit,local=false){
  const split=scatteredRecords(aggregate,aggregate('h610-inner-a0123'))
  names.memoryCount=memoryCount
  names.splitStop=local?'replay/scattered-review-2-blocked/inner-detour.html':names.memory+'#'+crossStop.key
+ names.splitManual=names.memory+'#'+manualSample.key
+ names.splitPreview='replay/scattered-review-28-v2/inner-bank.html'
+ names.splitChecked='replay/scattered-review-28-manual-v2/inner-checked.html'
+ names.splitGap=split.find(t=>t.key==='split28').variants[1].gapMil
+ names.splitBox=manualSample.avoid[0].join(' ')
  names.splitExcess=aggregate(crossStop.file).metrics.detour.bound.excessMil
  names.splitResults=split.map(({count,parts,key,variants:[v]})=>{
-  const dest=local?'replay/scattered-review-'+count+'/inner-checked.html':names.memory+'#'+key
+  const dest=local?'replay/scattered-review-'+count+'-v2/inner-checked.html':names.memory+'#'+key
   const gap=v.chart.maxDeviationMil.toFixed(3)
   return '<a href="'+dest+'"><b>'+count+' 条 → 0 条</b><span>'+parts.join(' + ')+' 条分属 '+parts.length+' 组</span>'+
    '<span>组内保留 '+(8*parts.length-count)+' 条</span><span>新线最大偏差 '+gap+' mil</span></a>'
@@ -187,7 +192,7 @@ export function writeOverview(dest,commit,local=false){
  const links=[...page.matchAll(/href="([^"#][^"]*)"/g)].map(m=>m[1])
  for(const link of links){
   const [file,fragment,...extra]=link.split('#')
-  if(fragment!==undefined)assert.ok(file==='demo/memory.html'&&scatteredExercises.has(fragment)&&!extra.length)
+  if(fragment!==undefined)assert.ok(file===(local?'packages/jhh-windows-x64-'+commit.slice(0,10)+'/demo/memory.html':'demo/memory.html')&&scatteredRecordsByKey.has(fragment)&&!extra.length)
   const path=resolve(base,file)
   assert.ok(path.startsWith(base+sep),'Unexpected path '+link)
   assert.ok(statSync(path).isFile(),link)

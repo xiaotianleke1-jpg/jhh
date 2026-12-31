@@ -2,12 +2,13 @@
 // samples may have the same number of opens, but not the same byte map.
 import assert from 'node:assert/strict'
 import {innerLengths} from '../skills/routemind/scripts/inner-length.mjs'
-import {scatteredSamples,scatteredExercises,scatteredNames,indicesOf,distributionOf} from './scattered-samples.mjs'
+import {scatteredSamples,scatteredRecordsByKey,manualSample,scatteredNames,indicesOf,distributionOf} from './scattered-samples.mjs'
+import {offsetReading} from './inner-offset.mjs'
 import {subsetSamples} from './inner-series.mjs'
 
-// One sample per partial case and two variants (auto/manual) for
-// each of the 8, 16 and 32 complete-group exercises.
-export const memoryCount=subsetSamples.size+3*2+scatteredExercises.size
+// Count the two variants of each complete-group test separately. The
+// extra manual record for split28 shares its input with the auto case.
+export const memoryCount=subsetSamples.size+3*2+scatteredRecordsByKey.size
 
 const hash=x=>assert.match(x,/^[a-f0-9]{64}$/)
 const compare=(a,b)=>a.localeCompare(b,'en',{numeric:true})
@@ -68,10 +69,13 @@ export function inspect(item,ref,variant,count,cut,slots,manual){
  const chart=innerLengths(m,paths)
  const net=i=>'M_DATA_A'+i
  const bySlot=i=>Array.from({length:8},(_,k)=>net(8*i+k))
- const across=scatteredSamples.get(variant)
+ const across=scatteredRecordsByKey.get(variant)
  const groups=across?indicesOf(across):count<8?[0]:slots
  assert.deepEqual(paths.map(t=>t.net).sort(compare),across?scatteredNames(across):count<8?slots.map(net):slots.flatMap(bySlot))
  if(across){
+  assert.equal(manual,across===manualSample)
+  assert.deepEqual(m.avoid,across.avoid??[])
+  if(!manual)assert.equal(m.review,undefined)
   sameBoard(item,ref)
   assert.deepEqual([m.source,m.hash,m.lines],[across.source,across.candidate,across.added])
   assert.deepEqual(m.partial.byGroup,distributionOf(across))
@@ -110,6 +114,28 @@ export function inspect(item,ref,variant,count,cut,slots,manual){
   ratlines:m.ratlines,drc:m.drc,stale:m.stale,unchanged:m.unchanged,avoid:m.avoid}
 }
 
+function verifyOffset(source,updated){
+ const a=source.metrics,b=updated.metrics
+ for(const field of ['source','sheets','partial','groups','widthMil','lines','boundaries'])
+  assert.deepEqual(a[field],b[field],field)
+ assert.notEqual(a.isolatedSha256,b.isolatedSha256)
+ // These summaries have equal lengths and segment counts. Movement is
+ // established separately by comparing every bend in the native replay.
+ assert.deepEqual(source.paths,updated.paths)
+ const local={net:'M_DATA_A9',peer:'M_DATA_A11',before:{start:-9,run:139,offset:19},
+  neighbor:{start:7,run:139,offset:74},frame:[40,24],widthMil:4.2,boxGapMil:12,wireGapMil:4,shiftMil:42}
+ const gapMil=+offsetReading(local,local.shiftMil).boxGap.toFixed(6)
+ const controls={before:'63c2dbed649b3d3fb676f70085752d71417afc91c2f464580c77851fc5688895',
+  after:'1291bea5418d3527f31cec469d16f7583626d0ece2f63d9f8d2b7b43fa3342c3',changedCacheRows:109,
+  files:21,changedLayers:[],ratlines:28}
+ assert.deepEqual([a.controlSha256,b.controlSha256],[controls.before,controls.after])
+ assert.deepEqual(b.review,{changed:[local.net],zones:[{net:local.net,part:13,gapMil}],local,controls})
+ assert.deepEqual(local.frame,[b.avoid[0][2]-b.avoid[0][0],b.avoid[0][3]-b.avoid[0][1]])
+ assert.ok(local.widthMil===b.widthMil&&gapMil>=local.boxGapMil)
+ for(const name of [local.net,local.peer])assert.ok(b.partial.routed.includes(name))
+ return {changed:[local.net],local,gapMil}
+}
+
 export function scatteredRecords(read,ref){
  const retained=new Map()
  return [...scatteredSamples].map(([key,t])=>{
@@ -119,6 +145,12 @@ export function scatteredRecords(read,ref){
    if(retained.has(net))assert.equal(lengthMil,retained.get(net),net)
    retained.set(net,lengthMil)
   }
-  return {key,count,cut:t.removed,parts:distributionOf(t).map(g=>g.routed.length),variants:[{...v,file:t.file+'.json'}]}
+  const variants=[{...v,file:t.file+'.json'}]
+  if(key==='split28'){
+   const manual=read(manualSample.file)
+   const version=inspect(manual,ref,manualSample.key,count,t.removed,indicesOf(t),true)
+   variants.push({...version,...verifyOffset(record,manual),file:manualSample.file+'.json'})
+  }
+  return {key,count,cut:t.removed,parts:distributionOf(t).map(g=>g.routed.length),variants}
  })
 }

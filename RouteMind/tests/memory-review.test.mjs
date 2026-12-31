@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 import {aggregate} from '../overview.mjs'
 import {memoryEvidence,memoryPage} from '../examples/memory-review.mjs'
+import {offsetReading,mountOffset} from '../examples/inner-offset.mjs'
 import {acceptancePage} from '../examples/acceptance.mjs'
 import {innerPage} from '../skills/routemind/scripts/inner-bank.mjs'
 import {mountLengthPanel} from '../skills/routemind/scripts/inner-length-view.mjs'
@@ -71,6 +72,74 @@ test('the 28-route exercise separates the worst new length from the longer retai
  assert.equal(data.find(t=>t.net==='M_DATA_A31').deltaMil,17.784527)
 })
 
+test('same lengths do not hide a verified two-corner edit in the 28-wire exercise',()=>{
+ const [a,b]=sample.scattered.find(t=>t.count===28).variants
+ assert.equal(a.source,b.source)
+ assert.notEqual(a.artifact,b.artifact)
+ assert.deepEqual(b.changed,['M_DATA_A9'])
+ assert.equal(b.gapMil,12.749242)
+ assert.deepEqual(b.avoid,[[8730,-10249,8770,-10225]])
+ assert.equal(b.local.shiftMil,42)
+ assert.equal(b.chart.groups.flatMap(g=>g.items).filter(t=>t.changeMil===0).length,28)
+ assert.equal(b.chart.groups.flatMap(g=>g.items).filter(t=>t.retained&&t.changeMil===undefined).length,4)
+ assert.deepEqual(a.ratlines,b.ratlines)
+ const local=structuredClone(b.local)
+ const legal=[],checked=[]
+ for(let i=0;i<=50;i++){
+  const v=offsetReading(local,i)
+  if(v.boxOK&&v.wireOK)legal.push(i)
+  if(v.measured)checked.push(i)
+ }
+ assert.deepEqual(legal,[41,42,43])
+ assert.deepEqual(checked,[42])
+ assert.equal(+offsetReading(local,42).wireGap.toFixed(6),4.992388)
+ assert.equal(+offsetReading(local,42).boxGap.toFixed(6),12.749242)
+ for(const i of [NaN,-1,50.1,51,41.5,'42'])assert.throws(()=>offsetReading(local,i))
+ assert.deepEqual(local,b.local)
+})
+test('the slider marks only the actual result as checked and resets when returning to the case',()=>{
+ const {local}=sample.scattered.find(t=>t.count===28).variants[1]
+ const nodes=new Map()
+ const getElementById=id=>{
+  if(!nodes.has(id))nodes.set(id,{parentNode:{dataset:{}},setAttribute(k,v){this[k]=v}})
+  return nodes.get(id)
+ }
+ const build=new Function('document','return ('+mountOffset.toString()+')')({getElementById})
+ const show=build(offsetReading),get=getElementById
+ show(local)
+ assert.equal(get('offsetRange').value,'42')
+ assert.match(get('offsetOutcome').textContent,/人工复核/)
+ const diagram=get('offsetDiagram')
+ diagram.getBoundingClientRect=()=>({width:528})
+ diagram.setPointerCapture=id=>{diagram.captured=id}
+ diagram.onpointerdown({clientX:64,pointerId:7,button:0})
+ assert.equal(diagram.captured,7)
+ diagram.onpointermove({clientX:48,pointerId:8})
+ assert.equal(get('offsetRange').value,'42')
+ diagram.onpointermove({clientX:48,pointerId:7})
+ assert.equal(get('offsetRange').value,'34')
+ diagram.onpointercancel({pointerId:7})
+ assert.equal(get('offsetRange').value,'42')
+ diagram.onpointerdown({clientX:64,pointerId:9,button:0})
+ diagram.onpointerup({clientX:112,pointerId:9})
+ assert.equal(get('offsetRange').value,'50')
+ diagram.onlostpointercapture({pointerId:9})
+ assert.equal(get('offsetRange').value,'50')
+ get('offsetRestore').onclick()
+ get('offsetMinus').onclick()
+ assert.match(get('offsetOutcome').textContent,/没有做整板复检/)
+ get('offsetMinus').onclick()
+ assert.match(get('offsetOutcome').textContent,/离避让框太近/)
+ get('offsetRange').value='44';get('offsetRange').oninput()
+ assert.match(get('offsetOutcome').textContent,/离 A11 太近/)
+ get('offsetOrigin').onclick()
+ assert.ok(get('offsetMinus').disabled)
+ show()
+ assert.ok(get('offsetDemo').hidden)
+ show(local)
+ assert.equal(get('offsetRange').value,'42')
+ assert.equal(get('offsetDemo').hidden,false)
+})
 test('the one-to-seven series keeps A7 fixed, starts at A6 and changes exactly one net at a time',()=>{
  const items=[...sample.cases,...sample.refused.filter(t=>!t.detour.byGroup)]
  for(let n=1;n<=7;n++){
@@ -193,7 +262,8 @@ test('the console rechecks every published exercise without the CAD host and rej
   {windowsHide:true,encoding:'utf8'})
  const r=run('--check')
  assert.equal(r.status,0,r.stderr)
- assert.equal((r.stdout.match(/^PASS /gm)||[]).length,15+sample.scattered.length)
+ assert.equal((r.stdout.match(/^PASS /gm)||[]).length,16+sample.scattered.length)
+ assert.match(r.stdout,/PASS split28-manual 28 条，最大偏差 4\.693882 mil/)
  assert.match(r.stdout,/PASS split12 12 条，最大偏差 1\.411126 mil/)
  assert.equal((r.stdout.match(/无候选/g)||[]).length,4)
  assert.match(r.stdout,/PASS split2-blocked M_DATA_A3 .*至少超出 1\.994159 mil/)

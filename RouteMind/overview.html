@@ -105,6 +105,9 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <h2>缺线分散在不同组，能保留已布好的线吗？</h2>
 <p>在公开 H610 样板的独立副本中，按原生飞线逐组确定缺线。只补指定内层，保留同组原线、扇出和过孔。选择一项<!--local-->打开复检板图<!--end--><!--package-->查看八线分组图<!--end-->，对照每组新补的线和原线。</p>
 <div class="split-results" aria-label="不同缺线组合重开后的飞线变化">{{splitResults}}</div>
+<p><strong>28 条线中只改 A9，线长保持不变。</strong> 在同一输入上新增 40 × 24 mil 的避让框。A9 两个拐点右移 42 mil，至红框的铜边净距为 {{splitGap}} mil。其余 27 条路径逐点不变。</p>
+<div class="links"><a href="{{splitManual}}">拖动 A9 比较两侧间距</a><!--local--><a href="{{splitPreview}}">在原方案上画避让框</a><a href="{{splitChecked}}">查看 A9 重开后的走线</a><!--end--></div>
+<!--local--><p>手动复现时，打开原方案，在「修改布线避让区」输入 <code>{{splitBox}}</code>，添加避让框，再点「查看位置」。在重开后的走线图点「框 1」，勾选白色虚线即可比较前后路径。</p><!--end-->
 <p class="tip"><strong>同样缺两条，为什么有一组补不回？</strong> 缺 A6、A22 时两条都能补齐。把 A6 换成 A3，保留 A22 缺线，按相同目标和线宽间距，A3 在联合布线窗口内至少超长 {{splitExcess}} mil。两条飞线都保留，未输出候选。<a href="{{splitStop}}">查看 A3、A22 的拦截依据</a></p>
 <p>数字表示重开前后的飞线数。新线偏差按各组推算的平面长度计算。保留原线后，整组的最长和最短线仍可能相差上百 mil。重开后仍有 1,064 项原有设计规则报错，尚未做信号完整性或实板验证。</p>
 </section>

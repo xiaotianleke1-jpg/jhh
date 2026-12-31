@@ -46,6 +46,24 @@ section,details{border:1px solid #d2e2e2;border-radius:12px;padding:19px 22px;ba
 .changes{margin-top:7px;gap:6px}
 .changes button{padding:4px 9px}
 .changes button:after{content:' ↘'}
+#offsetDemo{border:1px solid #c4d7d7;border-radius:10px;padding:15px;margin:14px 0 20px}
+#offsetDemo h3{font-size:18px;margin:0 0 6px}
+.offsetGrid{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center;gap:18px}
+.offsetGrid figure{margin:0;min-width:0}
+.offsetGrid svg{width:100%;display:block;background:#0d2638;border-radius:8px;cursor:ew-resize;touch-action:pan-y;user-select:none}
+.offsetGrid figcaption,#offsetNote{font-size:13px;color:#475d69;line-height:1.7;margin-top:7px}
+.offsetGrid label{font-weight:600}
+#offsetValue{font-variant-numeric:tabular-nums}
+.offsetControl{display:flex;gap:8px;align-items:center;margin:8px 0}
+.offsetControl input{width:100%;min-width:38px;accent-color:#006957}
+.offsetControl button{min-width:40px;white-space:nowrap;padding:6px 9px}
+.offsetControl button:disabled{opacity:.5;cursor:default}
+.offsetNumbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:6px}
+.offsetNumbers div{background:#edf7f3;color:#105d4d;padding:8px 10px;border-radius:6px;font-size:13px}
+.offsetNumbers div[data-state=near]{background:#fff1e1;color:#874111}
+.offsetNumbers b{display:block;font:600 16px/1.5 Consolas,monospace}
+#offsetOutcome{min-height:3em;font-size:15px;font-weight:600}
+@media(max-width:750px){.offsetGrid{grid-template-columns:1fr;gap:9px}#offsetDemo{padding:10px}.offsetControl{flex-wrap:wrap}.offsetControl input{flex:1}}
 #stop{border-left:5px solid #aa571b}
 #stop strong{display:block;font:700 clamp(25px,3.4vw,38px)/1.6 Consolas,monospace;color:#91400c;margin:10px 0}
 #stop p+p{margin-top:10px}
@@ -95,6 +113,41 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <button type="button" id="seeStop" class="denied">对照 A3、A22 的超长拦截 →</button>
 </div>
 <div id="change" hidden><p id="changedInfo"></p><div class="changes" id="changedNets"></div></div>
+<div id="offsetDemo" hidden>
+<h3>线长没变，为什么位置还要精调？</h3>
+<div class="offsetGrid">
+<figure>
+<svg id="offsetDiagram" viewBox="-49 -126 264 208" role="img" aria-label="A9 靠近避让框，向右平移又会靠近 A11。可以横向拖动图或使用滑块查看两个间距。">
+<g transform="scale(1,-1)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-12" y="-12" width="64" height="48" rx="12" fill="#ef795c" fill-opacity=".1" stroke="#eb947f" stroke-width="1" stroke-dasharray="2 3"/>
+<rect x="0" y="0" width="40" height="24" fill="#a94735" stroke="#fead9a" stroke-width="1.4"/>
+<path id="offsetBase" stroke="#e0eafa" stroke-width="1.6" stroke-dasharray="4 4"/>
+<path id="offsetPeer" stroke="#80bdff" stroke-width="4.2"/>
+<path id="offsetLine" stroke="#66e2ae" stroke-width="4.2"/>
+</g>
+<g fill="#eef8ff" font-size="10" font-family="Consolas,monospace" font-weight="bold">
+<text x="-41" y="21">A9</text><text x="-41" y="60">A11</text>
+</g>
+</svg>
+<figcaption>可左右拖动图中的 A9。白色虚线为原方案，蓝线为 A11。40 × 24 mil 红框外的虚线表示应留出的 12 mil。图中仅显示局部，水平段已截短。</figcaption>
+</figure>
+<div>
+<label for="offsetRange">A9 两个拐点同步右移　<output id="offsetValue" for="offsetRange"></output></label>
+<div class="offsetControl">
+<button type="button" id="offsetMinus" aria-label="左移 1 mil">−</button>
+<input type="range" min="0" max="50" step="1" id="offsetRange" aria-describedby="offsetNote">
+<button type="button" id="offsetPlus" aria-label="右移 1 mil">+</button>
+</div>
+<div class="offsetNumbers">
+<div>到红框，至少 12 mil<b id="offsetBox"></b></div>
+<div>到 A11，至少 4 mil<b id="offsetWire"></b></div>
+</div>
+<div class="offsetControl"><button type="button" id="offsetOrigin">原方案</button><button type="button" id="offsetRestore">复检位置</button></div>
+<p id="offsetOutcome" role="status"></p>
+<p id="offsetNote">前段增加多少，后段就缩短多少。试试 40、42 和 44 mil。滑块只计算图中局部间距，不修改复检记录或板图。</p>
+</div>
+</div>
+</div>
 <!--LENGTH_PANEL-->
 </section>
 <section id="stop" hidden aria-live="polite">
@@ -127,6 +180,8 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 const data=/*EVIDENCE*/
 const attachLengths=/*LENGTH_VIEW*/
 const chart=attachLengths()
+const mountOffset=/*OFFSET_VIEW*/
+const showOffset=mountOffset(/*OFFSET_CHECK*/)
 const $=id=>document.getElementById(id),put=(id,value)=>$(id).textContent=value
 const button=(title,fn)=>{
  const b=document.createElement('button')
@@ -150,6 +205,7 @@ function source(v){
 function showCase(sample,choice=0){
  selectCase(sample)
  const {variants,count}=sample,v=variants[choice]
+ showOffset(v.local)
  const partial=count<8,manual=choice===1
  if(variants.length>1)for(const [j,label] of ['自动方案','人工避让后'].entries()){
   const btn=button(label,()=>showCase(sample,j))
@@ -165,8 +221,9 @@ function showCase(sample,choice=0){
  if(split)$('outcome').append('按组补线量为 '+v.chart.groups.map((g,i)=>g.group+' 组 '+split[i]+' 条').join('、')+'。点下方网名可以逐条复核。')
  $('change').hidden=!manual
  if(manual){
-  const note=v.gapMil?'仅 A6 改道，铜边距避让框 '+v.gapMil+' mil。':'长度相同的线也需要核对实际路径。'
-  put('changedInfo','加入避让框后，'+v.changed.length+' 条线的长度有变化。'+note+'点击网名对照。')
+  const note=v.local?'A9 的两个拐点平移 42 mil，其余 27 条路径不动。28 条平面线长都没变。':
+   '加入避让框后，'+v.changed.length+' 条线的长度有变化。'+(v.gapMil?'仅 A6 改道，铜边距避让框 '+v.gapMil+' mil。':'长度相同的线也需要核对实际路径。')
+  put('changedInfo',note+'点击网名对照。')
   for(const net of v.changed)$('changedNets').append(button(net,()=>{
    chart.show(v.chart.groups.find(g=>g.items.some(t=>t.net===net)).group,net)
    $('lengthDetail').scrollIntoView({block:'nearest'})
@@ -255,6 +312,12 @@ put('totalCases',data.cases.concat(data.scattered).flatMap(t=>t.variants).length
 function fromLink(){
  const requested=globalThis.location?.hash?.slice(1)
  if(requested===stopped.key)return showStop(stopped)
+ const manual=requested&&data.scattered.find(t=>t.variants[1]?.variant===requested)
+ if(manual){
+  showCase(manual,1)
+  globalThis.requestAnimationFrame?.(()=>{if(!$('offsetDemo').hidden)$('offsetDemo').scrollIntoView({block:'center'})})
+  return
+ }
  showCase(data.scattered.find(t=>t.key===requested)??data.scattered.find(t=>t.count===12)??data.cases.find(t=>t.count===3))
 }
 fromLink()

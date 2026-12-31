@@ -8,6 +8,7 @@ import {aggregate,checkpoints} from '../overview.mjs'
 import {subsetSamples} from './inner-series.mjs'
 import {crossStop} from './scattered-samples.mjs'
 import {inspect,scatteredRecords} from './inner-record.mjs'
+import {offsetReading,mountOffset} from './inner-offset.mjs'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
 import {lengthTemplate} from '../skills/routemind/scripts/inner-length-view.mjs'
 
@@ -59,6 +60,16 @@ export function memoryEvidence(read=aggregate){
   return {count,cut,variants}
  })
  const scattered=scatteredRecords(lookup,ref)
+ for(const item of scattered){
+  const [automatic,manual]=item.variants
+  if(!manual)continue
+  for(const [i,g] of manual.chart.groups.entries())for(const [j,t] of g.items.entries()){
+   const old=automatic.chart.groups[i].items[j]
+   assert.equal(t.net,old.net)
+   assert.equal(t.lengthMil,old.lengthMil)
+   if(!t.retained)t.changeMil=0
+  }
+ }
  const refused=[...subsetSamples,[crossStop.key,crossStop]].filter(([,t])=>t.blocked).map(([key,sample])=>{
   const v=lookup(sample.file).metrics
   hash(v.source)
@@ -80,7 +91,9 @@ export function memoryEvidence(read=aggregate){
 }
 export function memoryPage(data){
  const page=readFileSync(new URL('memory-review.html',import.meta.url),'utf8')
- return lengthTemplate(page).replace('/*EVIDENCE*/',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
+ return lengthTemplate(page)
+  .replace('/*OFFSET_CHECK*/',()=>offsetReading.toString()).replace('/*OFFSET_VIEW*/',()=>mountOffset.toString())
+  .replace('/*EVIDENCE*/',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
