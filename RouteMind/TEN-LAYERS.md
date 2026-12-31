@@ -114,3 +114,16 @@ node --max-old-space-size=6144 skills/routemind/scripts/agent.mjs D:/jhh-ten-cha
 ```
 
 核对 `inner-bank.html` 的调整次数、前后统计、盘中孔和目标。请求绑定试算内容。执行后查阅 `verified/reference.html` 和 `verified/inner-checked.html`。任何复核不一致时，均不要使用对应候选。只适用于整层无混合信号走线、能从光绘和孔位核实的相邻地铜内层。
+
+## 从 A 通道结果继续验证 B 通道
+
+`ten-dual.mjs` 只接受本页 `guided` 练习已完成的 `verified` 目录。复算前五个阶段，对照原理图指纹、公开样板、A 通道候选及重开后的板图，然后才会生成新副本。目录名请改为本机路径。第一条命令调用离线嘉立创 CLI，输出目录需要全新。第二条命令复核同一份记录，无需启动 EDA。
+
+```powershell
+node --max-old-space-size=6144 examples/ten-dual.mjs --prepare D:/test/guided/verified D:/test/dual
+node --max-old-space-size=6144 examples/ten-dual.mjs --replay D:/test/guided/verified D:/test/dual
+```
+
+第一步只在固定样板副本模拟一个设计假设。B59 有两个几乎同心的锁定过孔。保留与顶层、物理第七层线端对齐的 `e25958`，去掉 `e28005`，其余孔保持原位。请求只包含这一组及其方案指纹。查看 `b59/locked-checked.html`，预期飞线 0 → 0，PCB 错误 1064 → 1063，剩余 6645 个过孔、十层 66450 个过孔闪光。不能把这个取舍用于自己的工程，真实器件需要另行确认过孔工艺、载流和回流。
+
+第二步从复核过的副本复制出 `input`，只移除 B 通道 64 根数据线在第七层的 4314 段，保留 A 通道结果和原有选通线。重开后预期 64 条飞线、1191 条 PCB 错误。`length-targets.json` 根据保留的八组选通线生成练习用的平面长度。这个目录是故障输入。形成新候选后，仍须复查全板间距、重铺铜、独立重开和光绘。整个练习保持 HOLD。
