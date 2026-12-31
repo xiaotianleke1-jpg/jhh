@@ -86,6 +86,19 @@ test('isolate only regenerated caches, refuse rule, line, selector or outline dr
   const probe={ok:true,value:{target:{uuid:parseBoard(source).uuid,documentType:3},action:'repour-copy',
     pours:{outlines:1,rebuilt:1},before:{active:'active'},after:{active:'active',ratlines:[]}}};
   const {candidate,report}=isolatePours(input,save,probe);
+  const font={uuid:'FONT',docType:'FONT',version:'1'};
+  const user={uuid:'0123456789abcdef0123456789abcdef',username:'local',nickname:'tester'};
+  const typeface=(v,w=1)=>row('DOCHEAD',undefined,v)+row('FONT','["A"]',{width:w,height:3,path:[]});
+  const sourceFont=input+typeface(font),withUser={...font,user};
+  const isolated=isolatePours(sourceFont,save+typeface(withUser),probe,true,true,true);
+  assert.equal(isolated.candidate,candidate+typeface(font));
+  assert.equal(isolated.report.skippedFontUser,true);
+  assert.throws(()=>isolatePours(sourceFont,save+typeface(withUser),probe,true,true));
+  for(const extra of [typeface(withUser,2),typeface({...withUser,version:'2'}),
+    typeface({...font,user:{...user,extra:'x'}}),typeface({...font,user:{...user,uuid:'bad'}})])
+    assert.throws(()=>isolatePours(sourceFont,save+extra,probe,true,true,true));
+  assert.throws(()=>isolatePours(input+typeface(withUser),save+typeface({...font,user:{...user,nickname:'edited'}}),
+    probe,true,true,true));
   const titled=save.replace('Pair coupon','PCB');
   assert.throws(()=>isolatePours(input,titled,probe,true));
   const renamed=isolatePours(input,titled,probe,true,true);

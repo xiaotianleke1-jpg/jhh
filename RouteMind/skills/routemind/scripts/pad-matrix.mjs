@@ -16,7 +16,7 @@ const mil=ss=>ss.reduce((total,[,a,b])=>total+dist(a,b),0)
 const route=(mode,segments,vias=[])=>({mode,segments,vias,mil:rnd(mil(segments))})
 export function matrixProfile(b,groups,rules,blank=false){
  const {layer,widthMil}=groups[0],gap=Math.max(...rules.map(t=>t.gap))
- check(rules.length===2&&rules.every(t=>t.max>=widthMil&&t.min<=widthMil&&t.gap===gap)&&
+ check((rules.length===2||blank&&rules.length>2)&&rules.every(t=>t.max>=widthMil&&t.min<=widthMil&&t.gap===gap)&&
   groups.every(t=>t.feed&&t.widthMil===widthMil&&t.layer===layer),'两面线宽、间距或固定引线不一致')
  // Every selected two-terminal site must participate on both axes.
  const sites=new Map()
@@ -204,10 +204,24 @@ function cross(g,p,free){
 }
 function attempt(groups,first,p,blockers,outline){
  const index=clearanceIndex(blockers,p,outline),out=[]
+ const load=new Map(p.allocation?.channels.map(id=>[id,0]))
  const sequence=[...groups.filter(t=>t.axis===first),...groups.filter(t=>t.axis!==first)]
  for(const g of sequence){
   const same=front(g,p,index.free)
-  const options=same?[same]:cross(g,p,index.free)
+  let options=same?[same]:undefined
+  if(!same&&!load.size)options=cross(g,p,index.free)
+  if(!options){
+   // Through vias bridge layers. Keep an entire rail on one layer and
+   // balance by actual copper length, trying another if the rail is blocked.
+   const failures=[]
+   for(const [other,used] of [...load].sort((a,b)=>a[1]-b[1])){
+    try{options=cross(g,{...p,other},index.free)}
+    catch(e){failures.push(other+' '+e.message);continue}
+    load.set(other,used+mil(options[0].segments.filter(([l])=>l===other)))
+    break
+   }
+   check(options,'没有可用的内层通路 '+g.net+' · '+failures.join(' / '))
+  }
   const sites=geometry(options[0],g,p)
   sites.forEach(index.add)
   out.push({...g,options})
@@ -221,8 +235,13 @@ function attempt(groups,first,p,blockers,outline){
  }
  return out.sort((a,b)=>a.net.localeCompare(b.net,'en',{numeric:true}))
 }
-export function matrixPlanGeometry(s,groups,rules,blank=false){
+export function matrixPlanGeometry(s,groups,rules,blank=false,allocation){
  const p=matrixProfile(s.b,groups,rules,blank),fixed=fixedShapes(s,rules)
+ if(allocation){
+  check(blank&&allocation.channels.length&&eq(allocation.channels,rules.slice(2).map(r=>r.layer))&&
+   rules.every(r=>eq(r.outline,rules[0].outline)),'内层通道或边界不符')
+  p.allocation={...allocation,outline:rules[0].outline}
+ }else check(rules.length===2,'缺少内层分配计划')
  const failed=[]
  const firstCount=groups.filter(t=>t.axis===1).length
  // Favor the axis with more groups, to reduce transverse rail count.
@@ -257,8 +276,8 @@ export function matrixPlan(s,scan,sch,groups,rules,request){
  check(!request||eq(request,ticket),'请重新确认阵列、跨层过孔和固定引线')
  return placeMatrix(s,rules,report,ticket,false)
 }
-export function guideMatrix(s,groups,rules,overrides=[]){
- const result=matrixPlanGeometry(s,groups,rules,true)
+export function guideMatrix(s,groups,rules,overrides=[],allocation){
+ const result=matrixPlanGeometry(s,groups,rules,true,allocation)
  return placeMatrix(s,rules,result,matrixTicket(result,overrides),true)
 }
 function placeMatrix(s,rules,report,ticket,blank){

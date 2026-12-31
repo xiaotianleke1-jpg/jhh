@@ -1,10 +1,25 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {coveredLine,hiddenStub,completeRats,fullTicket,fullPage} from '../skills/routemind/scripts/matrix-board.mjs'
+import {coveredLine,hiddenStub,completeRats,fullTicket,fullPage,matrixLayers} from '../skills/routemind/scripts/matrix-board.mjs'
 import {runAgent} from '../skills/routemind/scripts/agent.mjs'
 
 const track=(x,y,extra={})=>({net:'N',layer:1,r:3,a:[x,x],b:[y,y],value:{locked:false},...extra})
+test('physical order governs rail candidates and every poured inner layer stays reserved',()=>{
+ const stack={order:[1,15,16,17,18,19,20,21,22,2]}
+ const line=(type,v)=>JSON.stringify({type})+'||'+JSON.stringify(v)+'|'
+ const pour=layerId=>line('POUR',{layerId,netName:'GND'})
+ const b={rows:[line('DOCHEAD',{docType:'FOOTPRINT'}),pour(22),line('DOCHEAD',{docType:'PCB'}),
+    ...[1,2,15,16,18,18,21].map(pour)],inventory:{POUR:7},nets:new Map([['GND',1]])}
+ const layers=matrixLayers(b,stack)
+ assert.deepEqual(layers.channels,[17,19,20,22])
+ assert.deepEqual(layers.reserved,[15,16,18,21])
+ assert.equal(matrixLayers(b),undefined)
+ assert.throws(()=>matrixLayers({...b,nets:new Map()},stack),/网络/)
+ assert.throws(()=>matrixLayers({...b,inventory:{POUR:8}},stack),/铺铜/)
+ assert.throws(()=>matrixLayers({...b,rows:b.rows.concat(pour(23))},stack),/层号/)
+ assert.throws(()=>matrixLayers({...b,inventory:{POUR:11},rows:b.rows.concat(layers.channels.map(pour))},stack),/通道/)
+})
 test('matrix rails may be split at a junction but cannot change net, width or layer',()=>{
  const base=track(0,120),left=track(50,0),right=track(50,120)
  assert.ok(coveredLine(base,[right,track(10,60,{layer:2}),left]))

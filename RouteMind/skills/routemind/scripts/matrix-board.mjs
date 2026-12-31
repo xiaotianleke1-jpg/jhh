@@ -5,6 +5,7 @@ import {parseBoard,sha,topology} from './copper.mjs'
 import {boardRules} from './terminals.mjs'
 import {ruleSet,orderedPads} from './pad-array.mjs'
 import {guideMatrix} from './pad-matrix.mjs'
+import {verifyNativeStack} from './layer-stack.mjs'
 import {readArchive,drillFile,fileDigests} from './cam-files.mjs'
 import {blankPlots,adoptTracks} from './blank.mjs'
 import {inspected,formatData} from './legacy.mjs'
@@ -23,6 +24,7 @@ const order=(a,b)=>a.localeCompare(b,'en',{numeric:true})
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const xy=t=>[t.x,t.y]
 export function matrixCensus(b,data){
+ const stack=verifyNativeStack(b,data.lines?.value)
  const {rows,rats}=inspected(data.drc,data.net.value.target)
  const files=readArchive(data.cam,data.net.value.target)
  const layers=new Map([...b.layers].filter(([,t])=>['TOP','BOTTOM','SIGNAL','INTERNAL'].includes(t)).map(([n])=>
@@ -33,10 +35,33 @@ export function matrixCensus(b,data){
  const {originX,originY}=JSON.parse(canvas.slice(canvas.indexOf('||')+2).trim().replace(/\|$/,''))
  const read=n=>files.has('Drill_'+n+'.DRL')?drillFile(files.get('Drill_'+n+'.DRL'),n):[]
  const origin=[originX,originY],vias=b.shapes.filter(t=>t.via)
- const s={b,rows,rats,files,pads,parts,origin,vias,layers,holes:read('PTH_Through'),np:read('NPTH_Through'),drills:read('PTH_Through_Via')}
+ const s={b,rows,rats,files,pads,parts,origin,vias,layers,stack,holes:read('PTH_Through'),np:read('NPTH_Through'),drills:read('PTH_Through_Via')}
  check(origin.every(Number.isFinite)&&[...layers.values()].every(Boolean)&&parts.length===b.inventory.COMPONENT&&
   pads.length===b.inventory.PAD_NET&&new Set(pads.map(t=>t.id)).size===pads.length,'阵列板图层、原点或焊盘不符')
  return s
+}
+// Reserve every poured inner layer. A positive pour outline is a design
+// constraint here, never proof of a continuous return plane.
+export function matrixLayers(b,stack){
+ if(!stack)return
+ const pours=new Set(),inner=stack.order.slice(1,-1)
+ let active=false,n=0
+ for(const raw of b.rows){
+  const i=raw.indexOf('||')
+  if(i<0)continue
+  const kind=JSON.parse(raw.slice(0,i)).type
+  const body=()=>JSON.parse(raw.slice(i+2).trim().replace(/\|$/,''))
+  if(kind==='DOCHEAD')active=body().docType==='PCB'
+  if(!active||kind!=='POUR')continue
+  const {layerId,netName}=body()
+  check(stack.order.includes(layerId)&&netName&&b.nets.has(netName),'深层阵列铺铜缺少有效层号或网络')
+  pours.add(layerId);n++
+ }
+ check(n===b.inventory.POUR,'未确认全部铺铜区域')
+ const reserved=inner.filter(id=>pours.has(id))
+ const channels=inner.filter(id=>!pours.has(id))
+ check(channels.length&&reserved.length,'需要未占用的内层通道和内层铺铜，停止整板试布')
+ return {order:stack.order,reserved,channels}
 }
 export function unconnectedGroups(s,data){
  const {b,pads,parts,rows,rats}=s
@@ -46,7 +71,8 @@ export function unconnectedGroups(s,data){
  const possibles=byFootprint.filter(g=>g.length>=16&&g.every(c=>c.pads.every(t=>t.net&&t.layer===1&&!t.hole&&t.pad[0]==='RECT')))
  const {rules:rulesIndex}=boardRules(b)
  const track=[...rulesIndex].filter(([k,t])=>JSON.parse(k)[1]==='TRACK'&&t.ruleState==='DEFAULT')
- const rules=[1,2].map(n=>ruleSet(b,data.net.value.netlist,n))
+ const allocation=matrixLayers(b,s.stack)
+ const rules=[1,2,...(allocation?.channels??[])].map(n=>ruleSet(b,data.net.value.netlist,n))
  check(track.length===1,'默认板级走线规则不唯一')
  const widthMil=track[0][1].ruleContext.track.content[0].stroDef
  const features=new Map(b.features.filter(t=>t.kind==='PAD').map(t=>[t.id.replace('/',''),t]))
@@ -73,18 +99,18 @@ export function unconnectedGroups(s,data){
   if(bundle.length===ns.size&&new Set(bundle.map(t=>t.axis)).size===2)groups.push(bundle)
  }
  check(groups.length===1&&groups[0].every(t=>t.feed.xy),'无法找到唯一的行列阵列及独立驱动引脚')
- return {groups:groups[0].sort((a,b)=>order(a.net,b.net)),rules}
+ return {groups:groups[0].sort((a,b)=>order(a.net,b.net)),rules,allocation}
 }
 export function seedPlan(src,data,overrides=[]){
  const s=matrixCensus(parseBoard(src),data)
- const {groups,rules}=unconnectedGroups(s,data)
- return guideMatrix(s,groups,rules,overrides)
+ const {groups,rules,allocation}=unconnectedGroups(s,data)
+ return guideMatrix(s,groups,rules,overrides,allocation)
 }
 export function lockedInput(seed,obstacles){
  const b=parseBoard(seed.candidate),rows=b.rows.slice()
  check(b.shapes.length>0&&b.shapes.every(t=>t.value.locked===false),'阵列预布包含意外锁定对象')
  for(const t of b.shapes)rows[t.index]=rows[t.index].replace('"locked":false','"locked":true')
- return guardedInput(rows.join('\n'),obstacles)
+ return guardedInput(rows.join('\n'),obstacles,seed.report?.profile?.allocation)
 }
 // Preserve every trunk even if the native editor renumbers or splits
 // a track when it creates a junction. Copper on another layer never counts.
@@ -156,6 +182,8 @@ export function hiddenStub(t,pads){
 }
 export function adoptMatrix(src,seed,saved,nets){
  const c=parseBoard(saved),coverage=checkSeed(seed,c)
+ const reserved=seed.report?.profile?.allocation?.reserved
+ if(reserved)check(!c.shapes.some(t=>!t.via&&reserved.includes(t.layer)),'布线器占用了保留的内层铺铜层')
  const lines=c.rows.slice(),dropped=[],b=parseBoard(src)
  for(const t of c.shapes){
   if(t.via)check(t.value.viaType==='NORMAL'&&!t.value.unusedInnerLayers?.length,'非常规过孔')
@@ -299,7 +327,7 @@ export function verifyFull(src,data,sch,request,engine,rebuild){
   check(Number.isFinite(native)&&Math.abs(mil-native)<.000001,'原生长度与走线几何不一致 '+net)
   return {net,pads,vias,lines:tracks.length-vias,mil:native}
  })
- const byLayer=[...s.layers.keys()].map(layer=>({layer,tracks:s.b.shapes.filter(v=>!v.via&&v.layer===layer).length}))
+ const byLayer=(s.stack?.order??[...s.layers.keys()]).map(layer=>({layer,tracks:s.b.shapes.filter(v=>!v.via&&v.layer===layer).length}))
  return {type:ticket.action,status:'HOLD',source:report.source,hash:s.b.digest,proof:ticket.proof,coverage,dropped,
   priority:ticket.priority,overrides:ticket.overrides,parts:s.parts.length,nets:a.nets.length,pads:s.pads.length,
   logical:z.logical.terminals,tracks:z.plots.tracks,viaCount:s.vias.length,totalMil:+metrics.reduce((n,v)=>n+v.mil,0).toFixed(4),

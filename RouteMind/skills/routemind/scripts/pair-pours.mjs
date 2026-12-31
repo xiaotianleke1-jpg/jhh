@@ -154,7 +154,7 @@ function isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolU
       }
     }
   }
-  let skippedDisplay=0,changed=0,mirrored=0,glyphs=0;
+  let skippedDisplay=0,changed=0,mirrored=0,glyphs=0,skippedFontUser=false;
   const newFont=allowSymbolUpgrade===true&&![...a.items.values()].some(t=>t.doc==='FONT/FONT');
   for(const key of new Set([...a.items.keys(),...b.items.keys()])){
     const old=a.items.get(key),now=b.items.get(key),{h,doc}=old??now;
@@ -189,6 +189,16 @@ function isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolU
       }
     }
     if(old.v===now.v)continue;
+    // Saving a second time may append an editor identity to the FONT
+    // header. Never copy it to the output or accept changes to glyphs.
+    if(allowSymbolUpgrade===true&&doc==='FONT/FONT'&&h.type==='DOCHEAD'){
+      const header=JSON.parse(old.v),after=JSON.parse(now.v),user=after.user;
+      check(!Object.hasOwn(header,'user')&&user&&same(Object.keys(user).sort(),['nickname','username','uuid'])&&
+        typeof user.uuid==='string'&&/^[a-f0-9]{32}$/i.test(user.uuid)&&
+        [user.username,user.nickname].every(s=>typeof s==='string'&&s.trim()&&s.length<=128)&&
+        same(header,without(after,['user'])),'字体文档属性变化');
+      skippedFontUser=true;continue;
+    }
     if(allowSymbolUpgrade===true&&doc.startsWith('SYMBOL/')&&old.v&&now.v&&
       mirroredSymbol(h.type,JSON.parse(old.v),JSON.parse(now.v))){mirrored++;continue}
     if(restoreCopyTitle===true&&doc===a.pcb&&h.type==='META'&&h.id==='META'&&old.v&&now.v){
@@ -215,6 +225,7 @@ function isolate(original,saved,raw,preserveUnused,restoreCopyTitle,allowSymbolU
   const candidate=a.rows.join('\n');
   return {candidate,report:{status:'HOLD',source:sha(original),saved:sha(saved),candidateSha256:sha(candidate),
     ...(restoredTitle?{restoredTitle}:{}),...(restored.size?{preservedLibraryDocs:[...restored]}:{}),
+    ...(skippedFontUser?{skippedFontUser}:{}),
     ...(mirrored||glyphs?{mirrored,glyphs}:{}),
     outlines:seen.size,changed,skippedDisplay,preservedSelectors,warning:'只提取了重铺后的 POURED 数据。须在新副本中复查飞线、原生 DRC 和格式。'}};
 }

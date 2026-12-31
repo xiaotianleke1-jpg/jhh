@@ -44,8 +44,8 @@ export function machineHoles(b,data){
   return {center,half,diameter:h.diameter,length:h.length,angle:h.angle,clearance}
  })
 }
-export function guardedInput(src,obstacles){
- if(!obstacles.length)return src
+export function guardedInput(src,obstacles,allocation){
+ if(!obstacles.length&&!allocation)return src
  const b=parseBoard(src),{ticket,ids}=readPCB(b),extra=[]
  const layers=[...b.layers].filter(([,t])=>['TOP','BOTTOM','SIGNAL','INTERNAL'].includes(t)).map(([id])=>id)
  check(layers.length>=2&&obstacles.length*layers.length<10000,'避让区域数量或图层异常')
@@ -57,6 +57,19 @@ export function guardedInput(src,obstacles){
   const v={partitionId:'',groupId:0,layerId,width:.2,prohibitType:['TRACK','VIA'],
    path:[['R',x-w,y+h,2*w,2*h,0,0]],locked:true,zIndex:ticket+i,name:'PROHIBIT',regionType:'PROHIBIT'}
   extra.push(JSON.stringify({type:'REGION',id,ticket:ticket+i})+'||'+JSON.stringify(v)+'|')
+ }
+ if(allocation){
+  const {x,y,width,height}=allocation.outline
+  check([x,y,width,height].every(Number.isFinite)&&width>0&&height>0,'缺少保留铺铜层边界')
+  for(const layerId of allocation.reserved){
+   check(layers.includes(layerId)&&layerId>=15&&!allocation.channels.includes(layerId),'保留层与通道冲突')
+   const i=extra.length+1,id=sha(b.digest+'/reserve/'+layerId).slice(0,16)
+   check(!ids.has(id),'临时保留层编号重复')
+   ids.add(id)
+   const v={partitionId:'',groupId:0,layerId,width:.2,prohibitType:['TRACK'],
+    path:[['R',x,y,width,height,0,0]],locked:true,zIndex:ticket+i,name:'PROHIBIT',regionType:'PROHIBIT'}
+   extra.push(JSON.stringify({type:'REGION',id,ticket:ticket+i})+'||'+JSON.stringify(v)+'|')
+  }
  }
  const rows=b.rows.slice()
  rows.splice(b.routeIndex,0,...extra)

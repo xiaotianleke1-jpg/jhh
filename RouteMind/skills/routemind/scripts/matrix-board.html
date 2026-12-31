@@ -89,9 +89,12 @@ const choices=new Map(ticket.overrides.map(x=>[x.net,x.mode])),first=new Set(tic
 const chosen=g=>g.options.find(o=>o.mode===choices.get(g.net))||g.options[0]
 const narrow=shapes.filter(t=>!t[5]&&2*t[4]<r.profile.widthMil-1e-6)
 let thin=narrow,spot=-1
-const adjustable=r.groups.filter(g=>g.options.length>1),layers=v?v.byLayer.map(l=>l.layer):[1,2]
-const colors={1:'#fc9279',2:'#6eb7fa',15:'#5fdfbd',16:'#bf9fff'}
-const label=id=>id===1?'顶层':id===2?'底层':'内层 '+(id-14)
+const allocation=r.profile.allocation
+const adjustable=r.groups.filter(g=>g.options.length>1),layers=allocation?.order??(v?v.byLayer.map(l=>l.layer):[1,2])
+const colors={1:'#fc9279',2:'#6eb7fa',15:'#5fdfbd',16:'#bf9fff',17:'#95df6b',18:'#95c9bd',
+ 19:'#68d6f3',20:'#ffa9d6',21:'#cfc698',22:'#dab0ff'}
+const label=id=>allocation?'L'+(layers.indexOf(id)+1)+' '+(id===1?'顶层':id===2?'底层':
+ allocation.reserved.includes(id)?'保留铺铜':'信号'):(id===1?'顶层':id===2?'底层':'内层 '+(id-14))
 let current=ticket.overrides[0]?.net||adjustable[0]?.net||r.nets[0],x=0,y=0,k=1,all=true,w,h,drag
 const put=(id,str)=>$(id).textContent=str
 const stat=(n,name)=>{
@@ -118,7 +121,8 @@ if(v){
  put('caption','只预览阵列内的预布线。虚线标记驱动端方向，尚未连接。其余网络由嘉立创自动布线。')
  put('totals',r.groups.length+' 条阵列网络，'+adjustable.length+' 组有备选孔位，'+r.holes.length+' 个机械孔需避让。')
 }
-put('notice',(v?v.warning:'试布保留原布局。优先处理只影响布线顺序与代价，不保证差分配对、阻抗、等长或载流能力。')+
+put('notice',(allocation?'保留铺铜层禁走线，图中仅画走线、孔位和焊盘。请在编辑器核实实际覆铜与回流。':'')+
+ (v?v.warning:'试布保留原布局。优先处理只影响布线顺序与代价，不保证差分配对、阻抗、等长或载流能力。')+
  (r.warnings.length?' 原理图警告包括 '+r.warnings.map(([k,n])=>k+' × '+n).join('，')+'。':''))
 for(const id of layers)$('layer').add(new Option(label(id),id))
 for(const [color,name] of [...layers.map(n=>[colors[n]||'#ccc',label(n)]),['#ffd364','当前网络'],['#fff','通孔'],['#ff6388','机械孔']]){
