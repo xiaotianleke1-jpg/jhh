@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs'
 
 // The public walkthrough and real board reports use exactly the same read-only
 // plot. Neither a group selection nor a threshold change touches the request.
-export function mountLengthPanel(locate){
+export function mountLengthPanel(locate,onSelect){
  const el=id=>document.getElementById(id)
  const put=(id,value)=>{el(id).textContent=value}
  const make=(tag,value='',cls='')=>{
@@ -23,7 +23,10 @@ export function mountLengthPanel(locate){
   const board=el('lengthMap')
   board.replaceChildren()
   el('lengthOverview').hidden=source.groups.length<2
-  if(source.groups.length<2)return
+  if(source.groups.length<2){
+   el('lengthWorst').onclick=el('lengthWidest').onclick=null
+   return
+  }
   for(const group of source.groups){
    const row=make('div','','byte')
    row.append(make('b',group.group))
@@ -84,6 +87,7 @@ export function mountLengthPanel(locate){
    if(t.changeMil!==undefined)message+='较未加框方案变化 '+sign(t.changeMil,6)+' mil。'
   }
   put('lengthDetail',message)
+  onSelect?.(current.group,t.net)
  }
  function draw(group,net){
   current=group
@@ -146,7 +150,8 @@ export function mountLengthPanel(locate){
  }
  function show(group,net){
   const next=source.groups.find(g=>g.group===group)
-  if(next&&next!==current)draw(next,net)
+  if(!next||net&&!next.items.some(t=>t.net===net))return
+  if(next!==current)draw(next,net)
   else if(net&&selected.net!==net){
    const item=current.items.find(t=>t.net===net)
    if(item)choose(item)

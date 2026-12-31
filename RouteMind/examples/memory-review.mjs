@@ -9,6 +9,7 @@ import {subsetSamples} from './inner-series.mjs'
 import {crossStop} from './scattered-samples.mjs'
 import {inspect,scatteredRecords} from './inner-record.mjs'
 import {offsetReading,mountOffset} from './inner-offset.mjs'
+import {bindVertices,pathDifference,mountPathReview,publicDifference} from './inner-vertices.mjs'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
 import {lengthTemplate} from '../skills/routemind/scripts/inner-length-view.mjs'
 
@@ -87,21 +88,25 @@ export function memoryEvidence(read=aggregate){
  })
  const inputs=[...cases.concat(scattered).map(t=>t.variants[0].source),...refused.map(t=>t.source)]
  assert.equal(new Set(inputs).size,inputs.length)
+ bindVertices(cases.concat(scattered),lookup,ref)
  return {cases,refused,scattered}
 }
 export function memoryPage(data){
  const page=readFileSync(new URL('memory-review.html',import.meta.url),'utf8')
  return lengthTemplate(page)
+  .replace('/*PATH_DIFF*/',()=>pathDifference.toString())
+  .replace('/*PATH_VIEW*/',()=>mountPathReview.toString())
   .replace('/*OFFSET_CHECK*/',()=>offsetReading.toString()).replace('/*OFFSET_VIEW*/',()=>mountOffset.toString())
   .replace('/*EVIDENCE*/',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
 }
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{
-  const args=process.argv.slice(2)
-  assert.ok(!args.length||args.length===1&&args[0]==='--check','用法为 node examples/memory-review.mjs [--check]')
+function main(args){
+  const compare=args.length===3&&args[0]==='--compare'
+  assert.ok(!args.length||args.length===1&&args[0]==='--check'||compare,
+   '用法为 node examples/memory-review.mjs [--check | --compare 28 32]')
   const {cases,refused,scattered}=memoryEvidence()
   const checked=cases.concat(scattered)
+  if(compare)return console.log(JSON.stringify(publicDifference(checked,args[1],args[2]),null,2))
   for(const t of checked)for(const u of t.variants)
    console.log('PASS',u.variant,u.count+' 条，最大偏差 '+u.chart.maxDeviationMil+' mil，最大组内极差 '+u.chart.spreadMil+' mil')
   for(const v of refused){
@@ -114,5 +119,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    console.log('打开线长对照页',path)
   }
   console.log('已核对 '+checked.flatMap(t=>t.variants).length+' 份复检摘要和 '+refused.length+' 份拦截记录。未启动嘉立创，工程仍需人工复核。')
- }catch(e){console.error(e.message);process.exitCode=1}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{main(process.argv.slice(2))}
+ catch(e){console.error(e.message);process.exitCode=1}
 }

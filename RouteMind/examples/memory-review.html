@@ -29,6 +29,13 @@ nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:8p
 #sameCount{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:#f2f6f7;padding:10px 14px;border-radius:8px;font-size:15px}
 #sameCount span{flex:1 1 310px}
 #sameCount button{font-size:14px;font-weight:600}
+#pathReview{margin:14px 0 10px;border:1px solid #c3dcdf;background:#f2f8f8;border-radius:10px;padding:13px 15px;font-size:15px}
+#pathReview label{display:flex;align-items:center;gap:8px}
+#pathReview button,#pathReview select{font-size:14px;padding:5px 9px}
+#pathSummary{margin:7px 0}
+#pathDetail{font-variant-numeric:tabular-nums;font-size:14px;margin:9px 0 5px}
+#pathReview .row{gap:6px}
+#pathReview #pathSwap{background:#0e5651;color:white}
 .caption{font-size:14px;color:#415b69}
 button,select,summary{font:inherit;cursor:pointer}
 button{padding:8px 12px;color:#123a43;border:1px solid #c4d6da;background:#fff;border-radius:7px}
@@ -99,7 +106,7 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 </style>
 <header><div>
 <div class="brand"><b>jhh</b> 嘉立创 EDA　/　H610 六层样板 <span>HOLD · 需人工复核</span></div>
-<h1>对照八条内存线，看清整组长度差</h1>
+<h1>复核内存布线，找出哪些线换了路径</h1>
 <p>用嘉立创独立复检记录重算偏差。切换缺线数量，查看保留线和新线的差别，或比较人工避让前后的变化。</p>
 </div></header>
 <main>
@@ -113,6 +120,20 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <p id="condition"></p>
 <p id="outcome" role="status"></p>
 <div id="sameCount" hidden><span id="commonNets"></span><button type="button" id="seeOther"></button></div>
+<div id="pathReview" hidden>
+ <div class="choice"><b>四组自动方案对照</b>
+  <label>对照副本补了<select id="pathBase" autocomplete="off"></select></label>
+ </div>
+ <p id="pathSummary" role="status"></p>
+ <div class="row">
+  <button id="pathExtra" type="button"></button>
+  <button id="pathMove" type="button"></button>
+  <button id="pathEqual" type="button"></button>
+  <button id="pathSwap" type="button"></button>
+ </div>
+ <p id="pathDetail" aria-live="polite"></p>
+ <p class="caption">两份独立副本各自从头试布。按过孔至焊盘的有序顶点比较路径，按线长变化绝对值从大到小查看。点击下方任一网名可对照同一条线。</p>
+</div>
 <div id="contrast" hidden>
 <p>这次缺的是 A6 和 A22。保持 A22 缺线，只把另一条换成 A3，结果会怎样？</p>
 <button type="button" id="seeStop" class="denied">对照 A3、A22 的超长拦截 →</button>
@@ -184,7 +205,16 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 'use strict'
 const data=/*EVIDENCE*/
 const attachLengths=/*LENGTH_VIEW*/
-const chart=attachLengths()
+const difference=/*PATH_DIFF*/
+const mountReview=/*PATH_VIEW*/
+const steps=mountReview(data.cases.concat(data.scattered),difference,(other,here,net)=>{
+ const range=$('lengthLimit').value
+ showCase(other,0,here,net)
+ $('lengthLimit').value=range
+ $('lengthLimit').onchange()
+ $('pathSwap').focus()
+},(group,net)=>chart.show(group,net))
+const chart=attachLengths(undefined,steps.update)
 const mountOffset=/*OFFSET_VIEW*/
 const showOffset=mountOffset(/*OFFSET_CHECK*/)
 const $=id=>document.getElementById(id),put=(id,value)=>$(id).textContent=value
@@ -200,6 +230,7 @@ function selectCase(item){
  $('report').hidden=$('timeline').hidden=!$('stop').hidden
  $('modes').replaceChildren()
  $('contrast').hidden=item.key!=='split2'
+ steps.show()
  $('sameCount').hidden=true
  $('seeOther').onclick=null
  $('changedNets').replaceChildren()
@@ -222,7 +253,7 @@ function compareCount(sample){
  put('seeOther','查看 '+layout+' 的记录 →')
  $('seeOther').onclick=()=>{showCase(other);$('seeOther').focus()}
 }
-function showCase(sample,choice=0){
+function showCase(sample,choice=0,against,focusedNet){
  selectCase(sample)
  const {variants,count}=sample,v=variants[choice]
  showOffset(v.local)
@@ -250,7 +281,8 @@ function showCase(sample,choice=0){
    $('lengthDetail').scrollIntoView({block:'nearest'})
   }))
  }
- chart.load(v.chart,v.changed?.[0])
+ if(!manual)steps.show(sample,against)
+ chart.load(v.chart,focusedNet??v.changed?.[0])
  for(const [k,stage] of ['缺线输入','试布后，重铺前','重铺后','独立重开'].entries()){
   const tr=document.createElement('tr')
   for(const [j,value] of [stage,v.ratlines[k],v.drc[k]].entries()){
@@ -334,6 +366,7 @@ put('totalCases',data.cases.concat(data.scattered).flatMap(t=>t.variants).length
 function fromLink(){
  const requested=globalThis.location?.hash?.slice(1)
  if(requested===stopped.key)return showStop(stopped)
+ if(requested==='quad')return showCase(data.cases.find(t=>t.count===32))
  const manual=requested&&data.scattered.find(t=>t.variants[1]?.variant===requested)
  if(manual){
   showCase(manual,1)

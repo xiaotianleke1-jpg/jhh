@@ -17,7 +17,13 @@ export const scatteredSamples=new Map([
  // independently routes all eight lines of at least one other byte.
  ['mix9',{file:'h610-inner-mix9',numbers:[6,16,17,18,19,20,21,22,23],removed:1150,added:827,stale:1,
   source:'39ed85b1ab211c18537f2cd3da5ea6c946426f8d1f557f500b68b96aed7ebec3',
-  candidate:'6635c02cf536be51efef793d2c89617b7fe2df8a6478af0aa78012da1c3a9df7'}]
+  candidate:'6635c02cf536be51efef793d2c89617b7fe2df8a6478af0aa78012da1c3a9df7'}],
+ ['mix16',{file:'h610-inner-mix16',numbers:[5,6,12,13,14,16,17,18,19,20,21,22,23,28,29,30],removed:1693,added:888,stale:58,
+  source:'2abc6f4f6b1604a47202ae705ea724b86a450837a679d57f5e5a2564d10cc252',
+  candidate:'8c4877658ca7e9085a0873952c715e1fe24d27f707fe91c3952ed3056574a122'}],
+ ['mix31',{file:'h610-inner-mix31',numbers:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30],removed:2619,added:1693,stale:135,
+  source:'ccda2bda2a2a834b578c874f86aaa4a9b13ba5f3abbf54600c0ea8d22a6157de',
+  candidate:'7d1a23386d4f584261ebcb1d1fe9ae63ff8b84e8efdefd340f759a4404081c44'}]
 ])
 // Hold A22 fixed as a missing network. Switching A6 to A3 is the only
 // change in the inputs. This refusal never has a candidate hash.

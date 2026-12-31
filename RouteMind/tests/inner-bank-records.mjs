@@ -287,6 +287,18 @@ if(boundaries)metrics.boundaries=boundaries.map(({points,...stats})=>stats)
 const record={upstream:previous.upstream,original:old.b.digest,removed:skip.size,
  condition:'Controlled H610 copy only. Removed all inner traces of '+(subset||scattered?names.join(', '):quad?'bytes A/0 through A/3':multi?'bytes A/2 and A/3':'byte A/2')+'. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
  variant:variant||'automatic',metrics,paths:jobs.map(({net,source,dest,beforeMil,lengthMil,jogs,added})=>({net,source,dest,beforeMil,lengthMil,jogs,segments:added.length}))}
+// Segment IDs are derived from the damaged board and differ even on
+// identical paths. Compare ordered bends from via to pad, without exposing
+// their coordinates. Only the four-byte 28–32 case series needs this data.
+if(jobs.length>=28){
+ record.vertexSha256=Object.fromEntries(jobs.map(({net,path,added,via})=>{
+  assert.equal(path.length,added.length+1)
+  // The outer trace may stop inside the annulus, off the centre.
+  assert.deepEqual(path[0],old.b.items.get(via).a)
+  assert.ok(path.every(p=>p.length===2&&p.every(Number.isFinite)))
+  return [net,sha(JSON.stringify(path))]
+ }))
+}
 publish(record)
 console.log(record.variant,metrics.group,report.drc,report.ratlines,metrics.spreadMil,'mil',metrics.routeChanged)
 }

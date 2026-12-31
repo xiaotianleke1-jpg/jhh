@@ -193,6 +193,20 @@ test('one full byte plus one partial keeps all seven untouched lines out of the 
  assert.equal(whole.items.every(t=>!t.retained),true)
  assert.deepEqual(partial.items.filter(t=>!t.retained).map(t=>t.net),['M_DATA_A6'])
 })
+test('two different 16-wire inputs have eleven common nets and different reference groups',()=>{
+ const partial=sample.scattered.find(t=>t.key==='mix16')
+ assert.deepEqual(partial.parts,[2,3,8,3])
+ const [v]=partial.variants
+ assert.deepEqual(v.drc,[1096,1122,1064,1064])
+ assert.deepEqual(v.ratlines,[16,0,0,0])
+ assert.equal(v.unchanged,144)
+ assert.equal(v.chart.maxDeviationMil,4.449221)
+ const other=sample.cases.find(s=>s.count===16).variants[0]
+ const active=x=>x.chart.groups.flatMap(g=>g.items.filter(t=>!t.retained).map(t=>t.net))
+ assert.deepEqual(active(v).filter(n=>active(other).includes(n)),[16,17,18,19,20,21,22,23,28,29,30].map(i=>'M_DATA_A'+i))
+ assert.notEqual(v.source,other.source)
+ assert.ok(v.chart.groups.every(g=>g.peers===4)&&other.chart.groups.every(g=>g.peers===6))
+})
 test('reject inconsistent captures before offering the offline viewer',()=>{
  const mutations=[
   ['',r=>r.metrics.drc[1]++],
@@ -267,7 +281,7 @@ test('self-contained summaries link from the full offline guide, not an isolated
  assert.match(inner,/\\u003c\/script>\/\*LENGTHS\*\//)
  assert.match(acceptancePage([],true),/href="memory\.html"/)
  assert.doesNotMatch(acceptancePage([]),/href="memory\.html"/)
- for(const name of ['examples/memory-review.html','examples/memory-review.mjs','examples/inner-series.mjs','examples/scattered-samples.mjs',
+  for(const name of ['examples/memory-review.html','examples/memory-review.mjs','examples/inner-series.mjs','examples/inner-vertices.mjs','examples/scattered-samples.mjs',
   'skills/routemind/scripts/inner-scattered.mjs',
   'skills/routemind/scripts/inner-detour.mjs','skills/routemind/scripts/inner-detour.html','skills/routemind/scripts/inner-bound.mjs',
   'skills/routemind/scripts/inner-length.mjs','skills/routemind/scripts/inner-length-view.mjs',
@@ -401,6 +415,12 @@ test('the cross-group panel jumps through outliers and can locate an untouched n
  chart.load(sample.cases[0].variants[0].chart)
  assert.equal(get('lengthOverview').hidden,true)
  assert.equal(get('lengthMap').children.length,0)
+ assert.equal(get('lengthWorst').onclick,null)
+ assert.equal(get('lengthWidest').onclick,null)
+ const detail=get('lengthDetail').textContent
+ chart.show('A/3','M_DATA_A0')
+ chart.show('A/0','M_DATA_A25')
+ assert.equal(get('lengthDetail').textContent,detail)
  next.onclick()
  assert.equal(seen.length,0)
 })

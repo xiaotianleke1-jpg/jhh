@@ -31,7 +31,7 @@ node --max-old-space-size=6144 $agent $inputBoard --request 'D:/Reviews/jhh-inne
 
 「试看更严的偏差范围」可以选择 ±2、±1 或 ±0.5 mil。超出这个假设范围的新线会标为橙色方块，原来的试算仍按 ±5 mil 复核。切换范围不影响导出请求，不会自动改线。修改避让框后，需要重新运行试布才能得到新数据。
 
-没有嘉立创客户端时，在 RouteMind 目录运行 `node examples/memory-review.mjs`。打开终端打印的 `memory.html`，用公开样板的 21 份记录检查以下情况。
+没有嘉立创客户端时，在 RouteMind 目录运行 `node examples/memory-review.mjs`。打开终端打印的 `memory.html`，用公开样板的 23 份记录检查以下情况。
 
 | 操作 | 应看到的结果 |
 | --- | --- |
