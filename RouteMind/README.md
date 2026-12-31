@@ -2,7 +2,11 @@
 
 #嘉立创EDA AI生态热身赛
 
+[比较本机的两次试布](INNER-DIFF.md) 双击 `jhh-diff.cmd`，分别选择两份已完成的内层补线复检记录。用叠图检查改道的线、变化范围和顶点坐标。AI 助手可用同一工具输出只含网名、指纹和数值的差异摘要。
+
 [四组路径对照](SCATTERED.md#四组路径对照) 可以逐网看出哪条改道、哪条保留，哪条线长相同但段数不同。在仓库根目录运行 `node RouteMind/examples/memory-review.mjs --compare 31 32`，两次独立试布共同补齐的 31 条中，有 20 条路径逐点相同，11 条不同。原板和复检副本都不会被改动。
+
+[从缺 28 条到缺 32 条](SCATTERED.md#从-28-条到-32-条) 在五份独立副本之间，每次只改变一条网络是否缺失。运行 `node examples/memory-review.mjs --compare 29 30`，可找出与 A15 一起重布时换了路径的 12 条线。
 
 [跨组保留原线](SCATTERED.md) 在公开 H610 的四份独立副本上分别补回 2、8、12、28 条数据线。可以在八线分组图中选网名，逐条核对偏差或定位原线。试用包的首页有对应入口。每份副本重铺、重开后飞线归零，保留原板 1,064 项 PCB 报错。
 
@@ -14,7 +18,7 @@
 
 在本目录运行 `node examples/acceptance.mjs`，打开终端打印的本地网页。可逐项查看局部试修、四层试布、跨层连接、人工避让和封路拦截。只看数字可执行 `node examples/acceptance.mjs all --check`，预期出现 5 项 PASS。离线案例使用合成输入，封路时必须拒绝生成候选。参见[目标验收表](ACCEPTANCE.md)和[AI 宿主复现](AGENT-RUN.md)。
 
-同一页面可打开[六层内存线长对照](INNER-BANK.md#对照每条线的长度)。单独运行 `node examples/memory-review.mjs` 会从 21 份复检摘要和 5 份拦截记录生成 `memory.html`。带 `--check` 时只核对记录。查看详细输入输出和限制，请从页面底部展开检查过程。
+同一页面可打开[六层内存线长对照](INNER-BANK.md#对照每条线的长度)。单独运行 `node examples/memory-review.mjs` 会从 23 份复检摘要和 5 份拦截记录生成 `memory.html`。带 `--check` 时只核对记录。查看详细输入输出和限制，请从页面底部展开检查过程。
 
 ## 从这里开始
 

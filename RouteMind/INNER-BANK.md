@@ -31,7 +31,7 @@ node --max-old-space-size=6144 $agent $inputBoard --request 'D:/Reviews/jhh-inne
 
 「试看更严的偏差范围」可以选择 ±2、±1 或 ±0.5 mil。超出这个假设范围的新线会标为橙色方块，原来的试算仍按 ±5 mil 复核。切换范围不影响导出请求，不会自动改线。修改避让框后，需要重新运行试布才能得到新数据。
 
-没有嘉立创客户端时，在 RouteMind 目录运行 `node examples/memory-review.mjs`。打开终端打印的 `memory.html`，用公开样板的 26 份记录检查以下情况。
+没有嘉立创客户端时，在 RouteMind 目录运行 `node examples/memory-review.mjs`。打开终端打印的 `memory.html`，用公开样板的 28 份记录检查以下情况。
 
 | 操作 | 应看到的结果 |
 | --- | --- |
@@ -218,6 +218,10 @@ git -C D:/jhh-viewer checkout --detach 6afb7258e8e46bd636240e8113a48a883f9488f8
 $sample = 'D:/jhh-viewer/samples/H610-eprj3'
 node RouteMind/examples/inner-challenge.mjs $sample D:/jhh-exercise-32 32
 ```
+
+只想核对练习输入时，可在设置好 `$sample` 后运行 `node RouteMind/examples/inner-challenge.mjs --check-all $sample`。程序逐个在内存中重建缺线板图，核对指定网络、移除段数和输入指纹。不会写入工程、创建副本或启动嘉立创。自动和人工避让使用同一输入时只核对一次。这个步骤不能代替实际补线和重开复检。
+
+当前版本共核对 24 份不同输入。4 份输入另有人工避让方案，所以公开记录共 28 份，其中 23 份完成复检，5 份按预期拦截。若要复现同组另缺一条时 A3 的变化，可使用 `pair03`、`pair13` 或 `pair23-blocked`，见[复核原线](INNER-BOUND.md#先复核哪些原线)。
 
 最后一个参数还可用 `1` 至 `8`、`16`、`blocked` 或[跨组练习编号](SCATTERED.md)，每次换用新目录。生成练习只需本地文件。实际布线还要安装嘉立创 EDA 专业版桌面端并确认 `lceda-pro` 可调用。本次采集使用大陆版 4.1.140.8cc86230。
 

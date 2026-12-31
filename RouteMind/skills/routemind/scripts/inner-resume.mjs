@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {isDeepStrictEqual as eq} from 'node:util'
 import {runAgent} from './agent.mjs'
 import {inspectCopy,repourCopy,repourOpenByte,project,json,write,outputBase} from './agent-host.mjs'
-import {checkInnerTicket} from './inner-bank.mjs'
+import {checkInnerTicket,innerPlan,verifyInner} from './inner-bank.mjs'
 import {copySchematic} from './schematic-source.mjs'
 import {sha} from './copper.mjs'
 import {steps,titles,captures,isPour,planKey,receipt} from './inner-progress.mjs'
@@ -100,6 +100,44 @@ export function progressInfo(path,shared){
  return {action:request.action,group:request.group,source:key.source,proposal:key.candidate,
   saved:steps.slice(0,count),remaining:steps.slice(count),next:titles[count]??null,
   unfinished:!!stages[count]?.exists,hasResult:!!previous,status:'HOLD'}
+}
+
+// Comparing two plans is read-only. Never resume an incomplete run or
+// trust the coordinates of recheck.json alone. Replay the five captures
+// against a fresh plan, including copper, lengths and manufacturing files.
+export function replayInner(path){
+ const {root,stages,count,key,meta,previous,request}=inspectRun(path)
+ check(count===steps.length&&previous?.type==='route-inner-bank'&&previous.status==='HOLD',
+  '需要已有复检结果且五步记录完整的内层补线目录')
+ const origin=project(stages[0].dir)
+ check(origin.meta===meta&&origin.b.digest===key.source&&origin.schematic?.digest===key.sheets,
+  '保存的原板或原理图不一致')
+ let prior
+ function stage(i){
+  const {dir,tag,mark}=stages[i]
+  const p=i?project(dir):origin
+  check(p.schematic?.digest===key.sheets&&p.b.uuid===origin.b.uuid&&(isPour(tag)||p.meta===meta),
+   '采集工程不一致 '+tag)
+  const raw=evidence(dir,tag)
+  prior=receipt(key,tag,p.src,raw,prior)
+  if(mark)check(eq(mark,prior),'采集数据或会话顺序已改变 '+tag)
+  p.unchanged()
+  return {raw,src:p.src}
+ }
+ const {raw:data}=stage(0)
+ const plan=innerPlan(origin.src,data,origin.schematic,request.avoid)
+ checkInnerTicket(request,plan.report)
+ check(plan.report.hash===key.candidate,'重新规划的候选不一致，不能比较')
+ if(stages[0].mark)check(eq(planKey(request,plan.report,meta),key),'复算结果与原始确认方案不符')
+ function pair(i){
+  const {raw,src:saved}=stage(i),{raw:last,src:isolated}=stage(i+1)
+  return {raw,saved,isolated,last}
+ }
+ const result=verifyInner(origin.src,data,origin.schematic,plan,pair(1),pair(3))
+ check(eq(JSON.parse(JSON.stringify(result)),previous)&&eq(read(root,'recheck.json'),previous)&&
+  eq(read(root,'selected.json'),request),'本地复算与保存的请求或复检记录不同')
+ origin.unchanged()
+ return {root,meta,board:origin.b,report:result}
 }
 
 function cloneStage(dir,meta,text,sch){

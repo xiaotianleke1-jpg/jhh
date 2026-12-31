@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>两次试布对照 · jhh</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#142d34;font:15px/1.6 'Microsoft Yahei',system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 26px 60px}h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,34px);margin:12px 0 4px}h2{font-size:18px}
+.row,.tools,.switch,.counts,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row,.tools{justify-content:space-between}
+.brand{font-weight:800;color:#176853}.status{background:#fff1d8;color:#76420a;padding:4px 10px;border-radius:6px;font-size:13px}
+p,small{color:#52656b}small{display:block;font-size:13px}
+.counts{margin:18px 0;gap:1px;background:#dce5e7;border:1px solid #dce5e7;border-radius:12px;overflow:hidden}
+.counts span{flex:1 1 132px;background:white;padding:12px 18px;font-size:13px;color:#465960}.counts b{display:block;font:600 28px/1.3 Consolas,monospace;color:#143a42}
+.panel{background:white;border:1px solid #dbe5e5;border-radius:14px;padding:20px;margin:14px 0;min-width:0}
+button,select{font:inherit;border:1px solid #cfdbdc;color:#164149;border-radius:7px;background:white;cursor:pointer;min-height:38px;padding:6px 12px;max-width:100%}
+button:hover{background:#eff7f4}button[aria-pressed=true]{background:#09634f;border-color:#09634f;color:white}
+button:disabled{cursor:default;color:#7c8a8d;background:#f6f7f8}button:focus-visible,select:focus-visible{outline:3px solid #3790cb;outline-offset:2px}
+#note{margin:10px 0;padding:10px 13px;border-left:3px solid #118164;background:#f0f8f5;color:#174b3c}
+#net{font-size:17px;font-weight:700}.tools{gap:7px;margin-bottom:10px}.switch{gap:5px}
+.board{position:relative;color:white;background:#102d39;border-radius:10px;overflow:hidden}
+svg{display:block;width:100%;height:clamp(240px,38vw,425px);background:radial-gradient(#35515c .75px,transparent .95px) 0 0/16px 16px}
+.legend{padding:10px 16px;gap:18px;background:#0d2530;font-size:13px}.legend span::before{display:inline-block;content:'';width:18px;margin-right:7px;vertical-align:middle;border-top:3px solid #5de4c1}
+.legend #old::before{border-color:#ffb55c;border-top-style:dashed}.legend #zones::before{border-color:#ff8385;border-top-style:dotted}
+#coords{color:#d4e3ee;font:13px Consolas,monospace;margin-left:auto}.figures{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.figures div{background:#f5f8f9;border-radius:9px;padding:11px 16px}.figures b{font:600 18px/1.6 Consolas,monospace;display:block}
+hr{border:0;border-top:1px solid #dce5e7;margin:18px 0}p,code,select,div{overflow-wrap:anywhere}code{font:14px Consolas,monospace}
+#roster p{margin-top:9px}#roster strong{color:#193a40;display:inline-block;min-width:136px}
+summary{cursor:pointer;font-weight:700}details p{margin:8px 0}footer{color:#52656b;font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:640px){main{padding:15px 12px 36px}.panel{padding:13px}.counts span{padding:9px 13px}.counts b{font-size:22px}.figures div{padding:9px}.figures b{font-size:16px}.legend{padding:9px;gap:10px}#coords{flex-basis:100%}.switch button{font-size:14px;padding:6px 9px}#net{width:100%}.switch{max-width:100%}#roster strong{display:block}}
+</style>
+</head>
+<body>
+<main>
+<header class="row"><span class="brand">jhh　/　内层补线</span><span class="status">HOLD　仅供复核</span></header>
+<h1>两次试布，哪些线变了？</h1>
+<p id="intro"></p>
+<div class="counts"><span>共同补线<b id="both"></b></span><span>路径逐点相同<b id="same"></b></span><span>路径发生变化<b id="different"></b></span><span>其中线长相同<b id="equal"></b></span></div>
+<section id="viewer" class="panel">
+<div class="tools">
+<select id="net" aria-label="选择两份都试布的网络"></select>
+<div class="switch"><button id="next">下一条改道线</button><button id="match">同长但路径不同</button></div>
+</div>
+<p role="status" id="note"></p>
+<div class="tools">
+<div id="which" class="switch" role="group" aria-label="选择可见的路径"><button id="overlay">叠加</button><button id="before">仅第一份</button><button id="after">仅第二份</button></div>
+<div class="switch"><button id="zoom">放大变化处</button><button id="all">整条路径</button></div>
+</div>
+<div class="tools" id="corners"><select id="corner" aria-label="按内层线段终点定位"></select>
+<div class="switch"><button id="back">上一点</button><button id="forward">下一点</button></div></div>
+<div class="board">
+<svg id="plot" role="img" aria-label="选中线路的路径中心线对照" xmlns="http://www.w3.org/2000/svg"></svg>
+<div class="legend"><span id="old">第一份</span><span id="new">第二份</span><span id="zones">避让框</span><output id="coords"></output></div>
+</div>
+<div class="figures"><div>第一份<b id="len0"></b><small id="range0"></small></div><div>第二份<b id="len1"></b><small id="range1"></small></div></div>
+<small>按过孔至焊盘方向从第 1 段开始编号。变化范围包含首段和末段，中间可能有重合部分。图中仅显示所选网络的内层中心线与可见方案的避让框，线宽为示意。平面长度计入原有扇出。</small>
+</section>
+<section class="panel" id="roster">
+<h2>补线范围怎么变了</h2>
+<p>以下网络至少有一份保留了原线，不参与上面的逐点比较。</p>
+</section>
+<details class="panel" open><summary>原生复检与适用范围</summary><div id="runs"></div>
+<p>已用两份保存的原生记录离线复算。对照要求原理图、层、分组、目标和共同端点一致，原板只允许指定缺线网络的内层线段有差别。飞线归零仅说明这次连接检查通过，无法证明阻抗、时序、回流或实物功能达标。</p></details>
+<footer>本页含局部工程坐标，仅供本机复核。分享前请检查网络名、项目指纹和设计信息。页面不联网，也不会修改工程。</footer>
+</main>
+<script>
+'use strict'
+const {summary:s,paths,avoid}=/*INPUT*/
+const $=id=>document.getElementById(id)
+const say=(id,value)=>{$(id).textContent=value}
+const names=new Map(paths.map(([name,a,b])=>[name,[a,b]]))
+const lengths=new Map(paths.map(([name,a,b,lens])=>[name,lens]))
+const moved=new Map(s.changed.map(t=>[t.net,t]))
+const equal=s.sameLengthDifferentVertices
+const ordered=[...moved.keys(),...[...names.keys()].filter(k=>!moved.has(k))]
+const signed=x=>(x>0?'+':'')+x
+const pressed=(id,on)=>$(id).setAttribute('aria-pressed',String(on))
+say('intro',s.from.group+'　·　内层 ID '+s.from.layer+'　·　第一份补 '+s.from.count+' 条，第二份补 '+s.to.count+' 条。以两份都补过的网络为准。')
+say('both',s.sharedRoutes);say('same',s.sameVertices);say('different',s.changed.length);say('equal',equal.length)
+for(const [label,list] of [['第二份改为补线',s.newlyRouted],['第二份改为保留',s.nowRetained],['两次都保留',s.retainedInBoth]]){
+ const p=document.createElement('p'),b=document.createElement('strong')
+ b.textContent=label;p.append(b,list.join('、')||'无');$('roster').append(p)
+}
+for(const [i,r] of [s.from,s.to].entries()){
+ const p=document.createElement('p'),code=document.createElement('code')
+ const q=r.reopened
+ code.textContent='输入 '+r.source.slice(0,12)+'　候选 '+r.candidate.slice(0,12)
+ p.append(i?'第二份':'第一份','重开后有 '+q.ratlines+' 条飞线、'+q.drc+' 项 PCB 报错和 '+q.formatErrors+' 项格式错误。',code)
+ $('runs').append(p)
+}
+let which=0,zoom=true,vertices=[]
+const plot=$('plot')
+function fillCorners(){
+ const pair=names.get($('net').value)
+ vertices=[]
+ $('corner').replaceChildren(new Option('定位两条路径中不重合的顶点',''))
+ if(moved.has($('net').value))for(const i of [0,1]){
+  if(which&&i!==which-1)continue
+  const other=new Set(pair[1-i].map(p=>p.join(',')))
+  for(const [k,point] of pair[i].entries()){
+   if(!k||k===pair[i].length-1||other.has(point.join(',')))continue
+   vertices.push(point)
+   $('corner').add(new Option((i?'第二份':'第一份')+' · 第 '+k+' 段末端',String(vertices.length)))
+  }
+ }
+ $('corners').hidden=!vertices.length
+}
+function draw(){
+ const name=$('net').value,info=moved.get(name),pair=names.get(name)
+ if(!pair)return
+ const point=vertices[+$('corner').value-1]
+ const close=(zoom||!!point)&&!!info
+ const focus=point?[point]:pair.flatMap((v,i)=>close?v.slice(info.section[i][0]-1,info.section[i][1]+1):v)
+ const xx=focus.map(t=>t[0]),yy=focus.map(t=>t[1])
+ const low=Math.min(...xx),high=Math.max(...xx),bottom=Math.min(...yy),top=Math.max(...yy)
+ const ratio=plot.clientWidth/Math.max(plot.clientHeight,1)
+ const w=point?Math.max(96,72*ratio):Math.max(high-low,(top-bottom)*ratio,30)*1.16,h=w/ratio
+ const u=(high+low-w)/2,v=(-bottom-top-h)/2
+ plot.setAttribute('viewBox',[u,v,w,h].join(' '))
+ plot.setAttribute('aria-label',name+(close?' 变化区':' 完整内层路径')+'，'+['叠加','第一份','第二份'][which])
+ plot.replaceChildren()
+ function shape(type,attrs){
+  const el=document.createElementNS('http://www.w3.org/2000/svg',type)
+  for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
+  plot.append(el)
+ }
+ const visible=i=>!which||i===which-1
+ const boxes=avoid.flatMap((a,i)=>visible(i)?a:[]).filter(([x,y,X,Y])=>X>=u&&x<=u+w&&-y>=v&&-Y<=v+h)
+ for(const [x,y,X,Y] of new Map(boxes.map(t=>[t.join(','),t])).values()){
+  shape('rect',{x,y:-Y,width:X-x,height:Y-y,stroke:'#ff8385',fill:'#ff838520','stroke-width':1.8,'stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke'})
+ }
+ $('zones').hidden=!boxes.length
+ for(const i of [1,0]){
+  if(!visible(i))continue
+  const color=i?'#5de4c1':'#ffb55c',points=pair[i].map(([x,y])=>x+','+(-y)).join(' ')
+  shape('polyline',{points,fill:'none',stroke:color,'stroke-width':i?4:2.5,'stroke-linejoin':'round','stroke-linecap':'round','stroke-dasharray':!i&&!which?'7 7':'none','vector-effect':'non-scaling-stroke'})
+  if(info&&close){
+   const [first,last]=info.section[i]
+   for(const [x,y] of pair[i].slice(first,last))shape('circle',{cx:x,cy:-y,r:3.3*w/plot.clientWidth,fill:color,stroke:'#102d39','stroke-width':1,'vector-effect':'non-scaling-stroke'})
+  }
+ }
+ if(point)shape('circle',{cx:point[0],cy:-point[1],r:9*w/plot.clientWidth,stroke:'#fff',fill:'none','stroke-width':2,'vector-effect':'non-scaling-stroke'})
+ $('old').hidden=!visible(0);$('new').hidden=!visible(1)
+ for(const [i,id] of ['overlay','before','after'].entries())pressed(id,which===i)
+ pressed('zoom',close&&!point);pressed('all',!close)
+ $('zoom').disabled=!info
+ say('coords',point?'X '+point[0]+'　Y '+point[1]+' mil':'视宽 '+w.toFixed(1)+' mil')
+}
+function choose(name){
+ $('net').value=name
+ const change=moved.get(name),pair=names.get(name)
+ zoom=!!change
+ let msg=change?(change.deltaMil?'第二份线长变化 '+signed(change.deltaMil)+' mil。':'两次线长读数相同，路径不同。'):'两份路径的所有顶点均相同。'
+ const d=change?.shift
+ if(d)msg+=' 按顺序对照，'+d.vertices+' 个中间顶点的坐标变化均为 ΔX '+signed(d.dxMil)+' mil，ΔY '+signed(d.dyMil)+' mil。'
+ say('note',name+'　'+msg)
+ for(const i of [0,1]){
+  const range=change?.section[i]
+  say('len'+i,lengths.get(name)[i].toFixed(6)+' mil')
+  say('range'+i,'共 '+(pair[i].length-1)+' 段'+(range?'，变化范围为第 '+range[0]+' 至 '+range[1]+' 段':''))
+ }
+ fillCorners();draw()
+}
+for(const name of ordered){
+ const label=equal.includes(name)?'同长改道':moved.has(name)?'路径不同':'路径相同'
+ $('net').add(new Option(name+'　'+label,name))
+}
+$('net').onchange=()=>choose($('net').value)
+for(const [id,list] of [['next',[...moved.keys()]],['match',equal]]){
+ $(id).disabled=!list.length
+ $(id).onclick=()=>choose(list[(list.indexOf($('net').value)+1)%list.length])
+}
+for(const [i,id] of ['overlay','before','after'].entries())$(id).onclick=()=>{which=i;fillCorners();draw()}
+for(const [i,id] of ['back','forward'].entries())$(id).onclick=()=>{
+ const n=vertices.length,current=+$('corner').value
+ if(!n)return
+ $('corner').value=String(current?(current-1+(i?1:-1)+n)%n+1:i?1:n)
+ draw()
+}
+$('corner').onchange=draw
+$('zoom').onclick=()=>{zoom=true;$('corner').value='';draw()}
+$('all').onclick=()=>{zoom=false;$('corner').value='';draw()}
+if(ordered.length){
+ choose(ordered[0])
+ new ResizeObserver(draw).observe(plot)
+}else{
+ $('viewer').hidden=true
+ say('intro','两次试布没有共同补过的网络。下方仅对照补线范围。')
+}
+</script>
+</body>
+</html>

@@ -6,7 +6,8 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeF
 import {sha} from '../skills/routemind/scripts/copper.mjs'
 import {startProgress,receipt,steps,captures,isPour,titles} from '../skills/routemind/scripts/inner-progress.mjs'
 import {innerTicket} from '../skills/routemind/scripts/inner-bank.mjs'
-import {parseRecovery,progressInfo,recordedSteps,recoverInner} from '../skills/routemind/scripts/inner-resume.mjs'
+import {parseRecovery,progressInfo,recordedSteps,recoverInner,replayInner} from '../skills/routemind/scripts/inner-resume.mjs'
+import {compareTrials,diffOptions} from '../skills/routemind/scripts/inner-diff.mjs'
 import {resumeDialog} from '../skills/routemind/scripts/inner-resume-dialog.mjs'
 import {included} from '../windows.mjs'
 import {dashboard} from '../skills/routemind/scripts/agent.mjs'
@@ -63,6 +64,21 @@ function example(t,count=5){
  }
  return {dir,root,put,plan,request}
 }
+
+test('local path comparison never finishes a partial run, trusts an unverified plan or creates partial output',t=>{
+ const a=example(t,2),b=example(t),out=join(b.dir,'新对照')
+ for(const v of [a,b])assert.throws(()=>replayInner(v.root),/五步记录完整/)
+ const args=[a.root,b.root,'--out',out]
+ assert.throws(()=>compareTrials(args),/五步记录完整/)
+ assert.deepEqual(diffOptions(args),{roots:[a.root,b.root],out})
+ assert.equal(existsSync(out),false)
+ for(const input of [[a.root,a.root],[a.root,join(b.root,'selected.json')],[a.root,b.root,'--finish'],
+  [a.root,b.root,'--out',b.dir],[a.root,b.root,'--out',join(a.root,'source','output')],
+  [a.root,b.root,'--out',join(b.root,'output')],args.concat('--repour')])assert.throws(()=>diffOptions(input))
+ b.put('report.json',{failed:true})
+ assert.throws(()=>replayInner(b.root),/明确失败/)
+ assert.equal(existsSync(out),false)
+})
 
 test('every interruption point keeps the last consecutive receipt and ignores unfinished folders',t=>{
  for(let count=1;count<=5;count++){

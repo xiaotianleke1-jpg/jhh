@@ -3,10 +3,14 @@
 // centre-line vertices checked by inner-bank-records.mjs instead.
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
+import {pathDifference,describeDifference} from '../skills/routemind/scripts/inner-paths.mjs'
+export {pathDifference}
 
 const manifests=new Map([
  ['split28','8ee98a44dcd13ca857ae925bb45b94088e9b21c73fa18f77b7ca6780ec2aeb7a'],
  ['split28-manual','28a1f0f803fc87eeaebed81f1839fee4b55c432659a360111fdddf5e77f96a0f'],
+ ['mix29','f7c27221778fea5131e83327f2d7d7a7ff8666c8d32d0ef254f987b406d9e5cd'],
+ ['mix30','4c9828b028f7663efb3d6e5c6b8b7ac08258eb085f485ca23224d0105bb3362e'],
  ['mix31','26a3c5425d8e05799c2938e8099afa6057d891dc4a5f4a4a5a8943593c526c8c'],
  ['quad','0a6a8865332e05c087ae5582d95823fd7b55e5a0fc34cfb55479a08f22944728'],
  ['quad-manual','272f18659026f2b1146258debae8a2b2a1dec9f5198446a5faa3494b39529e78']
@@ -64,34 +68,6 @@ export function bindVertices(samples,read,ref){
  }
 }
 
-// Also embedded verbatim in the standalone page. Both inputs have the
-// same four byte groups and targets. Never compare raw hashes of whole
-// boards or infer movement from a length or a segment count alone.
-export function pathDifference(before,after){
- const rows=[],moved=[],opened=[],kept=[]
- let common=0
- for(const [i,g] of after.chart.groups.entries()){
-  const base=before.chart.groups[i]
-  if(g.group!==base.group||g.targetMil!==base.targetMil)throw Error('分组或推算目标不同')
-  for(const [j,t] of g.items.entries()){
-   const from=base.items[j],net=t.net
-   if(from.net!==net)throw Error('内存网络不对应')
-   const row={group:g.group,net,from,to:t,delta:+(t.lengthMil-from.lengthMil).toFixed(6)}
-   rows.push(row)
-   if(!from.retained&&!t.retained){
-    common++
-    if(!from.routeKey||!t.routeKey)throw Error('缺少路径对照信息')
-    if(from.routeKey!==t.routeKey)moved.push(row)
-   }else if(from.retained!==t.retained){
-    if(t.retained)kept.push(row)
-    else opened.push(row)
-   }
-  }
- }
- moved.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta))
- return {rows,moved,opened,kept,common,equal:moved.filter(r=>!r.delta)}
-}
-
 // Machine-readable result for an agent. Use the same verified records
 // and the same comparison as the offline UI. No user path is accepted.
 export function publicDifference(samples,from,to){
@@ -103,14 +79,9 @@ export function publicDifference(samples,from,to){
  }
  const a=find(from),b=find(to)
  if(a===b)throw Error('请选择两份不同的复检记录')
- const {moved,opened,kept,rows,common,equal}=pathDifference(a,b)
- const names=items=>items.map(t=>t.net)
  const describe=v=>({variant:v.variant,count:v.count,source:v.source,file:v.file,
   reopened:{ratlines:v.ratlines.at(-1),drc:v.drc.at(-1)}})
- return {status:'HOLD',from:describe(a),to:describe(b),sharedRoutes:common,sameVertices:common-moved.length,
-  newlyRouted:names(opened),nowRetained:names(kept),retainedInBoth:names(rows.filter(t=>t.from.retained&&t.to.retained)),
-  sameLengthDifferentVertices:names(equal),changed:moved.map(r=>({net:r.net,group:r.group,
-   segments:[r.from.segments,r.to.segments],lengthMil:[r.from.lengthMil,r.to.lengthMil],deltaMil:r.delta}))}
+ return describeDifference(a,b,describe)
 }
 
 // The selected row is shared with the length plot. A new comparison or

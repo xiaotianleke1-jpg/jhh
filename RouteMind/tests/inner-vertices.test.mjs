@@ -70,6 +70,44 @@ test('the 31-wire input keeps A31 and changes only that original network relativ
  assert.equal(q.equal.length,0)
 })
 
+test('one additional missing track per step changes a measured subset of the other paths',()=>{
+ const points=[
+  [28,7,66,20,[10,13],9,1.302352],
+  [29,15,105,17,[10,17],11,-4.083261],
+  [30,23,196,19,[24,25],21,-2.519769],
+  [31,31,99,20,[],21,2.386479]
+ ]
+ const n=i=>'M_DATA_A'+i
+ assert.deepEqual(data.scattered.filter(v=>v.count>=28).map(t=>t.count),[28,29,30,31])
+ for(const [i,[small,extra,cut,unchanged,tied,largest,delta]] of points.entries()){
+  const q=pathDifference(auto(small),auto(small+1))
+  assert.equal(trial(small+1).cut-trial(small).cut,cut)
+  assert.deepEqual(q.opened.map(t=>t.net),[n(extra)])
+  assert.deepEqual(q.kept,[])
+  assert.equal(q.common,small)
+  assert.equal(q.common-q.moved.length,unchanged)
+  assert.deepEqual(q.equal.map(t=>t.net),tied.map(n))
+  assert.deepEqual(q.rows.filter(r=>r.from.retained&&r.to.retained).map(t=>t.net),[7,15,23,31].slice(i+1).map(n))
+  assert.deepEqual([q.moved[0].net,q.moved[0].delta],[n(largest),delta])
+ }
+})
+
+test('dense mixed plans use the original four timing targets, retain the other traces and add no vias',()=>{
+ for(const [count,parts,drc,lines,max] of [[29,[8,7,7,7],1204,1590,4.693882],[30,[8,8,7,7],1201,1710,4.524834]]){
+  const v=auto(count),m=aggregate('h610-inner-mix'+count).metrics
+  assert.deepEqual(trial(count).parts,parts)
+  assert.deepEqual(v.ratlines,[count,0,0,0])
+  assert.deepEqual(v.drc,[1064+count*2,drc,1064,1064])
+  assert.equal(v.unchanged,160-count)
+  assert.equal(v.chart.maxDeviationMil,max)
+  assert.equal(v.chart.spreadMil,19.195653)
+  assert.deepEqual(v.chart.groups.map(t=>t.targetMil),auto(28).chart.groups.map(t=>t.targetMil))
+  assert.deepEqual([m.lines,m.vias,m.files,m.formatErrors,m.routeChanged],[lines,0,21,1380,[15]])
+  assert.deepEqual(m.gaps,{toExistingMil:4.072597,betweenMil:4.285281})
+  assert.equal(m.status,'HOLD')
+ }
+})
+
 test('comparing two independent exercises is reversible and preserves both inputs',()=>{
  const rows=samples.filter(s=>s.count>=28).map(t=>t.variants[0])
  const original=structuredClone(rows)
@@ -91,6 +129,8 @@ test('reject unverified digests, a swapped net or a mismatched plan before gener
   ['a0123',r=>{delete r.vertexSha256.M_DATA_A5}],
   ['a0123-manual',r=>{r.vertexSha256.M_DATA_A6='a'.repeat(64)}],
   ['split28',r=>{r.vertexSha256.M_DATA_A7='a'.repeat(64)}],
+  ['mix29',r=>{r.vertexSha256.M_DATA_A7=aggregate('h610-inner-mix30').vertexSha256.M_DATA_A10}],
+  ['mix30',r=>{r.paths[1].source=r.paths[0].source}],
   ['split28-manual',r=>{r.vertexSha256.M_DATA_A9=aggregate('h610-inner-split28').vertexSha256.M_DATA_A9}],
   ['a0123',r=>{const x=r.vertexSha256;[x.M_DATA_A4,x.M_DATA_A12]=[x.M_DATA_A12,x.M_DATA_A4]}],
   ['split28',r=>{r.paths[0].segments++;r.paths[1].segments--}]

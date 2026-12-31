@@ -147,6 +147,8 @@ const reports={
  sevenDone:'series-review-seven/inner-checked.html',where:'h610-blocked-net-review/blocked/inner-detour.html',
  pair03:'relief-review-a03/inner-checked.html',pair13:'relief-review-a13/inner-checked.html',
  pair23:'h610-blocked-net-review/pair23-blocked/inner-detour.html',
+ diffA9:'compare-local-a9/index.html',diffA3:'compare-local-a3/index.html',diffWide:'compare-local-28-32/index.html',
+ diffDense:'compare-local-29-30/index.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
 const demos={accept:'acceptance.html',memory:'memory.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',gaps:'trace-gaps.html'}
@@ -156,6 +158,7 @@ export function overview(commit,local=false){
  const pack=local?'packages/'+label+'/':''
  const names={build,folder:local?pack:'.',archive:'packages/'+label+'.zip',log:'evidence/selection.json'}
  names.resumeGuide=pack+'RESUME.md'
+ names.diffGuide=pack+'INNER-DIFF.md'
  names.receipts=pack+'evidence/h610-recovery.json'
  names.progressStyle=progressCss
  const reruns=aggregate('h610-recovery')

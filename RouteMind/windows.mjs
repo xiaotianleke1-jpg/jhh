@@ -18,7 +18,7 @@ const git=(args,opts)=>execute('git',args,{cwd:dirname(home),...opts})
 export function included(name){
  if(!/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(name)||name.includes('..'))return false
  if(['.gitignore','skills/routemind/LICENSE.upstream','solver/UPSTREAM-LICENSE'].includes(name))return true
- if(/^(?:[A-Z0-9-]+\.md|jhh(?:-selection|-draft|-constraints|-runtime|-resume)?\.cmd|overview\.(?:mjs|html)|windows\.mjs)$/.test(name))return true
+ if(/^(?:[A-Z0-9-]+\.md|jhh(?:-selection|-draft|-constraints|-runtime|-resume|-diff)?\.cmd|overview\.(?:mjs|html)|windows\.mjs)$/.test(name))return true
  if(/^evidence\/[a-zA-Z0-9_-]+\.json$/.test(name))return true
  return /^(?:skills\/routemind\/(?:scripts\/)?|solver\/|tests\/|examples\/)[\w-][\w.-]*\.(?:go|txt|html|md|mjs|json)$/.test(name)
 }
@@ -45,7 +45,8 @@ export function snapshot(commit){
   files.set(name,name.endsWith('.cmd')?Buffer.from(data.toString().replace(/\r?\n/g,'\r\n')):data)
  }
  assert.equal(at,stream.length)
- for(const name of ['skills/routemind/LICENSE.upstream','solver/UPSTREAM-LICENSE','skills/routemind/SKILL.md','jhh.cmd','jhh-selection.cmd','jhh-resume.cmd','RESUME.md','overview.html'])assert.ok(files.has(name),name)
+ for(const name of ['skills/routemind/LICENSE.upstream','solver/UPSTREAM-LICENSE','skills/routemind/SKILL.md',
+  'jhh.cmd','jhh-selection.cmd','jhh-resume.cmd','jhh-diff.cmd','RESUME.md','INNER-DIFF.md','overview.html'])assert.ok(files.has(name),name)
  return files
 }
 function index(dir,base=''){

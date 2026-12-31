@@ -2,16 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync,spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {existsSync,readFileSync} from 'node:fs'
+import {existsSync,readFileSync,readdirSync} from 'node:fs'
 import {acceptancePage,runCases} from '../examples/acceptance.mjs'
-import {challenge} from '../examples/inner-challenge.mjs'
+import {challenge,exerciseIds,practice} from '../examples/inner-challenge.mjs'
 import {included} from '../windows.mjs'
 
 const script=fileURLToPath(new URL('../examples/acceptance.mjs',import.meta.url))
 const run=id=>runCases(id)[0]
 test('the portable acceptance guide is self-contained and addresses all five runnable examples',()=>{
  const base=new URL('../',import.meta.url)
- for(const name of ['ACCEPTANCE.md','AGENT-RUN.md','README.md','skills/routemind/SKILL.md']){
+ for(const name of ['ACCEPTANCE.md','AGENT-RUN.md','README.md','INNER-DIFF.md','INNER-BOUND.md','SCATTERED.md','skills/routemind/SKILL.md']){
   const page=new URL(name,base)
   assert.ok(included(name))
   const text=readFileSync(page,'utf8')
@@ -78,4 +78,18 @@ test('exercise creation refuses unsupported sizes and refuses to write inside th
  assert.throws(()=>challenge(dir,dir+'inner-practice','split99'),/8、16 或 32/)
  assert.throws(()=>challenge(dir,dir+'inner-practice',32),/原工程之外/)
  assert.throws(()=>challenge(dir,dir,8),/尚不存在/)
+})
+
+test('check-all covers distinct inputs only and cannot be confused with an output directory',()=>{
+ const dir=new URL('../evidence/',import.meta.url)
+ const inputs=readdirSync(dir).filter(f=>/^h610-inner(?:-[\w-]+)?\.json$/.test(f)).map(f=>
+  JSON.parse(readFileSync(new URL(f,dir),'utf8')).metrics.source)
+ assert.equal(exerciseIds.length,new Set(inputs).size)
+ assert.equal(exerciseIds.length,new Set(exerciseIds).size)
+ assert.equal(inputs.length-exerciseIds.length,4)
+ assert.ok(exerciseIds.includes('pair13')&&!exerciseIds.includes('split28-manual'))
+ const real=fileURLToPath(dir)
+ for(const args of [['--check-all'],[real,'--check-all'],['--check-all',real,'output'],['--check-all','--check-all']])
+  assert.throws(()=>practice(args),/用法/)
+ assert.throws(()=>practice(['--check-all',real]),/唯一/)
 })

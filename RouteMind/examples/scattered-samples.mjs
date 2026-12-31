@@ -21,6 +21,12 @@ export const scatteredSamples=new Map([
  ['mix16',{file:'h610-inner-mix16',numbers:[5,6,12,13,14,16,17,18,19,20,21,22,23,28,29,30],removed:1693,added:888,stale:58,
   source:'2abc6f4f6b1604a47202ae705ea724b86a450837a679d57f5e5a2564d10cc252',
   candidate:'8c4877658ca7e9085a0873952c715e1fe24d27f707fe91c3952ed3056574a122'}],
+ ['mix29',{file:'h610-inner-mix29',numbers:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,16,17,18,19,20,21,22,24,25,26,27,28,29,30],removed:2318,added:1590,stale:140,
+  source:'7e195511687aa532f8eac534c9e33f48b47442fad4360b5707515672fc7d9723',
+  candidate:'850bc3a0881441b9026e9ab52846a6d99a55fc096e6c068d075e18d5f4b03aca'}],
+ ['mix30',{file:'h610-inner-mix30',numbers:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,24,25,26,27,28,29,30],removed:2423,added:1710,stale:137,
+  source:'bbdd6a526a130e77c2e9a1c6bbaf0e899711aeaca74dceeed5c773bb7500b34c',
+  candidate:'858744c30bb2db700884b63365ae88375ae3a77df3b3b185e30d43eed8a54a5b'}],
  ['mix31',{file:'h610-inner-mix31',numbers:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30],removed:2619,added:1693,stale:135,
   source:'ccda2bda2a2a834b578c874f86aaa4a9b13ba5f3abbf54600c0ea8d22a6157de',
   candidate:'7d1a23386d4f584261ebcb1d1fe9ae63ff8b84e8efdefd340f759a4404081c44'}]

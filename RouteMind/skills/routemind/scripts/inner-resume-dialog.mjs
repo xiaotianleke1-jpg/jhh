@@ -1,14 +1,10 @@
 // Windows launcher. Pass file names as data, never as PowerShell source.
-import {execFileSync} from 'node:child_process'
+import {open,prompt} from './inner-dialog.mjs'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {progressInfo,recoverInner} from './inner-resume.mjs'
 import {outputBase} from './agent-host.mjs'
 
-const prompt=(script,value='')=>execFileSync('powershell.exe',
- ['-NoProfile','-STA','-NonInteractive','-Command',
-  "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; "+script],
- {encoding:'utf8',windowsHide:true,env:{...process.env,JHH_VALUE:value}}).trim()
 const browse=project=>prompt(
  "$dlg=[System.Windows.Forms.OpenFileDialog]::new(); $dlg.CheckFileExists=$true; "+
  (project?"$dlg.Title='选择与原请求完全一致的目录工程'; $dlg.Filter='嘉立创目录工程|*.eprj3'; ":
@@ -16,7 +12,6 @@ const browse=project=>prompt(
  "if($dlg.ShowDialog() -eq 'OK'){[Console]::WriteLine($dlg.FileName)}",project?'':outputBase())
 const ask=value=>prompt(
  "[System.Windows.Forms.MessageBox]::Show($env:JHH_VALUE,'jhh · 恢复内存补线复检',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Question,[System.Windows.Forms.MessageBoxDefaultButton]::Button2)",value)==='Yes'
-const open=path=>prompt('Invoke-Item -LiteralPath $env:JHH_VALUE',path)
 
 export function resumeDialog(path,ui={browse,ask,open,status:progressInfo,recover:recoverInner}){
  const selected=path||ui.browse(false)

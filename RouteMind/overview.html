@@ -105,9 +105,11 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <h2>缺线分散在不同组，能保留已布好的线吗？</h2>
 <p>在公开 H610 样板的独立副本中，按原生飞线逐组确定缺线。只补指定内层，保留同组原线、扇出和过孔。选择一项<!--local-->打开复检板图<!--end--><!--package-->查看八线分组图<!--end-->，对照每组新补的线和原线。</p>
 <div class="split-results" aria-label="不同缺线组合重开后的飞线变化">{{splitResults}}</div>
+<p><strong>多缺一条，哪些线走法变了？</strong> 29 条与 30 条的输入只差 A15 的 105 段原线。共同试布的 29 条中，17 条路径逐点相同，12 条不同。A10 和 A17 改道但线长读数相同。<!--local--><a href="{{diffDense}}">查看 29 条与 30 条叠图</a><!--end--><!--package--><a href="{{memory}}#mix30">查看 29 条与 30 条对照</a><!--end--></p>
 <p><strong>线长一样，路径也一样吗？</strong> 在 28 条和 32 条两次独立试布中，A10 都是 2569.821730 mil，却分别有 28 段和 26 段。<a href="{{memory}}#split28">打开四组路径对照</a>，点「同长但路径不同」，再切到另一份副本看 A10。</p>
 <p><strong>28 条线中只改 A9，线长保持不变。</strong> 在同一输入上新增 40 × 24 mil 的避让框。A9 两个拐点右移 42 mil，至红框的铜边净距为 {{splitGap}} mil。其余 27 条路径逐点不变。</p>
 <div class="links"><a href="{{splitManual}}">拖动 A9 比较两侧间距</a><!--local--><a href="{{splitPreview}}">在原方案上画避让框</a><a href="{{splitChecked}}">查看 A9 重开后的走线</a><!--end--></div>
+<!--local--><div class="links"><a href="{{diffA9}}">叠图定位 A9 的两个拐点</a><a href="{{diffWide}}">对照 28 条与 32 条的真实路径</a></div><!--end-->
 <!--local--><p>手动复现时，打开原方案，在「修改布线避让区」输入 <code>{{splitBox}}</code>，添加避让框，再点「查看位置」。在重开后的走线图点「框 1」，勾选白色虚线即可比较前后路径。</p><!--end-->
 <p class="tip"><strong>同样缺两条，为什么有一组补不回？</strong> 缺 A6、A22 时两条都能补齐。把 A6 换成 A3，保留 A22 缺线，按相同目标和线宽间距，A3 在联合布线窗口内至少超长 {{splitExcess}} mil。两条飞线都保留，未输出候选。<a href="{{splitStop}}">查看 A3、A22 的拦截依据</a></p>
 <p>数字表示重开前后的飞线数。新线偏差按各组推算的平面长度计算。保留原线后，整组的最长和最短线仍可能相差上百 mil。重开后仍有 1,064 项原有设计规则报错，尚未做信号完整性或实板验证。</p>
@@ -116,7 +118,7 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <h2>原来八条线，只缺几条怎么办？</h2>
 <p>在同一块 H610 样板的独立副本中保留 A7，依次让 A6 到 A0 缺线。缺 1、2、3、6、7 条时飞线归零，缺 4、5 条时 A3 超出长度上限，程序停止。另一个只缺 A3 的对照也停止。</p>
 <p><strong>从哪条原线开始复核？</strong> 保持 A0、A1 的 89 段内层线不动，在下界计算中忽略其余五条同组原线的 338 段，A3 仍至少超长 4.795456 mil。<a href="{{memory}}#blocked">比较 A3 与不同原线一起缺失时的结果</a>。仅用缺线副本对照，没有解锁原板。</p>
-<!--local--><div class="links"><a href="{{pair03}}">A0 和 A3 补齐后</a><a href="{{pair13}}">A1 和 A3 补齐后</a><a href="{{pair23}}">A2 和 A3 超长定位</a></div><!--end-->
+<!--local--><div class="links"><a href="{{pair03}}">A0 和 A3 补齐后</a><a href="{{pair13}}">A1 和 A3 补齐后</a><a href="{{diffA3}}">比较两次 A3 的路径</a><a href="{{pair23}}">A2 和 A3 超长定位</a></div><!--end-->
 <p>五线与六线副本的输入只差 A1。保留 A1 时，在当前窗口、内层及走线规则下，A3 至少超长 4.795456 mil，程序提前停止。另一副本连同 A1 一起规划，A3 复检长度为 3071.652668 mil。可在下方对照两份结果和 17 个已锁定的复核段。原板锁定保持不动。</p>
 <p><a href="{{memory}}">对照 {{memoryCount}} 份实测摘要，逐条查看线长偏差 ↗</a>　可切换人工避让前后，或试看更严的偏差范围。</p>
 <!--local--><div class="links"><a href="{{single}}">单线复检</a><a href="{{two}}">双线复检</a><a href="{{trio}}">三线复检</a><a href="{{fourHeld}}">四线定位</a><a href="{{fiveHeld}}">五线定位</a><a href="{{sixDone}}">六线复检</a><a href="{{sevenDone}}">七线复检</a></div>
@@ -137,6 +139,7 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <li><b>检查正在画的局部</b>　在 PCB 页面选中走线或过孔，双击 <code>jhh-selection.cmd</code>，等报告生成后再继续编辑。每次都需手动触发，程序不改板。</li>
 <li><b>试布或调线</b>　在整板报告里找到符合当前工程的操作，预览后导出 JSON 请求，拖给 <code>jhh.cmd</code> 并指定同一份工程。原件保留，试算另存。</li>
 <li><b>关机后继续内存补线复检</b>　双击 <code>jhh-resume.cmd</code>，选择上次结果里的 <code>selected.json</code>。五步齐全可离线重算，缺步骤时核对原工程后再继续。<a href="{{resumeGuide}}">恢复指南</a></li>
+<li><b>比较自己的两次补线</b>　双击 <code>jhh-diff.cmd</code>，依次选择两份完整复检中的 <code>recheck.json</code>，离线复算后查看改道范围和不重合的顶点。<a href="{{diffGuide}}">路径对照指南</a></li>
 </ol>
 <details id="recovery">
 <summary>查看关机后恢复的实测结果</summary>
