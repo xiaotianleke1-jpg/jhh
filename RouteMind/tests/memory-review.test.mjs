@@ -40,6 +40,22 @@ test('eleven successful summaries and three refusals stay distinct, with no PCB 
  }
  assert.doesNotMatch(JSON.stringify(sample),/"(?:shapes|jobs|path|fanout|points|raw|context)"|\.epcb2/i)
 })
+test('the 28-route exercise separates the worst new length from the longer retained nets',()=>{
+ const s=sample.scattered.find(t=>t.key==='split28')
+ assert.deepEqual(s.parts,[7,7,7,7])
+ const [v]=s.variants
+ assert.deepEqual(v.ratlines,[28,0,0,0])
+ assert.deepEqual(v.drc,[1120,1205,1064,1064])
+ assert.equal(v.lines,1554)
+ assert.equal(v.unchanged,132)
+ assert.equal(v.chart.spreadMil,19.195653)
+ const data=v.chart.groups.flatMap(g=>g.items)
+ assert.deepEqual(data.filter(t=>t.retained).map(t=>t.net),[7,15,23,31].map(i=>'M_DATA_A'+i))
+ const outside=data.filter(t=>!t.retained&&Math.abs(t.deltaMil)>2)
+ assert.deepEqual(outside.map(t=>[t.net,t.deltaMil]),[['M_DATA_A13',-4.693882]])
+ assert.equal(data.find(t=>t.net==='M_DATA_A31').deltaMil,17.784527)
+})
+
 test('the one-to-seven series keeps A7 fixed, starts at A6 and changes exactly one net at a time',()=>{
  const items=[...sample.cases,...sample.refused]
  for(let n=1;n<=7;n++){
@@ -50,6 +66,34 @@ test('the one-to-seven series keeps A7 fixed, starts at A6 and changes exactly o
   assert.deepEqual(missing??variants[0].chart.groups[0].items.filter(t=>!t.retained).map(t=>t.net),expected)
  }
  assert.deepEqual(sample.refused.find(t=>t.key==='blocked').missing,['M_DATA_A3'])
+})
+test('distributed samples preserve the actual eight-line roster and separate the trial from unchanged nets',()=>{
+ const example=sample.scattered.find(s=>s.key==='split12')
+ assert.deepEqual(example.parts,[1,2,3,6])
+ const [v]=example.variants
+ assert.deepEqual(v.ratlines,[12,0,0,0])
+ assert.deepEqual(v.drc,[1088,1161,1064,1064])
+ assert.equal(v.unchanged,148)
+ assert.equal(v.chart.maxDeviationMil,1.411126)
+ assert.equal(v.chart.spreadMil,142.109913)
+ const widest=v.chart.groups.find(g=>g.spreadMil===v.chart.spreadMil)
+ assert.deepEqual([widest.group,widest.longest,widest.shortest],['A/1','M_DATA_A10','M_DATA_A12'])
+ const split8=sample.scattered.find(s=>s.key==='split8')
+ assert.deepEqual(split8.parts,[2,3,3])
+ const [u]=split8.variants
+ assert.deepEqual(u.drc,[1080,1121,1064,1064])
+ const hits=u.chart.groups.flatMap(g=>g.items).filter(t=>!t.retained&&Math.abs(t.deltaMil)>.5)
+ assert.equal(hits.length,6)
+ assert.equal(hits.find(t=>t.net==='M_DATA_A12').deltaMil,-2.563177)
+ for(const {count,parts,variants:[v]} of sample.scattered){
+  assert.ok(parts.length>=2&&parts.length<=4&&parts.every(n=>n>0&&n<8))
+  assert.equal(parts.reduce((a,b)=>a+b),count)
+  const chart=v.chart
+  assert.equal(chart.groups.length,parts.length)
+  assert.deepEqual(chart.groups.map(g=>g.items.filter(t=>!t.retained).length),parts)
+  assert.equal(v.unchanged,160-count)
+  assert.ok(chart.maxDeviationMil<=5)
+ }
 })
 test('reject inconsistent captures before offering the offline viewer',()=>{
  const mutations=[
@@ -67,6 +111,13 @@ test('reject inconsistent captures before offering the offline viewer',()=>{
   ['-a123456',r=>r.metrics.toleranceMil=7],
   ['-a123456',r=>{r.metrics.stale++;r.metrics.drc[1]++}],
   ['-a0123456',r=>r.metrics.ratlines[3]=1],
+  ['-split12',r=>r.metrics.partial.byGroup[1].routed.pop()],
+  ['-split12',r=>r.metrics.partial.retained[0].net='M_DATA_A6'],
+  ['-split12',r=>r.metrics.partial.retained[0].lengthMil+=200],
+  ['-split12',r=>r.metrics.boundaries[0].gapMil=0],
+  ['-split12',r=>r.metrics.groups.at(-1).timing.peers[0].group='A/0'],
+  ['-split12',r=>r.metrics.drc[3]++],
+  ['-split12',r=>r.metrics.hash='0'.repeat(64)],
   ['-a3456-blocked',r=>r.metrics.detour.probes[0].locked--],
   ['-a3456-blocked',r=>r.metrics.detour.bound.net='M_DATA_A1'],
   ['-a3456-blocked',r=>r.metrics.detour.bound.stepMil=1],
@@ -107,19 +158,21 @@ test('self-contained summaries link from the full offline guide, not an isolated
  assert.match(inner,/\\u003c\/script>\/\*LENGTHS\*\//)
  assert.match(acceptancePage([],true),/href="memory\.html"/)
  assert.doesNotMatch(acceptancePage([]),/href="memory\.html"/)
- for(const name of ['examples/memory-review.html','examples/memory-review.mjs','examples/inner-series.mjs',
+ for(const name of ['examples/memory-review.html','examples/memory-review.mjs','examples/inner-series.mjs','examples/scattered-samples.mjs',
+  'skills/routemind/scripts/inner-scattered.mjs',
   'skills/routemind/scripts/inner-detour.mjs','skills/routemind/scripts/inner-detour.html','skills/routemind/scripts/inner-bound.mjs',
   'skills/routemind/scripts/inner-length.mjs','skills/routemind/scripts/inner-length-view.mjs',
   'skills/routemind/scripts/inner-length-panel.html'])assert.ok(included(name))
  const launch=readFileSync(new URL('../windows.mjs',import.meta.url),'utf8')
  assert.match(launch,/'demo','memory\.html'/)
 })
-test('the console rechecks all fourteen records without the CAD host and rejects unknown options',()=>{
+test('the console rechecks every published exercise without the CAD host and rejects unknown options',()=>{
  const run=arg=>spawnSync(process.execPath,[fileURLToPath(new URL('../examples/memory-review.mjs',import.meta.url)),arg],
   {windowsHide:true,encoding:'utf8'})
  const r=run('--check')
  assert.equal(r.status,0,r.stderr)
- assert.equal((r.stdout.match(/^PASS /gm)||[]).length,14)
+ assert.equal((r.stdout.match(/^PASS /gm)||[]).length,14+sample.scattered.length)
+ assert.match(r.stdout,/PASS split12 12 条，最大偏差 1\.411126 mil/)
  assert.equal((r.stdout.match(/无候选/g)||[]).length,3)
  assert.match(r.stdout,/超过上限 8\.556234 mil，无候选/)
  assert.equal((r.stdout.match(/至少超出 4\.795456 mil/g)||[]).length,3)
@@ -168,4 +221,43 @@ test('tighter inspection highlights only new lines, selects a retained net and d
  get('lengthGroups').children[1].onclick()
  assert.equal(get('lengthGroups').children[1]['aria-pressed'],'true')
  assert.equal(get('lengthRows').children.length,8)
+})
+test('the cross-group panel jumps through outliers and can locate an untouched net without changing a request',()=>{
+ const seen=[],{chart,get}=view((...args)=>seen.push(args))
+ const data=structuredClone(sample.cases.at(-1).variants[0].chart)
+ const items=data.groups.flatMap(g=>g.items)
+ const retained=items[0]
+ retained.retained=true
+ retained.deltaMil=100
+ const before=structuredClone(data)
+ chart.load(data)
+ const rows=get('lengthMap').children
+ assert.equal(rows.length,4)
+ assert.ok(rows.every(row=>row.children.length===9))
+ const limit=get('lengthLimit'),next=get('lengthNext')
+ assert.equal(next.hidden,true)
+ limit.value='0.5';limit.onchange()
+ assert.equal(next.hidden,false)
+ const ranked=items.filter(t=>!t.retained&&Math.abs(t.deltaMil)>.5)
+  .toSorted((a,b)=>Math.abs(b.deltaMil)-Math.abs(a.deltaMil))
+ assert.ok(ranked.length>=2)
+ const allCells=rows.flatMap(row=>row.children.slice(1))
+ assert.equal(allCells.filter(b=>b.className==='over').length,ranked.length)
+ assert.equal(allCells[0].className,'kept')
+ allCells[0].onclick()
+ get('lengthLocate').onclick()
+ assert.deepEqual(seen.pop(),['A/0',retained.net,true])
+ for(const t of ranked.concat(ranked[0])){
+  next.onclick()
+  const group=data.groups.find(g=>g.items.includes(t))
+  assert.equal(allCells.find(b=>b['aria-pressed']==='true').dataset.net,t.net)
+  get('lengthLocate').onclick()
+  assert.deepEqual(seen.pop(),[group.group,t.net,false])
+ }
+ assert.deepEqual(before,data)
+ chart.load(sample.cases[0].variants[0].chart)
+ assert.equal(get('lengthOverview').hidden,true)
+ assert.equal(get('lengthMap').children.length,0)
+ next.onclick()
+ assert.equal(seen.length,0)
 })

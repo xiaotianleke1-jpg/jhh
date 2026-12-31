@@ -1,5 +1,6 @@
 // Planar lengths only. A saved conductor contributes to the byte spread
 // but never becomes a new route or a failure of the new-route budget.
+import {checkRoster} from './inner-scattered.mjs'
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const round=n=>+n.toFixed(6)
 const unique=(a,msg)=>check(a.every(x=>typeof x==='string'&&x.length>0)&&new Set(a).size===a.length,msg)
@@ -9,7 +10,8 @@ export function innerLengths(v,paths=v.jobs){
  const partial=v.partial,groups=v.groups??[v],fixed=partial?.retained??[]
  check(v.status==='HOLD'&&v.toleranceMil===5&&Array.isArray(paths)&&paths.length>0&&groups.length>0&&groups.length<=4,
   '缺少内存复核输入或试算容差不符')
- check(v.groups?groups.length>1&&!partial:!v.nets,'内存分组层级不符')
+ check(v.groups?groups.length>1:!v.nets&&!partial?.byGroup,'内存分组层级不符')
+ if(v.groups&&partial)checkRoster(groups,partial)
  const names=paths.map(t=>t.net),all=[...paths,...fixed]
  unique(all.map(t=>t.net),'走线重复或保留网络与新线重叠')
  check(all.every(t=>Number.isFinite(t.lengthMil)&&t.lengthMil>0),'缺少有效的平面长度')

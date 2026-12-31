@@ -69,23 +69,26 @@ export function turnOrders(links,pitch=12){
 }
 
 const duplicate=tracks=>tracks.map(t=>({...t,path:t.path.slice()}))
-function reseat(paths,grid,r){
- for(const i of [3,2,1,0,7,6,5,4]){
+function reseat(paths,grid,r,order=[3,2,1,0,7,6,5,4],roomMil=60){
+ for(const i of order){
   const t=paths[i],other=paths.filter(q=>q!==t)
-  const alt=grid.solve(t.link,other,{roomMil:60,repulsion:.15,bend:2,bias:1.01})
+  const alt=grid.solve(t.link,other,{roomMil,repulsion:.15,bend:2,bias:1.01})
   if(alt.path&&total({link:t.link,path:alt.path})<=r.targetMil-1)t.path=alt.path
  }
 }
 
 // Temporary caps discourage wrapping around the entire bus. The caller
 // still verifies each path on the original continuous geometry.
-function turnChannel(profile,links,db,box,r){
- const pair=profile.pair
+function strobeCaps(pair,box,r){
  const extreme=(axis,sign)=>pair.flatMap(q=>[q.a,q.b])
   .reduce((p,q)=>sign*(p[axis]-q[axis])>0?p:q)
  const a=extreme(1,-1),b=extreme(0,1)
  const caps=[block(a,[a[0],box[1]],r.layer,r.stepMil),block(b,[box[2],b[1]],r.layer,r.stepMil)]
- return {divider:b[1],makeGrid:()=>channelGrid({...db,shapes:db.shapes.concat(caps)},links,r)}
+ return {divider:b[1],caps}
+}
+function turnChannel(profile,links,db,box,r){
+ const {divider,caps}=strobeCaps(profile.pair,box,r)
+ return {divider,makeGrid:()=>channelGrid({...db,shapes:db.shapes.concat(caps)},links,r)}
 }
 
 // A broken byte can have both a nearly intact side and an empty side.
@@ -125,6 +128,98 @@ export function* partialTurnSeeds(profile,plan,db,box,r){
    }
    if(adjusted.some((t,i)=>t!==paths[i]))yield {paths:adjusted,grid}
   }
+ }
+}
+
+// A staggered landing pad can be on the other side of the last strobe
+// bend from its escape via. With a vertical stem, classify the escapes
+// by their launch X instead of assuming an even split at the connector.
+// Without that stem, start at the connector and also try its inner pair
+// in reverse order. None of these guides are part of the copper mask.
+export function escapeRows(links,profile,pair,pitch){
+ if(!pair.length||links.length<3||links.length>=8)return []
+ const end=pair.flatMap(t=>[t.a,t.b]).reduce((a,b)=>a[0]>b[0]?a:b)
+ const side=t=>profile?maxX(profile.stem)-t.at[0]:t.pad.center[1]-end[1]
+ const sorted=links.toSorted((a,b)=>a.pad.center[1]-b.pad.center[1]||a.at[0]-b.at[0])
+ const high=sorted.filter(t=>side(t)>0),low=sorted.filter(t=>side(t)<0).reverse()
+ if(!high.length||!low.length||high.length+low.length!==links.length)return []
+ const swap=(row,i)=>row.with(i,row[i+1]).with(i+1,row[i])
+ const stagger=high.findIndex((t,i)=>i+1<high.length&&Math.abs(high[i+1].at[0]-t.at[0])<pitch&&
+   high[i+1].at[1]+pitch<t.at[1])
+ const variants=[high]
+ if(stagger>=0)variants.unshift(swap(high,stagger))
+ if(!profile&&high.length>1&&stagger!==0)variants.unshift(swap(high,0))
+ return variants.map(upper=>profile?[upper,low]:[low,upper])
+}
+
+const follow={bend:1.5,gain:.24,bias:1.03,reverse:true}
+const traces=(db,nets,r)=>db.shapes.filter(t=>!t.via&&t.layer===r.layer&&nets.includes(t.net))
+
+// Route the outer escape provisionally before the byte below it is tuned.
+// Give the lower byte this one narrow passage to avoid, then discard the
+// pilot and solve the entire row again against the actual lower copper.
+export function pilotEscape({plan,scope,local:r},reserve){
+ const {links,lane}=plan,{db,box}=scope
+ const pair=traces(db,lane.strobe,r),intact=traces(db,lane.data,r)
+ const sides=escapeRows(links,null,pair,r.pitchMil)[0]
+ if(!sides||sides[0].length<2||!intact.length||!lane.strobe.every(n=>pair.some(t=>t.net===n)))return
+ const {caps}=strobeCaps(pair,box,r)
+ const grid=channelGrid({...db,shapes:db.shapes.concat(reserve,caps)},links,r)
+ const edge=sides[0].at(-1)
+ const {path}=grid.solve(edge,[],{...follow,pull:intact})
+ if(!path)return
+ return {caps,passage:path.slice(1).map((b,i)=>block(path[i],b,r.layer,r.widthMil/2))}
+}
+
+// When both groups turn, protect the next group's surviving data traces
+// while the current group finds tuning bays. Taper the temporary buffer
+// at launch and landing, where the fixed via/pad pattern sets the space.
+export function reserveNeighbour({plan,scope,local:r}){
+ const {links,lane}=plan
+ const intact=traces(scope.db,lane.data,r)
+ const pitch=r.pitchMil
+ const start=Math.max(...links.map(t=>t.at[1]))+6*pitch
+ const finish=Math.min(...links.map(t=>t.pad.center[0]))-10*pitch
+ return intact.map(({a,b,r:radius})=>{
+  const end=Math.min(a[1],b[1])<start||Math.max(a[0],b[0])>finish
+  return block(a,b,r.layer,radius+(end?1.5:6)*pitch)
+ })
+}
+
+// Grow from the strobe and then
+// the last new trace on that side. On a perpendicular lane the second
+// side can follow a retained neighbour instead. Retained copper is
+// always a hard obstacle, including when used to compute a preference.
+export function* escapeSeeds(profile,plan,db,r,pilot=false){
+ const {links,lane}=plan
+ const pair=profile?.pair??traces(db,lane.strobe,r)
+ const orders=escapeRows(links,profile,pair,r.pitchMil)
+ if(!orders.length)return
+ const keep=traces(db,lane.data,r)
+ if(!keep.length)return
+ const grid=channelGrid(db,links,r)
+ const reverse={bend:1.7,gain:.24,bias:1.13,reverse:true}
+ const forward={bend:1.7,gain:.1,bias:1.06,reverse:false}
+ const styles=pilot?[[forward,reverse]]:profile?[[reverse,follow],[forward,follow],[reverse,reverse]]:
+  [[forward,reverse],[reverse,reverse],[follow,reverse]]
+ for(const sides of orders)for(const style of styles){
+  const paths=[]
+  side:for(const [i,links] of sides.entries()){
+   let pull=style[i]===follow?keep:pair
+   for(const link of links){
+    const edge=pilot&&i===0&&link===links.at(-1)
+    const t=grid.solve(link,paths,edge?{...follow,pull:keep}:{...style[i],pull})
+    if(!t.path)break side
+    paths.push({...t,link})
+    if(style[i]!==follow)pull=t.path.slice(1).map((b,j)=>block(t.path[j],b,r.layer,r.widthMil/2))
+   }
+  }
+  yield {paths,grid}
+  if(paths.length!==links.length)continue
+  const adjusted=duplicate(paths)
+  reseat(adjusted,grid,r,[...paths.keys()].reverse(),pilot?6*r.pitchMil:60)
+  if(adjusted.some((t,i)=>t.path.length!==paths[i].path.length||
+   t.path.some((p,k)=>p[0]!==paths[i].path[k][0]||p[1]!==paths[i].path[k][1])))yield {paths:adjusted,grid}
  }
 }
 

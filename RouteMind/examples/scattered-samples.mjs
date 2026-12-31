@@ -1,0 +1,21 @@
+// Only predeclared exercises on the pinned public H610 are accepted.
+// The strings are case selectors, not permission to edit a real project.
+export const scatteredSamples=new Map([
+ ['split2',{file:'h610-inner-split2',numbers:[6,22],removed:192,added:160,stale:0,
+  source:'46866bf9d58cd6413eaa0d210a7cca68605b5fc316bb73744009725f033c46b4',
+  candidate:'dacc2127764ee5a7163f6c823a9b759af480715411f935d205bb9e6f51c3e850'}],
+ ['split8',{file:'h610-inner-split8',numbers:[5,6,12,13,14,28,29,30],removed:621,added:326,stale:57,
+  source:'0e14684d1a3b982e262e15d54decdeb6eda38d65935c6b16a7cc88705a38a619',
+  candidate:'cde33b0d0a1d33d4077e2752af44b5f8b5cf0e1a1b4d961f53e4e58c218045b7'}],
+ ['split12',{file:'h610-inner-split12',numbers:[6,13,14,20,21,22,25,26,27,28,29,30],removed:1173,added:825,stale:97,
+  source:'2bdbf4696e56316e3277822b09f303228cc77800e5d21462d7050dbc04318914',
+  candidate:'633a1475d6d27f993409f86c659205e401438f6e211bdd7dcf9532ce91cf415a'}],
+ ['split28',{file:'h610-inner-split28',numbers:[0,1,2,3,4,5,6,8,9,10,11,12,13,14,16,17,18,19,20,21,22,24,25,26,27,28,29,30],removed:2252,added:1554,stale:141,
+  source:'d3668fa38390e01a6ed1d4a01ced2791bdbf4c294997b63a62a95ba458da6138',
+  candidate:'670dc1c21ab0cfb12e8bfd714994762346b5ecc3ef8909d6caa6acb864a6f453'}]
+])
+export const indicesOf=spec=>[...new Set(spec.numbers.map(i=>Math.floor(i/8)))]
+export const scatteredNames=spec=>spec.numbers.map(i=>'M_DATA_A'+i)
+export const distributionOf=spec=>indicesOf(spec).map(i=>({
+ group:'A/'+i,routed:spec.numbers.filter(n=>Math.floor(n/8)===i).map(n=>'M_DATA_A'+n)
+}))

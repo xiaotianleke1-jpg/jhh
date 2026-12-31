@@ -13,9 +13,57 @@ export function mountLengthPanel(locate){
  }
  const fmt=x=>x.toFixed(3),sign=(x,places=3)=>(x>0?'+':'')+x.toFixed(places)
  const limit=el('lengthLimit'),container=el('lengthRows'),groups=el('lengthGroups')
- let source,current,selected
+ let source,current,selected,cells=[],outside=[]
+ // Keep controls stable across changes of group or tolerance so keyboard
+ // focus never jumps. Each cell identifies a physical data net.
+ function matrix(){
+  cells=[]
+  const board=el('lengthMap')
+  board.replaceChildren()
+  el('lengthOverview').hidden=source.groups.length<2
+  if(source.groups.length<2)return
+  for(const group of source.groups){
+   const row=make('div','','byte')
+   row.append(make('b',group.group))
+   for(const t of group.items){
+    const cell=make('button'),state=make('small')
+    cell.type='button';cell.dataset.net=t.net
+    cell.append(make('span',t.net.replace(/^M_DATA_/,'')),state)
+    cell.onclick=()=>draw(group,t.net)
+    cells.push({cell,state,t,group})
+    row.append(cell)
+   }
+   board.append(row)
+  }
+ }
+ function overview(){
+  outside=[]
+  if(!cells.length)return
+  const range=Number(limit.value)
+  let kept=0
+  for(const item of cells){
+   const {cell,state,t,group}=item
+   const over=!t.retained&&Math.abs(t.deltaMil)>range
+   if(t.retained)kept++
+   if(over)outside.push(item)
+   state.textContent=t.retained?'保留':over?'超出':'新线'
+   cell.className=t.retained?'kept':over?'over':'fresh'
+   cell.setAttribute('aria-label',group.group+' 组 '+t.net+' '+state.textContent+'，偏差 '+sign(t.deltaMil,6)+' mil')
+  }
+  outside.sort((a,b)=>Math.abs(b.t.deltaMil)-Math.abs(a.t.deltaMil))
+  put('lengthTotal',source.groups.length+' 组共 '+(cells.length-kept)+' 条新线，保留 '+kept+' 条。'+
+   (outside.length?outside.length+' 条新线超出试看范围，按偏差从大到小查看。':'所有新线均在试看范围内。'))
+  el('lengthNext').hidden=!outside.length
+ }
+ el('lengthNext').onclick=()=>{
+  if(!outside.length)return
+  const i=outside.findIndex(item=>item.t===selected)
+  const {group,t}=outside[(i+1)%outside.length]
+  draw(group,t.net)
+ }
  function choose(t){
   selected=t
+  for(const item of cells)item.cell.setAttribute('aria-pressed',String(item.t===t))
   for(const row of container.children)row.setAttribute('aria-pressed',String(row.dataset.net===t.net))
   let message=t.net+'　'+t.lengthMil.toFixed(6)+' mil，相对目标 '+sign(t.deltaMil,6)+' mil。'
   if(t.retained)message+='保留线只计入整组极差，本次未调整。'
@@ -69,6 +117,8 @@ export function mountLengthPanel(locate){
  function load(data,net){
   source=data
   limit.value=String(data.toleranceMil)
+  matrix()
+  overview()
   groups.replaceChildren()
   for(const g of data.groups){
    const b=make('button',g.group)
@@ -90,7 +140,7 @@ export function mountLengthPanel(locate){
   el('lengthLocate').hidden=false
   el('lengthLocate').onclick=()=>locate(current.group,selected.net,selected.retained)
  }
- limit.onchange=()=>draw(current,selected.net)
+ limit.onchange=()=>{overview();draw(current,selected.net)}
  return {load,show}
 }
 

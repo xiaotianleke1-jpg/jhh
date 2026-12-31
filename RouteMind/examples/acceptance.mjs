@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
 import {memoryEvidence,memoryPage} from './memory-review.mjs'
+import {memoryCount} from './inner-record.mjs'
 import {sha,parseBoard,audit,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {repair} from '../skills/routemind/scripts/repair.mjs'
 import {route} from '../skills/routemind/scripts/route.mjs'
@@ -106,7 +107,7 @@ export function runCases(id='all'){
 }
 export function acceptancePage(records,withMemory=false){
  const html=readFileSync(new URL('acceptance.html',import.meta.url),'utf8')
- return html.replace('<!--MEMORY-->',withMemory?'<a href="memory.html">对照六层板的 14 份实测摘要 ↗</a>':'')
+ return html.replace('<!--MEMORY-->',withMemory?'<a href="memory.html">对照六层板的 '+memoryCount+' 份实测摘要 ↗</a>':'')
   .replace('/*CASES*/',()=>JSON.stringify(records).replaceAll('<','\\u003c'))
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

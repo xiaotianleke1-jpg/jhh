@@ -31,7 +31,7 @@
 
 ## 复现
 
-在仓库根目录运行以下命令。第一项用独立的双队列 Dijkstra 与完整包围盒扫描核对随机场景，并验证真实几何检查准许的非网格拐点。第二项核对 14 份已脱敏摘要。两项均可离线执行。
+在仓库根目录运行以下命令。第一项用独立的双队列 Dijkstra 与完整包围盒扫描核对随机场景，并验证真实几何检查准许的非网格拐点。第二项核对全部内存布线和拦截摘要，按案例打印结果。两项均可离线执行。
 
 ```powershell
 node --test RouteMind/tests/inner-bound.test.mjs RouteMind/tests/inner-detour.test.mjs RouteMind/tests/memory-review.test.mjs

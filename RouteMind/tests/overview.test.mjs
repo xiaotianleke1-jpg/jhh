@@ -4,6 +4,7 @@ import {existsSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmdirSync,un
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {aggregate,checkpoints,overview} from '../overview.mjs'
+import {scatteredSamples} from '../examples/scattered-samples.mjs'
 import {outputBase} from '../skills/routemind/scripts/agent-host.mjs'
 import {included} from '../windows.mjs'
 import {bundledSolver} from '../solver/bundled.mjs'
@@ -30,6 +31,24 @@ test('H610 summary links every source to the right predecessor including the sep
   ['h610-inner-a456',o=>o.metrics.partial.retained[0].net='M_DATA_A4'],
   ['h610-inner-a456',o=>o.paths[0].segments++],
   ['h610-inner-a3-blocked',o=>o.metrics.candidate=true],
+  ['h610-inner-split2',o=>o.metrics.partial.byGroup[1].group='A/1'],
+  ['h610-inner-split2',o=>o.metrics.partial.retained[0].lengthMil+=.01],
+  ['h610-inner-split8',o=>o.paths[0].dest='DIMMA1.25'],
+  ['h610-inner-split8',o=>o.paths[0].beforeMil+=.1],
+  ['h610-inner-split8',o=>o.metrics.transitions.pop()],
+  ['h610-inner-split8',o=>o.metrics.groups[1].rules.transitions[0].topMil=4.2],
+  ['h610-inner-split8',o=>o.metrics.groups[0].strobe.positiveNet='OTHER'],
+  ['h610-inner-split8',o=>o.metrics.tracksBefore++],
+  ['h610-inner-split2',o=>o.metrics.partial.retained[0].net='M_DATA_A6'],
+  ['h610-inner-split2',o=>o.metrics.boundaries[0].nets.reverse()],
+  ['h610-inner-split2',o=>o.metrics.boundaries[0].parts[1]=1000],
+  ['h610-inner-split12',o=>o.metrics.risk.locked=false],
+  ['h610-inner-split12',o=>o.metrics.groups[0].timing.peers[0].group='B/4'],
+  ['h610-inner-split12',o=>o.metrics.groups[0].lines++],
+  ['h610-inner-split12',o=>o.metrics.stale=0],
+  ['h610-inner-split12',o=>o.metrics.unchanged=160],
+  ['h610-inner-split12',o=>o.metrics.maxDeviationMil=0],
+  ['h610-inner-split12',o=>o.metrics.boundaries[3]=o.metrics.boundaries[0]],
   ['h610-recovery',o=>o.manual32.board.identical=true],
   ['h610-recovery',o=>o.seven.exports.matching--],
   ['h610-recovery',o=>o.sevenEarly.control.exports.matching--],
@@ -50,11 +69,16 @@ test('portable start page contains only the shipped examples, local page uses th
   assert.equal((p.match(/<li><b>\d/g)||[]).length,8)
  }
  assert.doesNotMatch(page,/replay\/|jialicuan|packages\//i)
- assert.equal(new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1])).size,7)
+ assert.equal(new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1].split('#')[0])).size,7)
  assert.match(page,/demo\/memory\.html/)
  assert.ok(local.includes('packages/jhh-windows-x64-'+commit.slice(0,10)+'/demo/memory.html'))
  assert.match(page,/demo\/acceptance\.html/)
- assert.equal((local.match(/href="replay\//g)||[]).length,23)
+ assert.equal((local.match(/href="replay\//g)||[]).length,23+scatteredSamples.size)
+ for(const [key,t] of scatteredSamples){
+  assert.ok(page.includes('href="demo/memory.html#'+key+'"'))
+  assert.ok(local.includes('replay/scattered-review-'+t.numbers.length+'/inner-checked.html'))
+  for(const p of [page,local])assert.ok(p.includes('对照 '+(14+scatteredSamples.size)+' 份实测摘要'))
+ }
  for(const name of ['resume-seven-after1-verified','resume-seven-after4-verified','resume-quad-manual-v1'])assert.ok(local.includes('replay/'+name+'/inner-checked.html'))
  for(const p of [page,local]){
   assert.equal((p.match(/class="resume-flow"/g)||[]).length,3)

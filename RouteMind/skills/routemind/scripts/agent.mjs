@@ -742,10 +742,11 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
  const innerRequest=request?.action==='route-inner-bank';
  let inner;
  if(!draftStep&&map&&schematic&&!trial&&!constraints&&(innerRequest||!request&&
-    (report.ratlines>0&&report.ratlines<8&&map.lanes.some(l=>report.opens.every(r=>l.data.includes(r.net)))||
-     [8,16,24,32].includes(report.ratlines))&&
+    report.ratlines>0&&report.ratlines<=32&&
     report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&b.shapes.some(t=>t.net===r.net&&t.via)))){
-  inner=attempt(report.ratlines<8?'保留同组走线的内存补线':'保留过孔的内存整组布线',()=>{
+  const affected=map.lanes.filter(l=>report.opens.some(t=>l.data.includes(t.net)));
+  const part=affected.length>1&&report.ratlines<8*affected.length;
+  inner=attempt(part?'保留原线的跨组内存补线':report.ratlines<8?'保留同组走线的内存补线':'保留过孔的内存整组布线',()=>{
    log('核对 '+report.ratlines+' 条飞线的扇出、过孔和插槽，按各组选通长度搜索内层路径');
    let next;
    try{next=innerPlan(src,data,schematic,request?.avoid)}
@@ -910,11 +911,11 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    checkInnerTicket(request,inner.report);
    save('selected.json',request);unchanged();
    const complete=startProgress(save,request,inner.report,meta,src,data);
-   const rats=data.drc.value.before.ratlines;
+   const rats=data.drc.value.before.ratlines,byGroup=inner.report.partial?.byGroup;
    const processStage=(name,tag,base,rebuilt,control)=>{
     const {saved,raw}=rebuilt;
     save(name+'/repour.json',raw);unchanged();
-    const isolated=control?isolateOpenByte(base,saved,raw,rats).candidate:isolatePours(base,saved,raw,true,true,true).candidate;
+    const isolated=control?isolateOpenByte(base,saved,raw,rats,byGroup).candidate:isolatePours(base,saved,raw,true,true,true).candidate;
     complete(name,saved,raw);
     const last=inspect(join(dir,tag),meta,isolated,laneNets(map),undefined,true,schematic).data;
     for(const [k,d] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(d));
@@ -922,7 +923,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     return {saved,raw,isolated,last};
    };
    log('先在未布线的独立副本中只重铺，确认 '+rats.length+' 条飞线和其他报错未变化');
-   const control=processStage('control','reference',src,controlRebuild(join(dir,'control'),meta,src,rats,schematic),true);
+   const control=processStage('control','reference',src,controlRebuild(join(dir,'control'),meta,src,rats,schematic,undefined,byGroup),true);
    log('保留原有扇出和过孔，重铺自动布线副本，独立重开并比较两份制版输出');
    const trialData=processStage('rebuild','poured',inner.candidate,rebuild(join(dir,'rebuild'),meta,inner.candidate,undefined,schematic),false);
    const v=verifyInner(src,data,schematic,inner,control,trialData);

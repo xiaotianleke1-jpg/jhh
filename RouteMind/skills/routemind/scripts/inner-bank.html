@@ -15,7 +15,7 @@ button[aria-pressed=true],#save{background:#006864;color:white}button:disabled{o
 #peers button{border-style:dashed;padding:4px 10px}#peers button span{overflow-wrap:anywhere}
 #keptInfo{font-size:14px;color:#396075}#retained{margin-top:14px}
 #nets span:before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid #537286}
-#nets button[hidden],#groups[hidden]{display:none}#groups button{font-weight:bold;min-width:62px}
+#nets button[hidden],#peers button[hidden],#groups[hidden]{display:none}#groups button{font-weight:bold;min-width:62px}
 #basis{white-space:pre-line}#current{color:#396075;font-size:14px}
 #lengths summary{cursor:pointer;font-size:17px;font-weight:650;color:#00665a}
 #lengths{scroll-margin-top:12px}
@@ -96,7 +96,12 @@ if(d.partial){
  for(const item of retained){
   const button=document.createElement('button'),name=document.createElement('span')
   name.textContent=item.net;button.append(name,document.createTextNode(fmt(item.lengthMil)))
-  button.onclick=()=>{selected=-1;focus=false;part=0;zoneIndex=-1;peer=peer===item.net?undefined:item.net;paint()}
+  button.onclick=()=>{
+   selected=-1;focus=false;part=0;zoneIndex=-1;boundary=null;pointOfInterest=null
+   peer=peer===item.net?undefined:item.net
+   if(d.groups&&peer)active=groupOf(item)
+   paint()
+  }
   $('peers').append(button)
  }
 }
@@ -125,13 +130,13 @@ $('groups').hidden=!d.groups
 if(d.groups)for(const g of [...groups,null]){
  const b=document.createElement('button')
  b.textContent=g?g.group:'全部'
- b.onclick=()=>{active=g;selected=-1;focus=false;part=0;boundary=null;zoneIndex=-1;paint()}
+ b.onclick=()=>{active=g;selected=-1;peer=undefined;focus=false;part=0;boundary=null;zoneIndex=-1;paint()}
  $('groups').append(b)
 }
 for(const entry of d.boundaries||[]){
  const b=document.createElement('button')
  b.textContent='定位 '+entry.groups.join(' 与 ')+' 最近处 · '+fmt(entry.gapMil)+' mil'
- b.onclick=()=>{boundary=entry;selected=-1;active=null;focus=false;zoneIndex=-1;paint()}
+ b.onclick=()=>{boundary=entry;selected=-1;peer=undefined;active=null;focus=false;zoneIndex=-1;paint()}
  $('boundaries').append(b)
 }
 if(d.review){
@@ -142,7 +147,7 @@ if(d.review){
  for(const [i,v] of (d.review.zones||[]).entries()){
   const b=document.createElement('button')
   b.textContent='框 '+(i+1)+' · '+v.net+' · 净距 '+fmt(v.gapMil)+' mil'
-  b.onclick=()=>{selected=job.findIndex(t=>t.net===v.net);active=d.groups?groupOf(job[selected]):null;part=v.part;boundary=null;pointOfInterest=null;focus=true;zoneIndex=i;paint()}
+  b.onclick=()=>{selected=job.findIndex(t=>t.net===v.net);peer=undefined;active=d.groups?groupOf(job[selected]):null;part=v.part;boundary=null;pointOfInterest=null;focus=true;zoneIndex=i;paint()}
   $('distances').append(b)
  }
 }
@@ -251,7 +256,16 @@ function paint(){
  for(const [i,b] of [...$('boundaries').children].entries())b.setAttribute('aria-pressed',String(d.boundaries[i]===boundary))
  for(const [i,b] of [...$('distances').children].entries())b.setAttribute('aria-pressed',String(i===zoneIndex))
  for(const [i,b] of [...$('groups').children].entries())b.setAttribute('aria-pressed',String((groups[i]||null)===active))
- for(const [i,b] of [...$('peers').children].entries())b.setAttribute('aria-pressed',String(d.partial.retained[i].net===peer))
+ if(d.partial?.byGroup){
+  const fresh=active?job.filter(t=>groupOf(t)===active).length:job.length
+  const count=active?8:groups.length*8
+  put('keptInfo',(active?active.group+' 组':'全部 '+groups.length+' 组')+' 补 '+fresh+' 条，保留 '+(count-fresh)+' 条。点网名可在窗口内标出保留线。')
+ }
+ for(const [i,b] of [...$('peers').children].entries()){
+  const item=d.partial.retained[i]
+  b.hidden=!!active&&groupOf(item)!==active
+  b.setAttribute('aria-pressed',String(item.net===peer))
+ }
  for(const [i,b] of [...$('nets').children].entries()){
   b.hidden=!!active&&groupOf(job[i])!==active
   b.setAttribute('aria-pressed',String(boundary?boundary.nets.includes(job[i].net):i===selected))

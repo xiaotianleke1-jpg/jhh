@@ -1,6 +1,8 @@
 // Read only the shareable aggregates. Do not embed any user's board in the guide.
 import assert from 'node:assert/strict'
 import {verifySeries} from './examples/inner-series.mjs'
+import {scatteredRecords,memoryCount} from './examples/inner-record.mjs'
+import {scatteredSamples} from './examples/scattered-samples.mjs'
 import {progressCss,progressList} from './skills/routemind/scripts/inner-progress.mjs'
 import {readFileSync,statSync,writeFileSync} from 'node:fs'
 import {resolve,dirname,sep} from 'node:path'
@@ -94,6 +96,7 @@ export function checkpoints(read=aggregate){
  }
  assert.equal(inner.original,numbered.links.source)
  verifySeries(read,quad)
+ scatteredRecords(read,quad)
  const runs=read('h610-recovery')
  const seven=read('h610-inner-a0123456').metrics
  for(const [run,prev,reused,ids,rows] of [[runs.seven,seven,4,0,0],[runs.sevenEarly,seven,1,9270,109],[runs.manual32,m,3,9272,109]]){
@@ -160,6 +163,14 @@ export function overview(commit,local=false){
  for(const [key,page] of Object.entries(reports))names[key]='replay/'+page
  for(const [key,page] of Object.entries(demos))names[key]=pack+'demo/'+page
  const summary=checkpoints()
+ const split=scatteredRecords(aggregate,aggregate('h610-inner-a0123'))
+ names.memoryCount=memoryCount
+ names.splitResults=split.map(({count,parts,key,variants:[v]})=>{
+  const dest=local?'replay/scattered-review-'+count+'/inner-checked.html':names.memory+'#'+key
+  const gap=v.chart.maxDeviationMil.toFixed(3)
+  return '<a href="'+dest+'"><b>'+count+' 条 → 0 条</b><span>'+parts.join(' + ')+' 条分属 '+parts.length+' 组</span>'+
+   '<span>组内保留 '+(8*parts.length-count)+' 条</span><span>新线最大偏差 '+gap+' mil</span></a>'
+ }).join('')
  const titles=['已导入样板','模拟确认采样短接','调整未锁定孔','模拟确认锁定孔','复核一处线端','调整过孔阵列','保留原铺铜的复核副本','已拦截的移孔试验']
  names.steps=summary.map((n,i)=>'<li><b>'+n.toLocaleString('en-US')+'</b>'+titles[i]+'</li>').join('')
  const template=readFileSync(new URL('overview.html',import.meta.url),'utf8')
@@ -173,7 +184,9 @@ export function writeOverview(dest,commit,local=false){
  const base=dirname(resolve(dest)),page=overview(commit,local)
  const links=[...page.matchAll(/href="([^"#][^"]*)"/g)].map(m=>m[1])
  for(const link of links){
-  const path=resolve(base,link)
+  const [file,fragment,...extra]=link.split('#')
+  if(fragment!==undefined)assert.ok(file==='demo/memory.html'&&scatteredSamples.has(fragment)&&!extra.length)
+  const path=resolve(base,file)
   assert.ok(path.startsWith(base+sep),'Unexpected path '+link)
   assert.ok(statSync(path).isFile(),link)
  }

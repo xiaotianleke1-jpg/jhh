@@ -84,9 +84,9 @@ export function routeMatrixCopy(root,meta,src,nets,sch,log=()=>{},run=execFileSy
   [...b.nets.keys()].every(n=>!n||nets.includes(n)),'整板引导线或网络范围不匹配')
  return sessionCopy(root,meta,src,nets,run,false,false,sch,{log,priority,seed:[],matrix:{lines,vias}})
 }
-export function repourOpenByte(root,meta,src,rats,sch,run=execFileSync){
- check(sameInnerControl(rats,rats),'对照组需要完整的原始飞线及固定端点');
- return sessionCopy(root,meta,src,undefined,run,false,true,sch,undefined,rats);
+export function repourOpenByte(root,meta,src,rats,sch,run=execFileSync,byGroup){
+ check(sameInnerControl(rats,rats,byGroup),'对照组需要完整的原始飞线及固定端点');
+ return sessionCopy(root,meta,src,undefined,run,false,true,sch,undefined,{rats,byGroup});
 }
 function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank,control){
  const b=parseBoard(src);
@@ -168,7 +168,7 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank,control){
     v.target.parentProjectUuid===tab.parentProjectUuid&&v.pours?.outlines>0&&v.pours.rebuilt===v.pours.outlines,'重铺会话或轮廓数不符');
    for(const before of [v.before,v.after]){
     const stage=inspected({ok:true,value:{action:'inspect',target:v.target,before}},tab);
-    if(control)check(control.array?sameOpenArray(stage.rats,control.array):sameInnerControl(stage.rats,control),'未布对照组的飞线改变');
+    if(control)check(control.array?sameOpenArray(stage.rats,control.array):sameInnerControl(stage.rats,control.rats,control.byGroup),'未布对照组的飞线改变');
     else if(stage.rats.length){
      const r=stage.rats[0],at=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?[p.x,p.y].join(', '):'?';
      throw Error((before===v.before?'重铺前':'重铺后')+'仍有 '+stage.rats.length+' 条飞线 · '+r.net+

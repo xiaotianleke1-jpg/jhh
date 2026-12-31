@@ -6,8 +6,8 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {aggregate,checkpoints} from '../overview.mjs'
 import {subsetSamples} from './inner-series.mjs'
+import {inspect,scatteredRecords} from './inner-record.mjs'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
-import {innerLengths} from '../skills/routemind/scripts/inner-length.mjs'
 import {lengthTemplate} from '../skills/routemind/scripts/inner-length-view.mjs'
 
 const trials=[
@@ -18,48 +18,6 @@ const trials=[
 ]
 const hash=x=>assert.match(x,/^[a-f0-9]{64}$/)
 const round=n=>+n.toFixed(6)
-const compare=(a,b)=>a.localeCompare(b,'en',{numeric:true})
-
-function inspect(item,ref,variant,count,cut,slots,manual){
- const {metrics:m,paths}=item
- assert.equal(item.original,ref.original)
- assert.equal(m.sheets,ref.metrics.sheets)
- assert.equal(item.removed,cut)
- assert.equal(item.variant,variant)
- for(const id of [m.source,m.controlSha256,m.hash,m.isolatedSha256])hash(id)
- assert.equal(new Set([item.original,m.source,m.controlSha256,m.hash,m.isolatedSha256]).size,5)
- assert.deepEqual([m.status,m.type,m.from,m.to,m.layer,m.widthMil,m.vias,m.files,m.rebuilt],
-  ['HOLD','route-inner-bank','CPU1','DIMMA1',15,4.2,0,21,109])
- assert.deepEqual([m.netsChecked,m.unchanged,m.formatErrors,m.avoid.length],[160,160-count,1380,+manual])
- assert.deepEqual(m.ratlines,[count,0,0,0])
- assert.ok(Number.isInteger(m.stale)&&m.stale>=0)
- assert.deepEqual(m.drc,[1064+count*2,1064+m.stale,1064,1064])
- assert.deepEqual(m.routeChanged,[15])
- assert.equal(new Set(m.plots.map(t=>t.layer)).size,6)
- assert.equal(m.plots.length,6)
- assert.equal(m.plots.filter(t=>t.layer===15).length,1)
- for(const plot of m.plots)assert.equal(plot.added,plot.layer===15?m.lines:0)
- assert.ok(m.gaps.toExistingMil>=4&&(count===1?m.gaps.betweenMil===null:m.gaps.betweenMil>=4))
- assert.equal(paths.length,count)
- assert.equal(paths.reduce((num,t)=>num+t.segments,0),m.lines)
- for(const t of paths){
-  assert.ok(Number.isSafeInteger(t.segments)&&t.segments>0&&t.lengthMil>t.beforeMil&&t.beforeMil>0)
-  assert.match(t.source,/^CPU1\.[A-Z0-9]+$/)
-  assert.match(t.dest,/^DIMMA1\.\d+$/)
- }
- const chart=innerLengths(m,paths)
- const net=i=>'M_DATA_A'+i
- const bySlot=i=>Array.from({length:8},(_,k)=>net(8*i+k))
- const groups=count<8?[0]:slots
- assert.deepEqual(paths.map(t=>t.net).sort(compare),count<8?slots.map(net):slots.flatMap(bySlot))
- assert.deepEqual(chart.groups.map(t=>t.group),groups.map(i=>'A/'+i))
- for(const [i,t] of chart.groups.entries()){
-  assert.deepEqual(t.items.map(n=>n.net),bySlot(groups[i]))
-  assert.equal(t.peers,8-groups.length)
- }
- return {variant,count,source:m.source,artifact:m.isolatedSha256,chart,lines:m.lines,
-  ratlines:m.ratlines,drc:m.drc,stale:m.stale,unchanged:m.unchanged,avoid:m.avoid}
-}
 function compareTrials(auto,manual,record,other){
  const before=record.metrics,after=other.metrics
  for(const key of ['source','controlSha256','sheets','group'])assert.equal(before[key],after[key])
@@ -112,9 +70,10 @@ export function memoryEvidence(read=aggregate){
   return {key,variant:sample.variant,count:sample.numbers.length,lengthMil,targetMil,toleranceMil,overMil,source:v.source,
    net:v.detour.net,missing:v.missing,ratlines:v.ratlines,drc:v.drc,detour:v.detour,file:sample.file+'.json'}
  })
- const inputs=[...cases.map(t=>t.variants[0].source),...refused.map(t=>t.source)]
+ const scattered=scatteredRecords(lookup,ref)
+ const inputs=[...cases.concat(scattered).map(t=>t.variants[0].source),...refused.map(t=>t.source)]
  assert.equal(new Set(inputs).size,inputs.length)
- return {cases,refused}
+ return {cases,refused,scattered}
 }
 export function memoryPage(data){
  const page=readFileSync(new URL('memory-review.html',import.meta.url),'utf8')
@@ -125,8 +84,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const args=process.argv.slice(2)
   assert.ok(!args.length||args.length===1&&args[0]==='--check','用法为 node examples/memory-review.mjs [--check]')
-  const {cases,refused}=memoryEvidence()
-  for(const t of cases)for(const u of t.variants)
+  const {cases,refused,scattered}=memoryEvidence()
+  const checked=cases.concat(scattered)
+  for(const t of checked)for(const u of t.variants)
    console.log('PASS',u.variant,u.count+' 条，最大偏差 '+u.chart.maxDeviationMil+' mil，最大组内极差 '+u.chart.spreadMil+' mil')
   for(const v of refused){
    const b=v.detour.bound
@@ -134,9 +94,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   }
   if(!args.length){
    const path=join(workspace(),'memory.html')
-   write(path,memoryPage({cases,refused}))
+   write(path,memoryPage({cases,refused,scattered}))
    console.log('打开线长对照页',path)
   }
-  console.log('已核对 '+cases.flatMap(t=>t.variants).length+' 份复检摘要和 '+refused.length+' 份拦截记录。未启动嘉立创，工程仍需人工复核。')
+  console.log('已核对 '+checked.flatMap(t=>t.variants).length+' 份复检摘要和 '+refused.length+' 份拦截记录。未启动嘉立创，工程仍需人工复核。')
  }catch(e){console.error(e.message);process.exitCode=1}
 }

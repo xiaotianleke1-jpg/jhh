@@ -11,11 +11,14 @@ import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
 import {sameInnerControl} from '../skills/routemind/scripts/pair-pours.mjs'
 import {subsetSamples} from '../examples/inner-challenge.mjs'
+import {scatteredSamples,scatteredNames,indicesOf,distributionOf} from '../examples/scattered-samples.mjs'
+import {innerLengths} from '../skills/routemind/scripts/inner-length.mjs'
 import {inspected} from '../skills/routemind/scripts/legacy.mjs'
 const [original,root,summary,folder,variant,manualDir,...extra]=process.argv.slice(2)
 const out=folder==='-'?undefined:folder
 const subset=[...subsetSamples.values()].find(t=>t.variant===variant)
-assert.ok(original&&root&&summary&&(!variant||subset||['manual','multi','multi-manual','quad','quad-manual'].includes(variant)))
+const scattered=scatteredSamples.get(variant)
+assert.ok(original&&root&&summary&&(!variant||subset||scattered||['manual','multi','multi-manual','quad','quad-manual'].includes(variant)))
 const quad=variant?.startsWith('quad'),multi=quad||variant?.startsWith('multi'),manual=variant?.endsWith('manual')
 const avoid=manual?[quad?[8730,-10249,8770,-10225]:multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
 assert.ok(!extra.length&&(!manualDir||manual),'仅手动避让复核可指定独立的第二份采集目录')
@@ -24,13 +27,13 @@ const previous=json(new URL('../evidence/blank-boards.json',import.meta.url))
 const old=project(original)
 assert.equal(old.b.digest,previous.h610.source)
 const mapping=laneMap(old.src)
-const indices=subset?[0]:quad?[0,1,2,3]:multi?[2,3]:[2]
+const indices=scattered?indicesOf(scattered):subset?[0]:quad?[0,1,2,3]:multi?[2,3]:[2]
 const members=mapping.lanes.filter(t=>t.channel==='A'&&indices.includes(t.index)).flatMap(t=>t.data)
 assert.equal(members.length,8*indices.length)
-const names=subset?subset.numbers.map(i=>members[i]):members
+const names=scattered?scatteredNames(scattered):subset?subset.numbers.map(i=>members[i]):members
 const removed=old.b.shapes.filter(t=>names.includes(t.net)&&t.type==='LINE'&&t.layer===15)
 const skip=new Set(removed.map(t=>t.index))
-assert.equal(skip.size,subset?subset.removed:quad?2718:multi?1799:1072)
+assert.equal(skip.size,scattered?scattered.removed:subset?subset.removed:quad?2718:multi?1799:1072)
 assert.ok(removed.every(t=>t.value.locked))
 function capture(dir){
  const p=project(dir)
@@ -120,8 +123,9 @@ if(out){
   assert.deepEqual(nets,laneNets(mapping))
   dir(path,name);return {data:stage.last}
  }
- const controlRebuild=(path,manifest,text,rats,sch)=>{
-  assert.ok(manifest===meta&&sch.digest===schematic.digest&&text===src&&sameInnerControl(rats,first.data.drc.value.before.ratlines))
+ const controlRebuild=(path,manifest,text,rats,sch,_,byGroup)=>{
+  assert.deepEqual(byGroup,scattered?distributionOf(scattered):undefined)
+  assert.ok(manifest===meta&&sch.digest===schematic.digest&&text===src&&sameInnerControl(rats,first.data.drc.value.before.ratlines,byGroup))
   dir(path,'control');return control
  }
  const rebuild=(path,manifest,text,run,sch)=>{
@@ -133,12 +137,12 @@ if(out){
  assert.deepEqual(report,json(join(out,'recheck.json')))
  for(const name of ['index','inner-bank','inner-checked'])assert.ok(readFileSync(join(out,name+'.html'),'utf8').includes('</html>'))
 }else report=verifyInner(src,first.data,schematic,plan,control,final)
-if(quad||subset)assert.deepEqual(report,json(join(actual,'recheck.json')))
+if(quad||subset||scattered)assert.deepEqual(report,json(join(actual,'recheck.json')))
 assert.equal(report.status,'HOLD')
 assert.equal(report.source,sha(src))
 assert.equal(report.isolatedSha256,sha(final.isolated))
 assert.deepEqual(report.jobs.map(t=>t.net).sort(),names.toSorted())
-assert.equal(report.lines,subset?subset.added:quad?(manual?1592:1590):multi?(manual?958:948):(manual?563:557))
+assert.equal(report.lines,scattered?scattered.added:subset?subset.added:quad?(manual?1592:1590):multi?(manual?958:948):(manual?563:557))
 assert.equal(report.vias,0)
 assert.equal(report.tracksBefore+skip.size,old.b.inventory.LINE)
 assert.equal(report.viasBefore,old.b.inventory.VIA)
@@ -158,6 +162,22 @@ if(subset){
  assert.equal(report.timing.peers.length,7)
  assert.equal(report.files,21)
  assert.equal(report.plots.find(t=>t.layer===15).added,report.lines)
+}
+if(scattered){
+ assert.equal(report.source,scattered.source)
+ assert.equal(report.hash,scattered.candidate)
+ assert.deepEqual(expected,json(join(actual,'selected.json')))
+ assert.deepEqual(report.partial.routed,names)
+ assert.deepEqual(report.partial.retained.map(t=>t.net),members.filter(n=>!names.includes(n)))
+ assert.deepEqual(report.partial.byGroup,distributionOf(scattered))
+ assert.deepEqual(report.groups.map(g=>g.group),indices.map(i=>'A/'+i))
+ assert.deepEqual(report.groups.flatMap(g=>g.nets),members)
+ assert.equal(report.groups.reduce((n,g)=>n+g.lines,0),report.lines)
+ assert.equal(report.boundaries.length,indices.length*(indices.length-1)/2)
+ assert.ok(report.boundaries.every(t=>t.gapMil>=report.gaps.betweenMil))
+ assert.equal(report.files,21)
+ assert.equal(report.plots.find(t=>t.layer===15).added,report.lines)
+ for(const g of report.groups)assert.equal(g.timing.peers.length,8-indices.length)
 }
 if(multi){
  assert.deepEqual(report.groups.map(g=>g.group),indices.map(i=>'A/'+i))
@@ -185,11 +205,12 @@ if(multi){
 }
 for(const g of report.groups??[report]){
  const members=report.jobs.filter(t=>!g.nets||g.nets.includes(t.net))
- assert.equal(members.length,subset?names.length:8)
+ assert.equal(members.length,scattered?names.filter(n=>g.nets.includes(n)).length:subset?names.length:8)
  assert.ok(members.every(q=>Math.abs(q.lengthMil-g.timing.targetMil)<=report.toleranceMil))
  assert.ok(g.timing.peers.every(t=>!report.group.split(' + ').includes(t.group)))
  const lengths=members.map(t=>t.lengthMil)
  if(subset)lengths.push(...report.partial.retained.map(t=>t.lengthMil))
+ if(scattered)lengths.push(...report.partial.retained.filter(t=>g.nets.includes(t.net)).map(t=>t.lengthMil))
  assert.equal(lengths.length,8)
  assert.ok(Math.abs(Math.max(...lengths)-Math.min(...lengths)-g.spreadMil)<1e-6)
 }
@@ -231,6 +252,7 @@ if(manual){
  }
 }
 const {jobs,box,boundaries,contours,mounts,...metrics}=report
+if(scattered)metrics.maxDeviationMil=innerLengths(report).maxDeviationMil
 if(subset)metrics.maxDeviationMil=+Math.max(...jobs.map(t=>Math.abs(t.lengthMil-report.timing.targetMil))).toFixed(6)
 if(quad){
  metrics.obstacles={contours:contours.length,shapedPads:mounts.length,slots:mounts.filter(t=>t.slot).length}
@@ -239,7 +261,7 @@ if(quad){
 }
 if(boundaries)metrics.boundaries=boundaries.map(({points,...stats})=>stats)
 const record={upstream:previous.upstream,original:old.b.digest,removed:skip.size,
- condition:'Controlled H610 copy only. Removed all inner traces of '+(subset?names.join(', '):quad?'bytes A/0 through A/3':multi?'bytes A/2 and A/3':'byte A/2')+'. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
+ condition:'Controlled H610 copy only. Removed all inner traces of '+(subset||scattered?names.join(', '):quad?'bytes A/0 through A/3':multi?'bytes A/2 and A/3':'byte A/2')+'. Existing fanout and all vias preserved. Assumed channel and strobe review on test copy only. No timing or fabrication approval.',
  variant:variant||'automatic',metrics,paths:jobs.map(({net,source,dest,beforeMil,lengthMil,jogs,added})=>({net,source,dest,beforeMil,lengthMil,jogs,segments:added.length}))}
 publish(record)
 console.log(record.variant,metrics.group,report.drc,report.ratlines,metrics.spreadMil,'mil',metrics.routeChanged)

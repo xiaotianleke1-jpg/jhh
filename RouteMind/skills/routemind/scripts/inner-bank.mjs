@@ -1,4 +1,4 @@
-// Rebuild inner routes for complete bytes or a subset of a single byte.
+// Rebuild inner routes for complete bytes or exact partial-byte rosters.
 // Fanout, vias, pin assignments, clocks, strobes and all existing copper
 // primitives remain fixed. The timing proxy is strictly planar length.
 import {isDeepStrictEqual as eq} from 'node:util'
@@ -7,8 +7,9 @@ import {laneMap,laneNets} from './lanes.mjs'
 import {boardRules} from './terminals.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
-import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds} from './inner-turn.mjs'
+import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds,escapeSeeds,pilotEscape,reserveNeighbour} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
+import {distributedLanes,groupRoster} from './inner-scattered.mjs'
 import {LengthMiss,detourReview} from './inner-detour.mjs'
 import {fixedCopper,innerGap,excessBound} from './inner-bound.mjs'
 import {innerLengths} from './inner-length.mjs'
@@ -183,7 +184,7 @@ export function innerGroups(map,names){
 }
 function study(src,data,sch){
  const b=parseBoard(src),map=laneMap(src),names=inspected(data.drc,data.net.value.target).rats.map(t=>t.net).sort()
- const lanes=innerGroups(map,names)
+ const lanes=distributedLanes(map,names)??innerGroups(map,names)
  const s=openCopperSnapshot(b,data,names),scan=schematicCheck(src,data,sch)
  const {all,lens}=byNet(b,data,map),nl=data.net.value.netlist
  check(s.rows.filter(e=>e.errorType==='Connection Error').length===names.length*2,'不能混入其他断路')
@@ -399,7 +400,7 @@ export function innerPartition(lower,upper,r,box,bend=0){
  return {reserve,gates}
 }
 class NoInnerPath extends Error {}
-function solve(plan,r,scope,partition,profile){
+function solve(plan,r,scope,partition,profile,allowBound=true){
  const {links,layer}=plan
  const db=partition?{...scope.db,shapes:scope.db.shapes.concat(partition.reserve)}:scope.db
  let best=0,issue='',lastError
@@ -415,7 +416,9 @@ function solve(plan,r,scope,partition,profile){
   }catch(e){lastError=e;issue=e.message}
  }
  if(plan.partial){
-  const options=[partialTurnSeeds(profile,plan,db,scope.box,r),partialSeeds(plan,db,r)]
+  const escapes=escapeSeeds(profile,plan,db,r,partition?.pilot)
+  const options=partition?.preferEscapes?[escapes]:
+   [partialTurnSeeds(profile,plan,db,scope.box,r),partialSeeds(plan,db,r),escapes]
   // A long trial alone tells us nothing about the next seed. Stop only
   // if even the relaxed, single-net lower bound exceeds the real limit.
   const tried=new Set()
@@ -426,7 +429,7 @@ function solve(plan,r,scope,partition,profile){
    for(const quick of [true,false]){
     const candidate=finish(paths,grid,0,quick)
     if(candidate)return candidate
-    if(lastError instanceof LengthMiss&&lastError.actual>r.targetMil+r.toleranceMil&&!tried.has(lastError.net)){
+    if(allowBound&&lastError instanceof LengthMiss&&lastError.actual>r.targetMil+r.toleranceMil&&!tried.has(lastError.net)){
      tried.add(lastError.net)
      const link=links.find(t=>t.net===lastError.net)
      bound=excessBound(link,r,scope)
@@ -475,23 +478,60 @@ function solve(plan,r,scope,partition,profile){
  }
  throw new NoInnerPath(plan.lane.channel+'/'+plan.lane.index+' 最多找到 '+best+' 条路径，未形成可复查整组。'+issue)
 }
+// With a majority of each byte open, reserve escape space before tuning.
+// Pick guides from the actual via rows, strobe bends and surviving copper.
+// The extra pass is optional. It cannot eliminate either unguided order.
+export function partialGuides(regions,bends){
+ if(regions.length<2||!regions.every(t=>t.plan.partial&&t.plan.links.length>=5))return
+ const partitions=new Map()
+ for(const [i,{plan,scope,local}] of regions.entries()){
+  const next=regions[i+1]
+  if(!next)break
+  const above=next.plan,profile=bends.get(plan),upper=bends.get(above)
+  const divider=innerPartition(plan,above,local,scope.box)??turnPartition(plan,above,profile,upper,local,scope.box)
+  if(!divider)continue
+  if(profile&&upper){
+   divider.reserve.push(...reserveNeighbour(next))
+   divider.preferEscapes=true
+  }
+  partitions.set(plan,divider)
+ }
+ for(let i=1;i+1<regions.length;i++){
+  const mid=regions[i],before=partitions.get(regions[i-1].plan),here=partitions.get(mid.plan)
+  if(!before||!here||bends.get(mid.plan)||!bends.get(regions[i+1].plan))continue
+  const probe=pilotEscape(mid,here.reserve)
+  if(!probe)continue
+  before.reserve.push(...probe.passage)
+  here.reserve.push(...probe.caps)
+  here.preferEscapes=true
+  here.pilot=true
+ }
+ if(partitions.size)return partitions
+}
+
 // A legal first byte can still crowd out the next one's length tuning.
 // Restart the complete bundle with a bent separator, keeping launch and
 // landing fixed. Never relax the physical checks, lengths or user zones.
 function solveBundle(regions,r){
  const bends=new Map(regions.map(({plan,scope})=>[plan,turnProfile(plan,scope.db,r)]))
- const movable=regions.some(({plan,above,scope})=>above&&innerPartition(plan,above,r,scope.box))
- const attempts=movable?[0,-4,4,-2,2]:[0]
+ const distributed=regions.length>1&&regions.every(t=>t.plan.partial)
+ const movable=!distributed&&regions.some(({plan,above,scope})=>above&&innerPartition(plan,above,r,scope.box))
+ const attempts=distributed?[{steps:0,order:regions},{steps:0,order:regions.toReversed()}]:
+  (movable?[0,-4,4,-2,2]:[0]).map(steps=>({steps,order:regions}))
+ const guides=distributed&&partialGuides(regions,bends)
+ if(guides)attempts.unshift({steps:0,order:regions,guides})
  let last
- for(const steps of attempts){
+ for(const {steps,order,guides} of attempts){
   const tracks=[],occupied=[]
   try{
-   for(const {plan,above,scope,local} of regions){
+   for(const {plan,above,scope,local} of order){
     const profile=bends.get(plan)
-    const partition=above&&(innerPartition(plan,above,local,scope.box,steps*r.pitchMil)??
-     turnPartition(plan,above,profile,bends.get(above),local,scope.box))
+    const partition=distributed||!above?guides?.get(plan):innerPartition(plan,above,local,scope.box,steps*r.pitchMil)??
+     turnPartition(plan,above,profile,bends.get(above),local,scope.box)
     const db={...scope.db,shapes:scope.db.shapes.concat(occupied)}
-    const result=solve(plan,local,{...scope,db},partition,profile)
+    // Provisional neighbours are not fixed copper. Never rely on a
+    // lower bound from one order to eliminate a different group order.
+    const result=solve(plan,local,{...scope,db},partition,profile,!distributed)
     for(const wire of result.tracks){
      tracks.push(wire)
      wire.path.slice(1).forEach((b,k)=>occupied.push({a:wire.path[k],b,r:r.widthMil/2,layer:r.layer,net:wire.net}))
@@ -572,29 +612,30 @@ function innerScope(plans,avoid){
  check(plans.every(t=>t.layer===layer&&t.rules.width===rules.width&&t.rules.family===rules.family&&
   t.lane.channel===lane.channel&&t.from===from&&t.to===to),'联合布线需要相同通道、器件、内层、线宽和等长分组')
  const r=innerPolicy(plan,multi)
- if(plan.partial)check(sameInnerControl(s.rats,s.rats),'请核实同组缺线的原生飞线、坐标和长度')
+ const partial=groupRoster(plans)
+ if(partial)check(sameInnerControl(s.rats,s.rats,partial.byGroup),'请核实缺线的原生飞线、坐标和长度')
  const all=plans.flatMap(t=>t.links)
  const scope=corridor({s,links:all},r,avoid),[x,y,X,Y]=scope.box
  check(avoid.every(([a,b,c,d])=>a>=x&&b>=y&&c<=X&&d<=Y),'避让框超出布线窗口')
  const blocked=blockedAnchors(all.map(t=>({net:t.net,ends:[t.at,t.pad.center]})),avoid,r.widthMil)
  check(!blocked.length,'避让框过于靠近固定端点，请调整后重试 '+blocked.join('、'))
- return {r,scope,all,multi}
+ return {r,scope,all,multi,partial}
 }
 export function innerPlan(src,data,sch,avoid=[]){
  const plans=study(src,data,sch),plan=plans[0]
  const {s,lane,rules,from,to,layer}=plan
- const {r,scope,all,multi}=innerScope(plans,avoid),[x,y,X,Y]=scope.box
+ const {r,scope,all,multi,partial}=innerScope(plans,avoid),[x,y,X,Y]=scope.box
  const ordered=plans.toSorted((a,b)=>mid(a.links.map(t=>t.pad.center[1]))-mid(b.links.map(t=>t.pad.center[1])))
  const targets=new Map()
  const regions=ordered.map((t,i)=>{
-  const above=ordered[i+1],local={...r,targetMil:t.timing.targetMil,marginMil:above?240:170}
+  const above=ordered[i+1],local={...r,targetMil:t.timing.targetMil,marginMil:above&&!t.partial?240:170}
   for(const link of t.links)targets.set(link.net,t.timing.targetMil)
   return {plan:t,above,local,scope:multi?corridor(t,local,avoid):scope}
  })
  let result
  try{result=solveBundle(regions,r)}
  catch(e){
-  if(plan.partial&&e instanceof NoInnerPath&&e.lengthMiss){
+  if(!multi&&plan.partial&&e instanceof NoInnerPath&&e.lengthMiss){
    // This separate read-only probe can never authorize a route. Keep the
    // original refusal even if no diagnostic can be extracted.
    try{
@@ -613,10 +654,10 @@ export function innerPlan(src,data,sch,avoid=[]){
   Object.assign(j,{source:a.source,dest:a.dest,via:a.drill.id,viaDiameter:a.drill.r*2,padDiameter:a.pad.r*2,
    beforeMil:round(length(a.path)),lengthMil:round(total(t)),jogs:t.jogs,fanout:a.path})
  }
- const groups=plans.map(({lane,strobe,timing,risk,rules})=>{
+ const groups=plans.map(({lane,strobe,timing,risk,rules,partial})=>{
   const members=jobs.filter(t=>lane.data.includes(t.net)),lengths=members.map(t=>t.lengthMil)
   return {group:lane.channel+'/'+lane.index,nets:lane.data,strobe,timing,risk,rules,
-   lines:members.reduce((n,t)=>n+t.added.length,0),spreadMil:round(Math.max(...lengths)-Math.min(...lengths))}
+   lines:members.reduce((n,t)=>n+t.added.length,0),spreadMil:partial?partialSpread(partial,members):round(Math.max(...lengths)-Math.min(...lengths))}
  })
  const risk=Object.fromEntries(Object.keys(plan.risk).map(k=>[k,plans.some(t=>t.risk[k])]))
  const transitions=plans.flatMap(t=>t.rules.transitions??[])
@@ -629,14 +670,14 @@ export function innerPlan(src,data,sch,avoid=[]){
   ...(transitions.length?{transitions}:{}),
   box:scope.box,group:groups.map(t=>t.group).join(' + '),from,to,layer,widthMil:r.widthMil,
   ...(multi?{groups,...(shiftMil?{shiftMil}:{}),boundaries:innerBoundaries(groups,jobs,r.widthMil)}:{strobe:plan.strobe,timing:plan.timing,rules}),risk,toleranceMil:r.toleranceMil,
-  ...(plan.partial?{partial:plan.partial}:{}),
-  gaps,spreadMil:plan.partial?partialSpread(plan.partial,jobs):Math.max(...groups.map(t=>t.spreadMil)),
+  ...(partial?{partial}:{}),
+  gaps,spreadMil:Math.max(...groups.map(t=>t.spreadMil)),
   lines:jobs.reduce((v,j)=>v+j.added.length,0),vias:0,jobs}
  const visible=q=>Math.max(q.a[0],q.b[0])+q.r>=x&&Math.min(q.a[0],q.b[0])-q.r<=X&&
   Math.max(q.a[1],q.b[1])+q.r>=y&&Math.min(q.a[1],q.b[1])-q.r<=Y
  const context=scope.db.shapes.filter(q=>q.via||q.layer===layer).concat(scope.contacts).filter(visible)
   .map(q=>[...q.a,...q.b,2*q.r,plans.some(t=>t.lane.strobe.includes(q.net)),
-   ...(plan.partial?.retained.some(t=>t.net===q.net)?[q.net]:[])])
+   ...(partial?.retained.some(t=>t.net===q.net)?[q.net]:[])])
  let review
  if(avoid.length){
   // Keep all original editor restrictions. Strip only appended manual
@@ -745,7 +786,7 @@ export function restoreInnerTracks(plans,v){
  check(v.type==='route-inner-bank'&&v.vias===0&&groups.length===plans.length&&
   v.from===root.from&&v.to===root.to&&v.layer===root.layer&&v.widthMil===root.rules.width,
   '布线器件、线层或线宽与工程不符')
- check(eq(v.partial,root.partial)&&eq(v.transitions??[],plans.flatMap(t=>t.rules.transitions??[])),
+ check(eq(v.partial,groupRoster(plans))&&eq(v.transitions??[],plans.flatMap(t=>t.rules.transitions??[])),
   '同组保留走线或过孔处的线宽变化记录与原板不符')
  const risks=Object.fromEntries(Object.keys(root.risk).map(k=>[k,plans.some(t=>t.risk[k])]))
  check(eq(risks,v.risk),'复核提示与原板不符')
@@ -792,9 +833,10 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  check(emitted.candidate===candidate&&eq(emitted.jobs,v.jobs.map(({net,added,path})=>({net,added,path}))),'候选与原板间出现规划外改动')
  const z=verifiedCopperSnapshot(parseBoard(isolated),last)
  const ref=openCopperSnapshot(parseBoard(control.isolated),control.last,nets)
- const baseline=isolateOpenByte(src,control.saved,control.raw,a.rats)
+ const byGroup=v.partial?.byGroup
+ const baseline=isolateOpenByte(src,control.saved,control.raw,a.rats,byGroup)
  const final=isolatePours(candidate,saved,raw,true,true,true)
- check(baseline.candidate===control.isolated&&final.candidate===isolated&&sameInnerControl(ref.rats,a.rats),'重铺缓存或对照飞线不符')
+ check(baseline.candidate===control.isolated&&final.candidate===isolated&&sameInnerControl(ref.rats,a.rats,byGroup),'重铺缓存或对照飞线不符')
  const sessions=[data.net.value.target,control.raw.value.target,control.last.net.value.target,raw.value.target,last.net.value.target].map(t=>t.parentProjectUuid)
  check(sessions.every(Boolean)&&new Set(sessions).size===5,'要求五次独立会话')
  check(eq(data.lines.value.shapes,control.last.lines.value.shapes),'对照组已经改变原有走线')
@@ -802,7 +844,7 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  const controlFindings=stableFindings(a.rows)
  for(const stage of [...stages(control.raw),ref])check(eq(controlFindings,stableFindings(stage.rows)),'只重铺对照组报错变化')
  const expected=a.rows.filter(e=>e.errorType!=='Connection Error')
- check(sameInnerControl(a.rats,a.rats)&&a.rats.length===nets.length&&
+ check(sameInnerControl(a.rats,a.rats,byGroup)&&a.rats.length===nets.length&&
   a.rows.length===expected.length+2*nets.length,'缺线端点或待补的网络数量不符')
  const lines=last.lines.value.shapes,positions=new Map(lines.map(([id],i)=>[id,i]))
  const change=new Map(data.lines.value.shapes.map(([id],i)=>[id,positions.get(id)-i]))

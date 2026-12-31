@@ -160,9 +160,9 @@ export function recoverInner(path,{shared,input,out,finish=false,repour=false,lo
   check(manifest===meta&&cam,'检查参数不符')
   return stage(basename(dir),dir,text,sch,()=>inspectCopy(dir,meta,text,nets,run,true,sch))
  }
- const controlRebuild=(dir,manifest,text,rats,sch)=>{
+ const controlRebuild=(dir,manifest,text,rats,sch,_,byGroup)=>{
   check(manifest===meta&&text===origin.src,'对照输入不符')
-  return stage('control',dir,text,sch,()=>repourOpenByte(dir,meta,text,rats,sch,run))
+  return stage('control',dir,text,sch,()=>repourOpenByte(dir,meta,text,rats,sch,run,byGroup))
  }
  const rebuild=(dir,manifest,text,_,sch)=>{
   check(manifest===meta,'重铺输入不符')

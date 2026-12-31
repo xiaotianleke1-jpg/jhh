@@ -1,5 +1,6 @@
 import {isDeepStrictEqual as same} from 'node:util';
 import {sha} from './copper.mjs';
+import {validDistribution} from './inner-scattered.mjs';
 const check=(v,m)=>{if(!v)throw Error(m)};
 const without=(value,keys)=>Object.fromEntries(Object.entries(value).filter(([k])=>!keys.includes(k)));
 function index(text){
@@ -55,28 +56,33 @@ export function mirroredSymbol(type,old,now){
 // Keep the normal candidate path strict even if callers supply extra arguments.
 export function sameOpenByte(rats,expected){
   const indexed=rs=>rs.toSorted((a,b)=>a.net.localeCompare(b.net,'en'));
-  if(!Array.isArray(expected)||![8,16,24,32].includes(expected.length))return false;
-  // Larger controls must be unions of *complete* data byte groups. The
-  // caller additionally checks these against the board's physical lanes.
-  if(expected.length>8){
-    const groups=new Set();
+  if(!Array.isArray(expected)||![8,16,24,32].includes(expected.length)||
+     !Array.isArray(rats)||rats.length!==expected.length||
+     ![...rats,...expected].every(t=>typeof t?.net==='string'&&t.net.length&&t.net===t.net.trim()))return false;
+  // A handful of lines from two different groups must not pass the
+  // complete-byte check just because their combined count is eight.
+  if(expected.length>8||expected.some(t=>t.net.startsWith('M_DATA_'))){
+    const groups=new Set(),channels=new Set();
     for(const t of expected){
-      const m=/^M_DATA_([A-Z]+)(0|[1-9]\d?)$/.exec(t.net);
-      if(!m)return false;
+      const m=/^M_DATA_([A-Z])(0|[1-9]\d*)$/.exec(t.net);
+      if(!m||!Number.isSafeInteger(+m[2]))return false;
+      channels.add(m[1]);
       groups.add(m[1]+'/'+Math.floor(+m[2]/8));
     }
-    if(groups.size*8!==expected.length)return false;
+    if(channels.size!==1||groups.size*8!==expected.length)return false;
   }
   return new Set(expected.map(t=>t.net)).size===expected.length&&
-    expected.every(t=>t.net&&t.startId&&t.endId&&t.start&&t.end&&!t.locked)&&
-    Array.isArray(rats)&&rats.length===expected.length&&same(indexed(rats),indexed(expected));
+    expected.every(t=>t.startId&&t.endId&&t.start&&t.end&&t.locked===false)&&same(indexed(rats),indexed(expected));
 }
-// This narrower case never accepts a half-selected set of a larger
-// control. Every missing net must share one channel and one byte, with
-// unique native primitives, physically distinct endpoints and finite data.
-export function sameInnerControl(rats,expected){
+// Partial controls require a single byte unless given the exact per-group
+// roster reconstructed from the input board. A distributed set of exactly
+// 8, 16 or 24 opens still needs the stricter per-endpoint checks.
+export function sameInnerControl(rats,expected,byGroup){
  if(!Array.isArray(expected)||!Array.isArray(rats)||expected.length!==rats.length||!expected.length)return false
- if(expected.length>=8)return sameOpenByte(rats,expected)
+ const complete=byGroup===undefined&&expected.length>=8
+ if(byGroup!==undefined){
+  if(!validDistribution(byGroup,expected.map(t=>t?.net)))return false
+ }else if(complete&&!sameOpenByte(rats,expected))return false
  const groups=new Set(),ids=new Set(),nets=new Set(),anchors=new Set()
  for(const t of expected){
   const m=typeof t?.net==='string'&&/^M_DATA_([A-Z])(0|[1-9]\d*)$/.exec(t.net)
@@ -89,7 +95,8 @@ export function sameInnerControl(rats,expected){
     Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-t.length)>1e-5)return false
  }
  const ordered=a=>a.toSorted((x,y)=>x.net.localeCompare(y.net,'en'))
- return groups.size===1&&ids.size===expected.length&&nets.size===expected.length&&anchors.size===2*expected.length&&
+ const count=complete?expected.length/8:byGroup?.length??1
+ return groups.size===count&&ids.size===expected.length&&nets.size===expected.length&&anchors.size===2*expected.length&&
    rats.every(t=>typeof t?.net==='string')&&same(ordered(expected),ordered(rats))
 }
 // Control only. All pad-to-pad edges and native IDs must be preserved,
@@ -113,8 +120,8 @@ export function isolateOpenArray(original,saved,raw,expected){
    '阵列对照组的飞线发生变化')
  return isolate(original,saved,raw,true,true,true,expected.length)
 }
-export function isolateOpenByte(original,saved,raw,expected){
-  check(sameInnerControl(raw?.value?.before?.ratlines,expected)&&sameInnerControl(raw?.value?.after?.ratlines,expected),
+export function isolateOpenByte(original,saved,raw,expected,byGroup){
+  check(sameInnerControl(raw?.value?.before?.ratlines,expected,byGroup)&&sameInnerControl(raw?.value?.after?.ratlines,expected,byGroup),
     '未布对照组的飞线发生变化');
   return isolate(original,saved,raw,true,true,true,expected.length);
 }

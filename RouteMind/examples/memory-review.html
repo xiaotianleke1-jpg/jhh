@@ -22,6 +22,10 @@ nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:8p
 #other{grid-template-columns:repeat(4,minmax(0,1fr))}
 #other button{padding-block:7px;text-align:center}
 #other small{display:inline;margin-right:10px}
+#split{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:#e4eeef}
+#split b{font-size:15px;flex:0 0 auto}
+#split button{flex:1 1 160px;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:7px 13px}
+#split small{display:inline;margin:0}
 .caption{font-size:14px;color:#415b69}
 button,select,summary{font:inherit;cursor:pointer}
 button{padding:8px 12px;color:#123a43;border:1px solid #c4d6da;background:#fff;border-radius:7px}
@@ -81,6 +85,7 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <p class="caption"><b>同组缺线试验</b>　每次用新副本，保留 A7，从 A6 逐条向 A0 增加缺线。橙色表示程序停止，未输出候选。</p>
 <nav id="cases" aria-label="从一条到七条缺线"></nav>
 <nav id="other" aria-label="单独缺 A3 与整组重布"></nav>
+<nav id="split" aria-label="跨组局部补线"><b>跨组局部补线</b></nav>
 <section id="report">
 <div class="choice"><h2 id="title"></h2><div id="modes" aria-label="选择同一输入上的布线方案"></div></div>
 <p id="condition"></p>
@@ -110,7 +115,7 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <p id="explain"></p><p id="files"></p>
 <p id="fingerprints"></p>
 </details>
-<footer>本页根据仓库中 11 份复检摘要和 3 份拦截记录生成，无需联网。各个案例分别从公开样板副本移除指定内层走线，保留器件位置、扇出和过孔。这里只复算摘要，未重新启动嘉立创，也未验证实际阻抗、时序、打样或通电结果。<br>
+<footer>本页根据仓库中 <span id="totalCases"></span> 生成，无需联网。各个案例分别从公开样板副本移除指定内层走线，保留器件位置、扇出和过孔。这里只复算摘要，未重新启动嘉立创，也未验证实际阻抗、时序、打样或通电结果。<br>
 在含有 examples 的目录运行 <code>node examples/memory-review.mjs --check</code> 可核对记录。完整复测见 INNER-BANK.md。<br>#嘉立创EDA AI生态热身赛</footer>
 </main>
 <script>
@@ -146,10 +151,13 @@ function showCase(sample,choice=0){
   btn.setAttribute('aria-pressed',String(j===choice));$('modes').append(btn)
  }
  const nets=v.chart.groups[0].items.filter(t=>!t.retained).map(t=>t.net.replace(/^M_DATA_/,''))
- put('title',partial?'补回 '+nets.join('、')+'，同组另 '+(8-count)+' 条线不动':'重布 '+count+' 条线，分 '+v.chart.groups.length+' 个字节组复核')
+ const split=sample.parts
+ put('title',split?split.length+' 个组共补 '+count+' 条，保留 '+(8*split.length-count)+' 条原线':
+  partial?'补回 '+nets.join('、')+'，同组另 '+(8-count)+' 条线不动':'重布 '+count+' 条线，分 '+v.chart.groups.length+' 个字节组复核')
  put('condition','试验移除内层的 '+sample.cut.toLocaleString('en-US')+' 段线，补入 '+v.lines.toLocaleString('en-US')+' 段。未新增过孔。其余 '+v.unchanged+' 条内存网络长度不变。')
  if(v.chart.groups.length>1)$('condition').append('各组中，新线最大绝对偏差为 '+v.chart.maxDeviationMil.toFixed(3)+' mil，最大组内极差为 '+v.chart.spreadMil.toFixed(3)+' mil。')
  put('outcome','独立重开后，飞线 '+v.ratlines[0]+' → '+v.ratlines.at(-1)+'，PCB 报错 '+v.drc[0].toLocaleString('en-US')+' → '+v.drc.at(-1).toLocaleString('en-US')+'。原有报错仍需处理。')
+ if(split)$('outcome').append('按组补线量为 '+v.chart.groups.map((g,i)=>g.group+' 组 '+split[i]+' 条').join('、')+'。点下方网名可以逐条复核。')
  $('change').hidden=!manual
  if(manual){
   const note=v.gapMil?'仅 A6 改道，铜边距避让框 '+v.gapMil+' mil。':'长度相同的线也需要核对实际路径。'
@@ -219,6 +227,16 @@ function register(item,area){
 for(let n=1;n<=7;n++)register(samples.find(t=>t.key!=='blocked'&&t.count===n),'cases')
 register(data.refused.find(t=>t.key==='blocked'),'other')
 for(const sample of data.cases.filter(t=>t.count>=8))register(sample,'other')
-showCase(data.cases.find(t=>t.count===3))
+for(const sample of data.scattered){
+ const b=button('补 '+sample.count+' 条',()=>showCase(sample))
+ const label=document.createElement('small')
+ label.textContent=sample.parts.join(' + ')
+ b.append(label);b.dataset.exercise=sample.key
+ b.setAttribute('aria-label','跨组补 '+sample.count+' 条，各组分别补 '+sample.parts.join('、')+' 条')
+ buttons.set(sample,b);$('split').append(b)
+}
+put('totalCases',data.cases.concat(data.scattered).flatMap(t=>t.variants).length+' 份复检摘要和 '+data.refused.length+' 份拦截记录')
+const requested=globalThis.location?.hash?.slice(1)
+showCase(data.scattered.find(t=>t.key===requested)??data.scattered.find(t=>t.count===12)??data.cases.find(t=>t.count===3))
 </script>
 </html>

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {fanoutWidths,innerTicket,checkInnerTicket,innerClearance,innerPage,pickInnerSegment,readInnerBox,innerDimension} from '../skills/routemind/scripts/inner-bank.mjs'
-import {turnOrders,turnPartition,turnProfile,partialTurnSeeds} from '../skills/routemind/scripts/inner-turn.mjs'
+import {turnOrders,turnPartition,turnProfile,partialTurnSeeds,escapeRows,escapeSeeds} from '../skills/routemind/scripts/inner-turn.mjs'
 import {throughObstacle,mountPath,innerGuard} from '../skills/routemind/scripts/inner-mounts.mjs'
 import {padRegions} from '../skills/routemind/scripts/pour-region.mjs'
 import {channelGrid} from '../skills/routemind/scripts/bus-grid.mjs'
@@ -58,6 +58,44 @@ test('a one-sided opening, missing guide or human barrier cannot yield a split s
  c.db.guards.push({vertices:true,manual:true,kind:'KEEP_OUT',track:true,layer:15,left:250,right:255,low:-50,high:405})
  d.db.shapes=d.db.shapes.filter(t=>t.net!=='N')
  for(const setup of [a,b,c,d])assert.deepEqual(list(setup),[])
+})
+
+test('the launch column can put five escapes on one side even when the pad heights suggest four',()=>{
+ const make=(dx,dy)=>{
+  const shift=([x,y])=>[x+dx,y+dy]
+  const pins=[[82,0,260],[51,0,310],[52,-35,340],[52,-17,370],[30,0,400],[150,0,240],[150,-60,170]]
+  const links=pins.map(([x,y,v],i)=>link(String(i),shift([x,y]),shift([460,v])))
+  const stem=line(shift([105,0]),shift([105,170]),'P')
+  const pair=[stem,line(shift([195,280]),shift([460,280]),'P')]
+  return {links,pair,stem}
+ }
+ const a=make(0,0),b=make(-45,315)
+ b.links.reverse()
+ const list=v=>escapeRows(v.links,{stem:v.stem},v.pair,12).map(waves=>waves.map(r=>r.map(t=>t.net)))
+ const orders=list(a)
+ assert.deepEqual(orders[0],[['0','2','1','3','4'],['5','6']])
+ assert.deepEqual(orders,list(b))
+ assert.deepEqual(escapeRows(a.links,undefined,a.pair,12)[0].map(w=>w.length),[3,4])
+ assert.deepEqual(escapeRows(a.links,undefined,[],12),[])
+ assert.deepEqual(escapeRows(a.links.slice(0,2),a,a.pair,12),[])
+})
+test('fallback guides are soft costs and never clear an intact net or an avoidance wall',()=>{
+ const explore=({db,plan,r})=>[...escapeSeeds(turnProfile(plan,db,r),plan,db,r)].filter(t=>t.paths.length===plan.links.length)
+ const scene=shaped(),before=structuredClone(scene)
+ const solved=explore(scene)
+ assert.ok(solved.length)
+ for(const {paths} of solved)for(const t of paths){
+  assert.notEqual(t.net,'D')
+  for(let i=1;i<t.path.length;i++)for(const s of scene.db.shapes)
+   assert.ok(lineDistance(t.path[i-1],t.path[i],s.a,s.b)>=8)
+ }
+ assert.deepEqual(scene,before)
+ const blocked=shaped()
+ blocked.db.guards.push({vertices:true,manual:true,kind:'KEEP_OUT',track:true,layer:15,left:250,right:255,low:-60,high:410})
+ assert.deepEqual(explore(blocked),[])
+ const none=shaped()
+ none.db.shapes=none.db.shapes.filter(t=>t.net!=='D')
+ assert.deepEqual(explore(none),[])
 })
 
 test('hit testing chooses finite segments, respects group filters and keeps stable endpoint ties',()=>{
