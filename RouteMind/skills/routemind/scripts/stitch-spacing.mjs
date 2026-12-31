@@ -3,6 +3,7 @@
 import {isDeepStrictEqual as eq} from 'node:util'
 import {readFileSync} from 'node:fs'
 import {parseBoard,lineDistance,sha} from './copper.mjs'
+import {verifyNativeStack} from './layer-stack.mjs'
 import {inspected,formatData,stableFindings} from './legacy.mjs'
 import {camFiles,drillFile,plotStream,fileDigests} from './cam-files.mjs'
 import {hostVias,viaFlashes} from './via-verify.mjs'
@@ -61,6 +62,8 @@ export function matchViaCopies(actual,expected,label){
 }
 function snapshot(b,data,expectedRats){
  const target=data.net.value.target
+ const stack=verifyNativeStack(b,data.lines?.value)
+ if(stack)check(data.lines?.ok&&sameTab(data.lines.value.target,target),'叠层与网表不是同一会话')
  check(target.uuid===b.uuid&&sameTab(data.pads?.value?.target,target)&&data.pads?.ok,'焊盘与过孔并非同一图页')
  const {rows,rats}=inspected(data.drc,target)
  if(expectedRats===undefined)check(!rats.length,'现有飞线需先复核')
@@ -80,7 +83,7 @@ function snapshot(b,data,expectedRats){
  for(const [layer,t] of layers)matchViaCopies(viaFlashes(t),flashes,'过孔铜层 '+layer)
  const components=data.pads.value.components,pads=components.flatMap(c=>c.pads)
  check(components.length===b.inventory.COMPONENT&&pads.length===b.inventory.PAD_NET,'原生焊盘清单不完整')
- return {b,rows,rats,vias,files,layers,origin,holes,np,pads,drills}
+ return {b,rows,rats,vias,files,layers,origin,holes,np,pads,drills,...(stack?{stack}:{})}
 }
 export const verifiedCopperSnapshot=(b,data)=>snapshot(b,data)
 export const openCopperSnapshot=(b,data,nets)=>snapshot(b,data,nets)

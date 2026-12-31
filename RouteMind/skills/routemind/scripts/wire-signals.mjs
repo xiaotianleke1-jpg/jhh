@@ -2,6 +2,7 @@
 import {leadGroup} from './lead-groups.mjs';
 import {traceGaps} from './trace-gaps.mjs';
 import {hostVias} from './via-verify.mjs';
+import {deepStack} from './layer-stack.mjs';
 import {isDeepStrictEqual as eq} from 'node:util';
 import {topology,sha,lineDistance} from './copper.mjs';
 import {hit,separation} from './features.mjs';
@@ -99,6 +100,7 @@ export function returnGuards(regions,pads){
 }
 function context(src,data,sch,review,zones=[],bank=false,two=false){
  const {b,audit}=review;
+ const deep=deepStack(b);
  const {rows,rats}=audit.status;
  const nets=[...new Set(rats.map(t=>t.net))];
  check(nets.length>=1&&nets.length<=(two?16:bank?12:6)&&rows.every(e=>nets.includes(e.net))&&rows.length<=96,
@@ -159,7 +161,7 @@ function context(src,data,sch,review,zones=[],bank=false,two=false){
  const layers=[1,2];
  const inner=[...b.layers].filter(([i,l])=>l==='SIGNAL'&&!b.lockedLayers.has(i)&&
   !b.rows.some(t=>t.startsWith('{"type":"POUR"')&&!t.trim().endsWith('|||')&&body(t).layerId===i&&
-   (two?/(?:^|[_-])[ADPS]?GND(?:$|[_-])/i:/(?:^|_)GND$/i).test(body(t).netName)))
+   (deep||(two?/(?:^|[_-])[ADPS]?GND(?:$|[_-])/i:/(?:^|_)GND$/i).test(body(t).netName))))
   .map(([i])=>({i,used:b.shapes.filter(t=>t.layer===i).length})).sort((a,b)=>b.used-a.used);
  if(two)layers.push(...inner.map(t=>t.i));
  else if(inner[0]?.used)layers.push(inner[0].i);

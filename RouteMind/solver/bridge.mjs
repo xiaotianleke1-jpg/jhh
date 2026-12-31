@@ -1,6 +1,7 @@
 // Convert verified EasyEDA terminals and track gaps into a local
 // routing problem. The solver has no access to the project or its raw data.
 import {isDeepStrictEqual as eq} from 'node:util'
+import {routingStack} from '../skills/routemind/scripts/layer-stack.mjs'
 import {twoPinContext,signalFences,zoneCheck} from '../skills/routemind/scripts/wire-signals.mjs'
 import {reviewCopper,verifyAdditions} from '../skills/routemind/scripts/plane.mjs'
 import {checkTree,writeTrees} from '../skills/routemind/scripts/tree-route.mjs'
@@ -59,11 +60,9 @@ function sections(jobs){
 export function problem(c,config){
   const {b,jobs,diameter,hole,rule}=c
   const {width,step,detour,layers,maxVias}=config
-  const order=[1,...[...b.layers].filter(([,name])=>name==='SIGNAL').map(([l])=>l).sort((a,b)=>a-b),2]
-  check(([4,6].includes(order.length)) && order.every((l,i)=>!b.lockedLayers.has(l)&&(i===0||i===order.length-1||l===14+i))
-    && ![...b.layers.values()].some(name=>/PLANE/.test(name)),'需要明确的四层或六层信号叠层')
+  const {order}=routingStack(b)
   const ground=new Set(b.rows.filter(t=>t.startsWith('{"type":"POUR"')&&!t.trim().endsWith('|||'))
-    .map(body).filter(t=>/(?:^|[_-])[ADPS]?GND(?:$|[_-])/i.test(t.netName)).map(t=>t.layerId))
+    .map(body).filter(t=>order.length>=8||/(?:^|[_-])[ADPS]?GND(?:$|[_-])/i.test(t.netName)).map(t=>t.layerId))
   // The general router cannot borrow a poured inner ground layer. A memory
   // repair is restricted to the existing measured signal layer at both ends.
   const memory=c.memory
@@ -71,7 +70,7 @@ export function problem(c,config){
     g.layer===j.layer&&b.layers.get(g.layer)==='SIGNAL')),'内存线必须沿原信号层续接')
   const allowed=order.filter(l=>l===1||l===2||!ground.has(l)||memory&&jobs.some(j=>j.layer===l))
   check(Array.isArray(layers)&&layers.includes(1)&&layers.every(l=>allowed.includes(l))&&new Set(layers).size===layers.length,
-    '指定层不在可布线层中，禁止占用内层地铜')
+    '指定层不在可布线层中，禁止占用内层地铜或保留的铺铜层')
   check(c.widthList.includes(width)&&[2,3,4,5,6,8,10].includes(step)&&Number.isInteger(detour)&&detour>=0&&detour<=200&&
     Number.isInteger(maxVias)&&maxVias>=0&&maxVias<=4,'请核对线宽、步长、绕行范围或过孔上限')
   const features=memory?[...b.features,...b.guards,...b.arcs.map(a=>({...a,kind:'KEEP_OUT'}))]:b.features

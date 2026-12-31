@@ -55,6 +55,7 @@ export function parseBoard(text) {
   const docs=[];
   let section;
   const items = new Map(), layers = new Map(), nets = new Map(), inventory = {};
+  const physical=[],layerUse=new Map();
   const lockedLayers=new Set(), specialNets=new Set(), allLayers=new Set(),pairs=[],lengthGroups=[];
   let active=false, uuid, version, deleted=0,routeIndex;
   for (const [index,raw] of rows.entries()) {
@@ -88,6 +89,15 @@ export function parseBoard(text) {
     const type=head.type;
     insist(typeof type==='string' && /^[A-Z0-9_]+$/.test(type), '异常记录类型');
     inventory[type]=(inventory[type]||0)+1;
+    if(type==='LAYER_PHYS'){
+      // IDs and z positions belong to the PCB, never to an embedded footprint.
+      let key;
+      try{key=JSON.parse(head.id)}catch{}
+      const id=Array.isArray(key)&&key.length===2&&key[0]===type?key[1]:undefined;
+      const {thickness,zIndex}=JSON.parse(payload);
+      physical.push({id,zIndex,thickness});
+      continue;
+    }
     if (!['LINE','VIA','LAYER','NET','DIFFERENTIAL_PAIR','EQL_NET_GRP'].includes(type)) continue;
     const value=JSON.parse(payload);
     if(type==='DIFFERENTIAL_PAIR'||type==='EQL_NET_GRP'){
@@ -107,6 +117,7 @@ export function parseBoard(text) {
       const id=value.layerId??key?.[1];
       insist(Number.isInteger(id)&&(!key||(key[0]==='LAYER'&&key[1]===id))&&!allLayers.has(id),'图层编号缺失、冲突或重复');
       allLayers.add(id);
+      layerUse.set(id,value.use);
       if(value.locked)lockedLayers.add(id);
       if (value.use !== false) layers.set(id,value.layerType);
     } else if (type==='NET') {
@@ -148,7 +159,7 @@ export function parseBoard(text) {
   }
   insist(shapes.length||features.filter(f=>f.kind==='PAD').length>=2,'没有支持的活跃铜对象或可布线焊盘');
   ignored.push(...unsupported.map(u=>u.id));
-  return {rows,items,shapes,arcs,unsupportedArcNets,nets,uuid,version,inventory,layers,ignored,lockedLayers,specialNets,pairs,lengthGroups,deleted,digest:sha(text),features,unsupported,routeIndex,
+  return {rows,items,shapes,arcs,unsupportedArcNets,nets,uuid,version,inventory,layers,physical,layerUse,ignored,lockedLayers,specialNets,pairs,lengthGroups,deleted,digest:sha(text),features,unsupported,routeIndex,
     ...routingGuards(docs,layers,unsupported)};
 }
 

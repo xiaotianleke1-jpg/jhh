@@ -5,6 +5,7 @@ import {readFileSync,writeFileSync,existsSync,realpathSync} from 'node:fs';
 import {resolve,dirname,extname,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseBoard,sha} from './copper.mjs';
+import {deepStack,verifyNativeStack} from './layer-stack.mjs';
 import {camAudit} from './cam.mjs';
 import {nativeBus} from './bus.mjs';
 import {terminalScan} from './terminals.mjs';
@@ -72,7 +73,8 @@ export function captureEvidence(session,file,prefix,run=execFileSync,nets,cam=fa
     const script=fileURLToPath(new URL('./'+name+'.js.txt',import.meta.url));
     if(key==='cam'&&!data.net){missing.cam='无原生网表';continue}
     const extra=key==='net'?['--args',JSON.stringify({ascii:true})]:key==='cam'?['--args',JSON.stringify({uuid:b.uuid,project:data.net.value.target.parentProjectUuid})]:
-      key==='bus'?['--args',JSON.stringify({nets})]:key==='lines'?['--args',JSON.stringify({full:true,check:[],source:b.digest,uuid:b.uuid,...(!b.inventory.LINE?{expectEmpty:true}:{})})]:[];
+      key==='bus'?['--args',JSON.stringify({nets})]:key==='lines'?['--args',JSON.stringify({full:true,check:[],source:b.digest,uuid:b.uuid,
+        ...(deepStack(b)?{stack:true}:{}),...(!b.inventory.LINE?{expectEmpty:true}:{})})]:[];
     collect(key,()=>{
       const call=options=>invoke('invoke','--session',session,'--code-file',script,...options,'--timeout','420000');
       const first=call(extra);
@@ -89,6 +91,7 @@ export function captureEvidence(session,file,prefix,run=execFileSync,nets,cam=fa
     check(data[key]?.value?.target?.uuid===b.uuid,'当前图页不符');
   }
   confirm();
+  verifyNativeStack(b,data.lines?.value);
   return {data,missing,src,b};
 }
 export function captureTerminals(session,file,prefix,run=execFileSync,nets,cam=false){

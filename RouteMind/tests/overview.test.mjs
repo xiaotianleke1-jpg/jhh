@@ -79,7 +79,9 @@ test('portable start page contains only the shipped examples, local page uses th
   assert.equal((p.match(/<li><b>\d/g)||[]).length,8)
  }
  assert.doesNotMatch(page,/replay\/|jialicuan|packages\//i)
- assert.equal(new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1].split('#')[0])).size,7)
+ const demos=new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1].split('#')[0]))
+ assert.equal(demos.size,9)
+ for(const count of [4,6,8,10])assert.ok(demos.has('demo/'+count+'-layers.html'))
  assert.match(page,/demo\/memory\.html/)
  assert.ok(local.includes('packages/jhh-windows-x64-'+commit.slice(0,10)+'/demo/memory.html'))
  assert.match(page,/demo\/acceptance\.html/)

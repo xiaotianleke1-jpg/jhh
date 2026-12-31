@@ -15,8 +15,10 @@ import (
 // not sorted by numeric layer ID. An absent reference is never inferred.
 func validateStack(b pcbmodel.Board, r Request) error {
 	ls := b.Stackup.Copper
-	if len(ls) != 4 && len(ls) != 6 {
-		return fmt.Errorf("jhh requires four or six copper layers")
+	switch len(ls) {
+	case 4, 6, 8, 10:
+	default:
+		return fmt.Errorf("jhh requires 4, 6, 8 or 10 copper layers")
 	}
 	if err := b.Validate(false); err != nil {
 		return err

@@ -20,5 +20,14 @@ const objects=await lines.getAll();
 if(blank&&(!Array.isArray(objects)||objects.length))throw Error('空板直线记录不一致');
 const shapes=objects.map(x=>[x.getState_PrimitiveId(),x.getState_Net(),x.getState_Layer(),x.getState_StartX(),
  x.getState_StartY(),x.getState_EndX(),x.getState_EndY(),x.getState_LineWidth(),x.getState_PrimitiveLock()]);
+let stack;
+if(args.stack===true){
+ const all=await eda.pcb_Layer.getAllLayers(),physical=await eda.pcb_Layer.getStackup();
+ const active=all.filter(l=>l.type==='SIGNAL'&&l.layerStatus!==0);
+ if(active.some(l=>![1,2].includes(l.layerStatus)||l.locked!==false))throw Error('铜层状态未知或已锁定');
+ stack={active:active.map(l=>l.id),unit:physical.unit,
+  layers:physical.layers.filter(l=>l.kind==='copper'||l.kind==='dielectric')
+    .sort((a,b)=>a.zIndex-b.zIndex).map(({layerId,kind,zIndex,thickness})=>({layerId,kind,zIndex,thickness}))};
+}
 await verify();
-return {target,source,ids,absent,shapes};
+return {target,source,ids,absent,shapes,...(stack?{stack}:{})};

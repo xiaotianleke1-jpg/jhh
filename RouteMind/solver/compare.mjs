@@ -23,17 +23,21 @@ console.log('Original two-layer fixture unchanged')
 const duck=fixture('public-board-easyduck')
 assert.deepEqual(trial(duck),solve(baseline,duck))
 console.log('EasyDuck upstream fixture unchanged',duck.board.components.length,'components',duck.board.tracks.length,'tracks')
-for(const count of [4,6]){
+for(const count of [4,6,8,10]){
   const job=sample(count),raw=solve(baseline,job)
   assert.equal(raw.status,'fail')
   assert.match(raw.reason,/two-layer/)
   const result=trial(job),c=result.candidates[0]
   assert.deepEqual(trial(job),result)
   assert.equal(result.checked,1)
-  assert.equal(c.routes.length,2)
-  assert.equal(c.metrics.newVias,count)
+  assert.equal(c.routes.length,count<8?2:(count-2)/2)
+  assert.equal(c.metrics.newVias,count<8?count:c.routes.length*3)
+  if(count>=8)assert.deepEqual(new Set(c.routes.flatMap(x=>x.routes.map(t=>t.layer))),
+    new Set(job.board.stackup.copper.map(l=>l.id)))
   for(const route of c.routes){
-    assert.deepEqual(route.routes.map(t=>t.layer),count===4?[1,16,1]:[1,15,18,1])
+    const i=job.request.routing.demands.findIndex(d=>d.id===route.demandId)
+    assert.ok(i>=0)
+    assert.deepEqual(route.routes.map(t=>t.layer),count===4?[1,16,1]:count===6?[1,15,18,1]:[1,15+i,15+c.routes.length+i,2])
     route.vias.forEach((v,i)=>{
       assert.equal(v.fromLayer,1)
       assert.equal(v.toLayer,2)
@@ -60,6 +64,27 @@ for(const count of [4,6]){
   assert.ok(capped.exhausted&&capped.states<=3&&!capped.searchComplete)
   console.log(count+' layers',result.states,'states',c.metrics.newVias,'through vias, 11 corruptions rejected')
 }
+
+// A through drill can hit a high inner layer that the entire net avoids.
+const ten=sample(10)
+const tenPath=trial(ten).candidates[0],hole=tenPath.routes[0].vias[0].at
+assert.ok(tenPath.routes[0].routes.every(s=>s.layer!==22))
+ten.board.tracks.push({primitiveId:'inner8',net:'OTHER',layer:22,width:4,points:[hole,[hole[0]+1,hole[1]]]})
+tenPath.board=ten.board
+assert.match(invoke(ext,{...ten,candidate:tenPath}).reason,/via 0 site violates clearance/)
+assert.notDeepEqual(trial(ten).candidates[0].routes[0].vias[0].at,hole)
+for(const edit of [
+  a=>a.splice(8,1), a=>a[8].id=23, a=>a[8].id=21, a=>[a[7],a[8]]=[a[8],a[7]],
+  a=>a.splice(9,0,{id:23,name:'extra1',role:'signal'},{id:24,name:'extra2',role:'signal'})
+]){
+  const bad=sample(10)
+  edit(bad.board.stackup.copper)
+  trial(bad,'fail')
+}
+const hidden=sample(10)
+hidden.board.regions=[{id:'no-drill-L9',kind:'rule',rules:['no-vias'],layer:22,points:hidden.board.outline.points}]
+trial(hidden,'incomplete')
+console.log('Ten-layer stack holes, hidden L9 obstacles and drill stop checked')
 
 const movable=fixture('route-feedback-two-net')
 movable.board.stackup=sample().board.stackup

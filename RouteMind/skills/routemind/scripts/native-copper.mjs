@@ -2,6 +2,7 @@
 // No length threshold alone authorizes removal. Never write to the host.
 import {isDeepStrictEqual as equal} from 'node:util';
 import {parseBoard,sha} from './copper.mjs';
+import {verifyNativeStack} from './layer-stack.mjs';
 import {pairScan} from './pairs.mjs';
 import {netData,formatData,inspected} from './legacy.mjs';
 const check=(ok,msg)=>{if(!ok)throw Error(msg);};
@@ -61,6 +62,7 @@ function geometry(b,response,probe){
 }
 export function verifyNativeTracks(b,lines,lengths,target){
   read(lines,b.uuid,target);read(lengths,b.uuid,target);
+  verifyNativeStack(b,lines.value);
   const missing=geometry(b,lines,{source:b.digest,check:[]});
   check(!missing.length,'宿主直线清单不完整');
   const report=nativeLengths(b,lengths);

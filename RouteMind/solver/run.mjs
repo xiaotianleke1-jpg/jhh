@@ -32,8 +32,8 @@ export function solve(exe,job) {
 
 if (process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   const [exe,source,output]=process.argv.slice(2)
-  if (!exe||!source||!output) throw Error('node run.mjs <solver> <4|6|job.json> <new-report.json>')
-  const job=['4','6'].includes(source)?sample(Number(source)):JSON.parse(readFileSync(source,'utf8').replace(/^\uFEFF/,''))
+  if (!exe||!source||!output) throw Error('node run.mjs <solver> <4|6|8|10|job.json> <new-report.json>')
+  const job=['4','6','8','10'].includes(source)?sample(Number(source)):JSON.parse(readFileSync(source,'utf8').replace(/^\uFEFF/,''))
   const report=solve(exe,job)
   writeFileSync(output,JSON.stringify(report,null,2),{flag:'wx'})
   console.log(report.status,report.reason,report.candidates?.[0]?.metrics??'')

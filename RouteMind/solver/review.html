@@ -43,7 +43,7 @@ h2{font-size:18px;margin:0 0 8px}#stat{font-size:16px;font-variant-numeric:tabul
 <script>
 'use strict'
 const cases=/*CASES*/
-const $=k=>document.getElementById(k),svg=$('board'),palette=['#ff987e','#6ad8bd','#d3a1fb','#89de88','#ffc06a','#70bdff']
+const $=k=>document.getElementById(k),svg=$('board'),palette=['#ff987e','#6ad8bd','#d3a1fb','#89de88','#ffc06a','#ec87cf','#a4bafc','#dfdf7a','#67e5ef','#70bdff']
 const edits=cases.map(item=>({zones:structuredClone(item.config?.zones??[]),restrictions:new Map(item.config?.netLayers??[]),
  bundle:structuredClone(item.memory?.command.bundle),extensions:new Map(item.memory?.command.extensions??[])}))
 let c,zones,start,preview,restrictions,extensions,bundle
@@ -79,7 +79,7 @@ function checkBanks(){
  }
  return true
 }
-const label=l=>l===1?'顶层':l===2?'底层':'内层 '+l
+const label=l=>l===1?'L1 顶层':l===2?'L'+c.layers.length+' 底层':'L'+(c.layers.indexOf(l)+1)+' 内层 '+(l-14)+' · ID '+l
 const color=l=>l===2?palette.at(-1):palette[c.layers.indexOf(l)]
 const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,title])=>new Option(title,value)))
 const sameCut=(t,u)=>t.net===u.net&&t.layer===u.layer&&JSON.stringify([t.from,t.to])===JSON.stringify([u.from,u.to])

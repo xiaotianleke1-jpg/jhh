@@ -5,6 +5,8 @@ description: 嘉立创 EDA 专业版高密度 PCB 走线检查、局部修复、
 
 # jhh · RouteMind
 
+八层、十层任务先读[多层求解器](../../MULTILAYER.md)。没有工程时可在 Windows 包运行 `node solver/run.mjs solver/jhhsolver.exe 10 新报告.json` 并查看 `demo/10-layers.html`。这是合成障碍测试。真实工程核对 PCB 的 LAYER_PHYS、独立重开的启用层、物理叠层和制版文件。不得把隐藏层当成停用层。遇到缺层、盲埋孔或不完整焊环，停止自动改线并说明原因。
+
 用户要试用或验收功能，又没有提供工程时，在 RouteMind 目录运行 `node examples/acceptance.mjs all --check`。需要交互演示时去掉 `--check`，给出程序打印的页面路径。分别解释合成案例的检查结果、尚待原生复核的候选、通道封死时拒绝生成的原因。不得把合成图形或预期拦截当成实际工程的 DRC 结果。详见[验收表](../../ACCEPTANCE.md)。
 
 用户要核实六层板的布线表现且未提供工程时，在 RouteMind 目录执行 `node examples/memory-review.mjs --check`，按实际输出解释结果。需要图表时去掉 `--check`。区分新线最大绝对偏差和包含保留线的整组极差。每个字节组有自己的推算目标。注明这是已采集数据的离线复算，试看更严的范围不会改变实际约束。切勿将超长拦截计为成功布通。详见[逐线复核](../../INNER-BANK.md#对照每条线的长度)。
