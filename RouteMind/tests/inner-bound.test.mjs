@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {excessBound,relaxedLength,fixedCopper} from '../skills/routemind/scripts/inner-bound.mjs'
+import {excessBound,relaxedLength,fixedCopper,fixedWindowCheck} from '../skills/routemind/scripts/inner-bound.mjs'
 import {innerClearance} from '../skills/routemind/scripts/inner-bank.mjs'
 import {length} from '../skills/routemind/scripts/bus-length.mjs'
 import {lineDistance} from '../skills/routemind/scripts/copper.mjs'
@@ -45,6 +45,38 @@ test('only exact clearance obstacles can strengthen the lower bound',()=>{
  assert.equal(excessBound(undefined,rules,hot),undefined)
  const summary=detourSummary({net,baseMil:0,stepMil:1,probes:[],bound:{...b,geometry:[fixed],id:'private'}})
  assert.deepEqual(summary.bound,b)
+})
+
+test('shared checks ignore provisional neighbours, local windows and unrelated targets',()=>{
+ const a=link([0,0],[38,0]),b={...a,net:'DATA_21'}
+ const shared=scopeFor()
+ const provisional=scopeFor([copper([20,-8],[20,8])])
+ const regions=[{plan:{partial:true,links:[a]},scope:provisional,local:rules},
+  {plan:{partial:true,links:[b]},scope:provisional,local:{...rules,targetMil:35}}]
+ assert.ok(excessBound(a,rules,provisional))
+ // The longer provisional path must not veto a second group order.
+ for(const order of [regions,regions.toReversed()]){
+  const check=fixedWindowCheck(shared,order)
+  assert.equal(check(a.net),undefined)
+  assert.equal(check('not-in-this-bundle'),undefined)
+  const result=check(b.net)
+  assert.equal(result.limitMil,40)
+  assert.equal(result.net,b.net)
+  assert.equal(check(b.net),result)
+  assert.equal(check(a.net),undefined)
+ }
+ // A real, fixed obstacle under the common clearance check still counts.
+ const fixed=fixedWindowCheck(provisional,regions)
+ assert.deepEqual(fixed(a.net),excessBound(a,rules,provisional))
+ assert.equal(fixedWindowCheck(provisional,[...regions,regions[0]])(a.net),undefined)
+ assert.equal(fixedWindowCheck(provisional,[{plan:{links:[a]},local:rules}])(a.net),undefined)
+})
+
+test('a failed or oversized shared search leaves all routing orders available',()=>{
+ const a=link([0,0],[38,0]),regions=[{plan:{partial:true,links:[a]},local:rules}]
+ for(const shared of [scopeFor([copper([20,-18],[20,18])]),scopeFor([],[-5000,-5000,5000,5000])]){
+  assert.equal(fixedWindowCheck(shared,regions)(a.net),undefined)
+ }
 })
 
 test('small random windows match independent Dijkstra and full-box distance checks',()=>{

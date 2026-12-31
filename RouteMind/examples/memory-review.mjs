@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {aggregate,checkpoints} from '../overview.mjs'
 import {subsetSamples} from './inner-series.mjs'
+import {crossStop} from './scattered-samples.mjs'
 import {inspect,scatteredRecords} from './inner-record.mjs'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
 import {lengthTemplate} from '../skills/routemind/scripts/inner-length-view.mjs'
@@ -57,20 +58,22 @@ export function memoryEvidence(read=aggregate){
   if(variants.length===2)compareTrials(...variants,...logs)
   return {count,cut,variants}
  })
- const refused=[...subsetSamples].filter(([,t])=>t.blocked).map(([key,sample])=>{
+ const scattered=scatteredRecords(lookup,ref)
+ const refused=[...subsetSamples,[crossStop.key,crossStop]].filter(([,t])=>t.blocked).map(([key,sample])=>{
   const v=lookup(sample.file).metrics
   hash(v.source)
   const match=/长度未达要求 M_DATA_A3，当前 (\d+\.\d+) mil，目标 (\d+\.\d+) ± (\d+) mil$/.exec(v.reason)
   assert.ok(match)
   const [lengthMil,targetMil,toleranceMil]=match.slice(1).map(Number)
-  assert.equal(targetMil,cases[0].variants[0].chart.groups[0].targetMil)
+  const paired=key===crossStop.key
+  const control=paired?scattered.find(t=>t.key==='split2'):cases[0]
+  assert.equal(targetMil,control.variants[0].chart.groups.find(t=>t.group==='A/0').targetMil)
   assert.equal(toleranceMil,5)
   const overMil=round(lengthMil-targetMil-toleranceMil)
-  assert.equal(overMil,8.556234)
-  return {key,variant:sample.variant,count:sample.numbers.length,lengthMil,targetMil,toleranceMil,overMil,source:v.source,
+  assert.equal(overMil,paired?5.754937:8.556234)
+  return {key,variant:sample.variant??sample.key,count:sample.numbers.length,lengthMil,targetMil,toleranceMil,overMil,source:v.source,
    net:v.detour.net,missing:v.missing,ratlines:v.ratlines,drc:v.drc,detour:v.detour,file:sample.file+'.json'}
  })
- const scattered=scatteredRecords(lookup,ref)
  const inputs=[...cases.concat(scattered).map(t=>t.variants[0].source),...refused.map(t=>t.source)]
  assert.equal(new Set(inputs).size,inputs.length)
  return {cases,refused,scattered}

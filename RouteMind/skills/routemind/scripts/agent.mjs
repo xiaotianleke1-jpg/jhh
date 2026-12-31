@@ -753,6 +753,10 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    catch(e){
     if(e.bound){
      const {net,lowerMil,limitMil,excessMil}=e.bound;
+     if(part){
+      report.innerBound={...e.bound};
+      report.notes.push({title:'联合补线整体暂停',reason:report.ratlines+' 条飞线均保留。仅用原板固定障碍核算联合窗口，已排除其他组的试布线和临时预留通道。'});
+     }
      report.notes.push({title:net+' 已停止重复试布',reason:'固定当前窗口、层、端点、保留线及线宽间距时，平面线长至少 '+lowerMil+' mil，比上限 '+limitMil+' mil 多出至少 '+excessMil+' mil。请复核布线范围和等长目标。'});
     }
     if(e.detour)attempt('超长绕行定位',()=>{
@@ -770,7 +774,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    return next;
   });
  }
- const pending=!inner&&!innerRequest&&!brokenMemory&&map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
+ const pending=!inner&&!innerRequest&&!report.innerBound&&!brokenMemory&&map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
  const bundle=pending&&data.bus&&(!request||askedBus)&&attempt('内存总线规划',()=>{
   log('从选通与已布网络推导几何目标，试算过孔和内层走线');
   return planBundle(src,data,request);

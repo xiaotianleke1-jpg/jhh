@@ -73,6 +73,8 @@ test('exercise creation refuses unsupported sizes and refuses to write inside th
  const dir=fileURLToPath(new URL('../examples/',import.meta.url))
  assert.throws(()=>challenge(dir,dir+'inner-practice',24),/8、16 或 32/)
  assert.throws(()=>challenge(dir,dir+'inner-practice','split12'),/原工程之外/)
+ assert.throws(()=>challenge(dir,dir+'inner-practice','split2-blocked'),/原工程之外/)
+ assert.throws(()=>challenge(dir,dir+'inner-practice','split3-blocked'),/8、16 或 32/)
  assert.throws(()=>challenge(dir,dir+'inner-practice','split99'),/8、16 或 32/)
  assert.throws(()=>challenge(dir,dir+'inner-practice',32),/原工程之外/)
  assert.throws(()=>challenge(dir,dir,8),/尚不存在/)

@@ -90,6 +90,9 @@ export function detourReview(plan,scope,r,miss){
 export function detourSummary(review){
  const {net,baseMil,stepMil,probes,bound}=review
  const measures={}
+ if(review.bundle){
+  measures.byGroup=review.bundle.byGroup.map(({group,routed})=>({group,routed:routed.slice()}))
+ }
  if(bound){
   const {net,stepMil,widthMil,gapMil,lowerMil,limitMil,excessMil}=bound
   measures.bound={net,stepMil,widthMil,gapMil,lowerMil,limitMil,excessMil}

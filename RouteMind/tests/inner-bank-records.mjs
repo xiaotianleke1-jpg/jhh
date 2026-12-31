@@ -11,13 +11,13 @@ import {sha,lineDistance} from '../skills/routemind/scripts/copper.mjs'
 import {laneMap,laneNets} from '../skills/routemind/scripts/lanes.mjs'
 import {sameInnerControl} from '../skills/routemind/scripts/pair-pours.mjs'
 import {subsetSamples} from '../examples/inner-challenge.mjs'
-import {scatteredSamples,scatteredNames,indicesOf,distributionOf} from '../examples/scattered-samples.mjs'
+import {scatteredExercises,scatteredNames,indicesOf,distributionOf} from '../examples/scattered-samples.mjs'
 import {innerLengths} from '../skills/routemind/scripts/inner-length.mjs'
 import {inspected} from '../skills/routemind/scripts/legacy.mjs'
 const [original,root,summary,folder,variant,manualDir,...extra]=process.argv.slice(2)
 const out=folder==='-'?undefined:folder
 const subset=[...subsetSamples.values()].find(t=>t.variant===variant)
-const scattered=scatteredSamples.get(variant)
+const scattered=scatteredExercises.get(variant)
 assert.ok(original&&root&&summary&&(!variant||subset||scattered||['manual','multi','multi-manual','quad','quad-manual'].includes(variant)))
 const quad=variant?.startsWith('quad'),multi=quad||variant?.startsWith('multi'),manual=variant?.endsWith('manual')
 const avoid=manual?[quad?[8730,-10249,8770,-10225]:multi?[8531,-11227,8539,-11219]:[8388,-10718,8396,-10710]]:[]
@@ -50,7 +50,7 @@ function publish(record){
  old.unchanged()
  first.p.unchanged()
 }
-if(subset?.blocked){
+if(subset?.blocked||scattered?.blocked){
  // There is intentionally no saved candidate to open in this case.
  // Repeat the entire preview path, including presentation of the refusal.
  const {src,meta,schematic}=first.p
@@ -63,9 +63,15 @@ if(subset?.blocked){
  })
  const ratlines=names.length,drc=1064+ratlines*2
  assert.equal(detail.source,sha(src))
- assert.deepEqual(detail.missing,names)
+ if(scattered){
+  assert.equal(detail.source,scattered.source)
+  assert.deepEqual(detail.bundle.byGroup,distributionOf(scattered))
+  assert.deepEqual(detail.missing,detail.bundle.byGroup[0].routed)
+  assert.deepEqual(detail.bundle.window,[7172,-11698,9573,-9565])
+  assert.equal(detail.bound.excessMil,1.994159)
+ }else assert.deepEqual(detail.missing,names)
  assert.equal(detail.net,'M_DATA_A3')
- assert.equal(detail.overMil,8.556234)
+ assert.equal(detail.overMil,scattered?5.754937:8.556234)
  assert.deepEqual(detail.avoid,[])
  const detour=detourSummary(detail)
  const impacted=detail.probes.filter(t=>t.hits.length)
@@ -87,6 +93,11 @@ if(subset?.blocked){
   assert.equal(report.ratlines,ratlines)
   assert.equal(report.drc,drc)
   assert.deepEqual(report.detour,detour)
+  if(scattered){
+   assert.deepEqual(report.innerBound,detour.bound)
+   assert.ok(!report.bus&&!report.notes.some(t=>t.title==='内存总线规划'))
+   assert.ok(report.notes.some(t=>t.title==='联合补线整体暂停'&&t.reason.includes('2 条飞线均保留')))
+  }
   assert.ok(report.notes.some(t=>t.reason.includes(String(detour.bound.excessMil))))
   assert.ok(readFileSync(join(out,'index.html'),'utf8').includes(String(detour.bound.lowerMil)))
   assert.equal(readFileSync(join(out,'inner-detour.html'),'utf8').replaceAll('\r\n','\n'),detourPage(detail).replaceAll('\r\n','\n'))

@@ -14,6 +14,11 @@ export const scatteredSamples=new Map([
   source:'d3668fa38390e01a6ed1d4a01ced2791bdbf4c294997b63a62a95ba458da6138',
   candidate:'670dc1c21ab0cfb12e8bfd714994762346b5ecc3ef8909d6caa6acb864a6f453'}]
 ])
+// Hold A22 fixed as a missing network. Switching A6 to A3 is the only
+// change in the inputs. This refusal never has a candidate hash.
+export const crossStop={key:'split2-blocked',file:'h610-inner-split2-blocked',numbers:[3,22],removed:132,blocked:true,
+ source:'dcb33fb4efbc426856b130a611004b6e28e8c94566b6c8e3cccc6344dc7c977a'}
+export const scatteredExercises=new Map([...scatteredSamples,[crossStop.key,crossStop]])
 export const indicesOf=spec=>[...new Set(spec.numbers.map(i=>Math.floor(i/8)))]
 export const scatteredNames=spec=>spec.numbers.map(i=>'M_DATA_A'+i)
 export const distributionOf=spec=>indicesOf(spec).map(i=>({

@@ -121,3 +121,26 @@ export function excessBound(link,r,scope){
  if(excessMil<=0)return
  return {net:link.net,stepMil:value.stepMil,widthMil,gapMil:innerGap,lowerMil,limitMil,excessMil}
 }
+
+// Bind a single optional proof to a network for this entire solve. The
+// caller supplies the common acceptance window BEFORE trying any
+// group order. Temporary reservations, new wires and smaller search boxes
+// from a failed attempt can never influence this calculation.
+export function fixedWindowCheck(shared,regions){
+ const originals=new Map(),cache=new Map()
+ for(const {plan,local} of regions){
+  if(!plan.partial)continue
+  for(const link of plan.links){
+   if(originals.has(link.net))return ()=>undefined
+   originals.set(link.net,{link,local})
+  }
+ }
+ return net=>{
+  if(!originals.has(net))return
+  if(!cache.has(net)){
+   const {link,local}=originals.get(net)
+   cache.set(net,excessBound(link,local,shared))
+  }
+  return cache.get(net)
+ }
+}

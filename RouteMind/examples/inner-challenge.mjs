@@ -8,15 +8,15 @@ import {copySchematic} from '../skills/routemind/scripts/schematic-source.mjs'
 import {laneMap} from '../skills/routemind/scripts/lanes.mjs'
 import {sha} from '../skills/routemind/scripts/copper.mjs'
 import {subsetSamples} from './inner-series.mjs'
-import {scatteredSamples,indicesOf,scatteredNames} from './scattered-samples.mjs'
+import {scatteredExercises,indicesOf,scatteredNames} from './scattered-samples.mjs'
 export {subsetSamples}
 
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const cases=new Map([[8,['h610-inner',[2]]],[16,['h610-inner-a23',[2,3]]],[32,['h610-inner-a0123',[0,1,2,3]]]])
 const manifest='3a9b4656676836c4ec5ef8c8b9aa3341c7e787007ba8150b0db7fc0ede490ccf'
 export function challenge(input,out,count=32){
- const subset=subsetSamples.get(count),across=scatteredSamples.get(count)
- check((cases.has(count)||subset||across)&&input&&out,'请提供公开样板路径、新输出目录和案例（1 至 8、16 或 32，另有 blocked 和 '+[...scatteredSamples.keys()].join('、')+'）')
+ const subset=subsetSamples.get(count),across=scatteredExercises.get(count)
+ check((cases.has(count)||subset||across)&&input&&out,'请提供公开样板路径、新输出目录和案例（1 至 8、16 或 32，另有 blocked 和 '+[...scatteredExercises.keys()].join('、')+'）')
  const file=realpathSync(input)
  const parent=statSync(file).isDirectory()?file:dirname(file)
  check(statSync(file).isDirectory()||file.toLowerCase().endsWith('.eprj3'),'请使用公开样板的目录或 .eprj3')
@@ -32,9 +32,10 @@ export function challenge(input,out,count=32){
  const members=map.lanes.filter(t=>t.channel==='A'&&indices.includes(t.index)).flatMap(t=>t.data)
  const nets=across?scatteredNames(across):subset?subset.numbers.map(n=>members[n]):members
  const number=across?across.numbers.length:subset?subset.numbers.length:count
- if(across)check(spec.variant===count&&spec.removed===across.removed&&spec.metrics.lines===across.added&&
-  spec.metrics.source===across.source&&spec.metrics.hash===across.candidate&&nets.every(n=>members.includes(n))&&
-  JSON.stringify(spec.metrics.partial.routed)===JSON.stringify(nets),'跨组补线练习与验收记录不符')
+ if(across)check(spec.variant===count&&spec.removed===across.removed&&spec.metrics.source===across.source&&
+  nets.every(n=>members.includes(n))&&(across.blocked?
+   spec.metrics.candidate===false&&!spec.paths&&!spec.metrics.hash&&JSON.stringify(spec.metrics.missing)===JSON.stringify(nets):
+   spec.metrics.lines===across.added&&spec.metrics.hash===across.candidate&&JSON.stringify(spec.metrics.partial.routed)===JSON.stringify(nets)),'跨组补线练习与验收记录不符')
  if(subset)check(spec.variant===subset.variant&&spec.removed===subset.removed&&
   (subset.blocked?spec.metrics.candidate===false:spec.metrics.lines===subset.added)&&
   nets.every((n,i)=>n==='M_DATA_A'+subset.numbers[i]),'局部补线练习与记录不符')
@@ -56,15 +57,15 @@ export function challenge(input,out,count=32){
   '缺线副本复读失败')
  src.unchanged()
  return {path:join(folder,'Review.eprj3'),groups:indices.map(i=>'A/'+i),nets:number,removed:skip.size,source:p.b.digest,
-  ...(subset||across?{missing:nets,blocked:!!subset?.blocked}:{})}
+  ...(subset||across?{missing:nets,blocked:!!(subset?.blocked||across?.blocked)}:{})}
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const [input,out,n='32',...rest]=process.argv.slice(2)
-  check(!rest.length&&(/^([1-8]|16|32|blocked)$/.test(n)||scatteredSamples.has(n)),
-   '用法为 node examples/inner-challenge.mjs 样板目录 新目录 [1至8|16|32|blocked|'+[...scatteredSamples.keys()].join('|')+']')
-  const v=challenge(input,out,n==='blocked'||scatteredSamples.has(n)?n:Number(n))
+  check(!rest.length&&(/^([1-8]|16|32|blocked)$/.test(n)||scatteredExercises.has(n)),
+   '用法为 node examples/inner-challenge.mjs 样板目录 新目录 [1至8|16|32|blocked|'+[...scatteredExercises.keys()].join('|')+']')
+  const v=challenge(input,out,n==='blocked'||scatteredExercises.has(n)?n:Number(n))
   console.log('缺线练习已生成',v.path)
   console.log(v.groups.join(' + '),'保留全部过孔，移除',v.removed,'个内层线段。预期出现',v.nets,'条飞线。')
   console.log('输入 SHA-256',v.source)

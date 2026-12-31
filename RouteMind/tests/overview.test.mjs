@@ -73,11 +73,14 @@ test('portable start page contains only the shipped examples, local page uses th
  assert.match(page,/demo\/memory\.html/)
  assert.ok(local.includes('packages/jhh-windows-x64-'+commit.slice(0,10)+'/demo/memory.html'))
  assert.match(page,/demo\/acceptance\.html/)
- assert.equal((local.match(/href="replay\//g)||[]).length,23+scatteredSamples.size)
+ assert.equal((local.match(/href="replay\//g)||[]).length,24+scatteredSamples.size)
+ assert.ok(page.includes('href="demo/memory.html#split2-blocked"'))
+ assert.ok(local.includes('replay/scattered-review-2-blocked/inner-detour.html'))
+ for(const p of [page,local])assert.ok(p.includes('至少超长 1.994159 mil'))
  for(const [key,t] of scatteredSamples){
   assert.ok(page.includes('href="demo/memory.html#'+key+'"'))
   assert.ok(local.includes('replay/scattered-review-'+t.numbers.length+'/inner-checked.html'))
-  for(const p of [page,local])assert.ok(p.includes('对照 '+(14+scatteredSamples.size)+' 份实测摘要'))
+  for(const p of [page,local])assert.ok(p.includes('对照 '+(15+scatteredSamples.size)+' 份实测摘要'))
  }
  for(const name of ['resume-seven-after1-verified','resume-seven-after4-verified','resume-quad-manual-v1'])assert.ok(local.includes('replay/'+name+'/inner-checked.html'))
  for(const p of [page,local]){

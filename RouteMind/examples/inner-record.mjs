@@ -2,12 +2,12 @@
 // samples may have the same number of opens, but not the same byte map.
 import assert from 'node:assert/strict'
 import {innerLengths} from '../skills/routemind/scripts/inner-length.mjs'
-import {scatteredSamples,scatteredNames,indicesOf,distributionOf} from './scattered-samples.mjs'
+import {scatteredSamples,scatteredExercises,scatteredNames,indicesOf,distributionOf} from './scattered-samples.mjs'
 import {subsetSamples} from './inner-series.mjs'
 
 // One sample per partial case and two variants (auto/manual) for
 // each of the 8, 16 and 32 complete-group exercises.
-export const memoryCount=subsetSamples.size+3*2+scatteredSamples.size
+export const memoryCount=subsetSamples.size+3*2+scatteredExercises.size
 
 const hash=x=>assert.match(x,/^[a-f0-9]{64}$/)
 const compare=(a,b)=>a.localeCompare(b,'en',{numeric:true})

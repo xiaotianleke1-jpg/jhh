@@ -59,6 +59,7 @@ footer{margin-top:15px}
 <h2>为什么可以提前停止</h2>
 <p id="minimum"></p>
 <p id="conditions" class="muted"></p>
+<p id="joint" hidden></p>
 </section>
 <div class="grid">
 <section>
@@ -96,7 +97,8 @@ const f=n=>n===null?'未找到':n.toFixed(3)
 const signals=d.probes.filter(p=>p.hits.length).sort((a,b)=>b.shorterMil-a.shorterMil)
 let selected=signals[0],at=0,zoom=false,pixels=[]
 put('title',d.net+' 补线超长，已停止')
-put('context',d.group+' 组 · 内层 ID '+d.layer+' · '+d.from+' → '+d.to+' · 共有 '+d.missing.length+' 条缺线，未生成候选')
+const demand=d.bundle?d.bundle.byGroup.map(t=>t.group+' 组缺 '+t.routed.length+' 条').join('、'):'共有 '+d.missing.length+' 条缺线'
+put('context',d.group+' 组 · 内层 ID '+d.layer+' · '+d.from+' → '+d.to+' · '+demand+'，未生成候选')
 put('over','最后一次试算超出上限 '+f(d.overMil)+' mil')
 put('refusal','路径长度 '+d.lastMil+' mil，推算目标 '+d.targetMil+' ± '+d.toleranceMil+' mil。原有走线和飞线均保留。')
 if(d.bound){
@@ -104,6 +106,12 @@ if(d.bound){
  put('minimum','即使只给 '+b.net+' 一条线找路，平面长度也至少为 '+b.lowerMil+' mil。比上限 '+b.limitMil+' mil 至少多 '+b.excessMil+' mil，已停止重复试布。')
  put('conditions','仅限当前窗口、内层、固定端点和保留线，采用水平、垂直或 45° 走线，线宽 '+b.widthMil+' mil，固定铜间距至少 '+b.gapMil+' mil。下界按 '+b.stepMil+' mil 网格放宽障碍并扣除端点误差，包含固定扇出。请先核对窗口和推算目标，保持锁定线不动。')
  document.getElementById('bound').hidden=false
+ if(d.bundle){
+  const {byGroup,window:[x,y,X,Y]}=d.bundle
+  const names=byGroup.flatMap(t=>t.routed)
+  put('joint','联合补线已整体停止，'+names.length+' 条飞线均保留。下界使用联合窗口（'+x+'，'+y+'）至（'+X+'，'+Y+'）mil，排除了其他组的临时试布和预留通道。下图只在 '+d.group+' 组定位可能的绕行原因，其余待补网络为 '+names.filter(n=>n!==d.net).join('、')+'。')
+  $('joint').hidden=false
+ }
 }
 put('method','只对 '+d.net+' 做单线对照，忽略其他缺线之间的竞争。网格步长 '+d.stepMil+' mil。所有保留线都在时，未经端点精调的试算长度为 '+f(d.baseMil)+' mil。下表均与这个值比较。')
 put('source','输入板图 SHA-256　'+d.source+'　·　人工避让区 '+d.avoid.length+' 个')

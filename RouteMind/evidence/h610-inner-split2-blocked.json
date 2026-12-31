@@ -1,0 +1,99 @@
+{
+  "upstream": "https://github.com/easyeda/easyeda-viewer/tree/6afb7258e8e46bd636240e8113a48a883f9488f8/samples",
+  "original": "176aa4d6f7b84aac623b2735dcd61404f0028f4986656bde767536b030eb47c8",
+  "removed": 132,
+  "variant": "split2-blocked",
+  "condition": "Controlled copy only. Only the inner tracks of M_DATA_A3, M_DATA_A22 were removed. No accepted route. No candidate or repour.",
+  "metrics": {
+    "status": "HOLD",
+    "source": "dcb33fb4efbc426856b130a611004b6e28e8c94566b6c8e3cccc6344dc7c977a",
+    "sheets": "203685381395e14619bb64dd5ca4a1a333e93108ba4e71ac9b0a56a636d4fd13",
+    "missing": [
+      "M_DATA_A3",
+      "M_DATA_A22"
+    ],
+    "ratlines": 2,
+    "drc": 1068,
+    "candidate": false,
+    "reason": "A/0 最多找到 1 / 1 条路径，未通过本次补线检查。长度未达要求 M_DATA_A3，当前 3086.682105 mil，目标 3075.927168 ± 5 mil",
+    "detour": {
+      "net": "M_DATA_A3",
+      "baseMil": 3087.19779,
+      "stepMil": 1,
+      "byGroup": [
+        {
+          "group": "A/0",
+          "routed": [
+            "M_DATA_A3"
+          ]
+        },
+        {
+          "group": "A/2",
+          "routed": [
+            "M_DATA_A22"
+          ]
+        }
+      ],
+      "bound": {
+        "net": "M_DATA_A3",
+        "stepMil": 0.5,
+        "widthMil": 4.2,
+        "gapMil": 4,
+        "lowerMil": 3082.921327,
+        "limitMil": 3080.927168,
+        "excessMil": 1.994159
+      },
+      "probes": [
+        {
+          "net": "M_DATA_A0",
+          "rawMil": 2999.599811,
+          "shorterMil": 87.597979,
+          "segments": 8,
+          "locked": 8
+        },
+        {
+          "net": "M_DATA_A1",
+          "rawMil": 3028.143966,
+          "shorterMil": 59.053824,
+          "segments": 9,
+          "locked": 9
+        },
+        {
+          "net": "M_DATA_A2",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        },
+        {
+          "net": "M_DATA_A4",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        },
+        {
+          "net": "M_DATA_A5",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        },
+        {
+          "net": "M_DATA_A6",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        },
+        {
+          "net": "M_DATA_A7",
+          "rawMil": 3087.19779,
+          "shorterMil": 0,
+          "segments": 0,
+          "locked": 0
+        }
+      ]
+    }
+  }
+}

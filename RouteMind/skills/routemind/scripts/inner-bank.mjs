@@ -11,7 +11,7 @@ import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds,escapeSeeds,pilotEs
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
 import {distributedLanes,groupRoster} from './inner-scattered.mjs'
 import {LengthMiss,detourReview} from './inner-detour.mjs'
-import {fixedCopper,innerGap,excessBound} from './inner-bound.mjs'
+import {fixedCopper,innerGap,fixedWindowCheck} from './inner-bound.mjs'
 import {innerLengths} from './inner-length.mjs'
 import {lengthTemplate} from './inner-length-view.mjs'
 import {matchLengths,length,total} from './bus-length.mjs'
@@ -400,7 +400,7 @@ export function innerPartition(lower,upper,r,box,bend=0){
  return {reserve,gates}
 }
 class NoInnerPath extends Error {}
-function solve(plan,r,scope,partition,profile,allowBound=true){
+function solve(plan,r,scope,partition,profile,proofFor){
  const {links,layer}=plan
  const db=partition?{...scope.db,shapes:scope.db.shapes.concat(partition.reserve)}:scope.db
  let best=0,issue='',lastError
@@ -421,7 +421,6 @@ function solve(plan,r,scope,partition,profile,allowBound=true){
    [partialTurnSeeds(profile,plan,db,scope.box,r),partialSeeds(plan,db,r),escapes]
   // A long trial alone tells us nothing about the next seed. Stop only
   // if even the relaxed, single-net lower bound exceeds the real limit.
-  const tried=new Set()
   let bound
   search:for(const seeds of options)for(const {paths,grid} of seeds){
    best=Math.max(best,paths.length)
@@ -429,10 +428,8 @@ function solve(plan,r,scope,partition,profile,allowBound=true){
    for(const quick of [true,false]){
     const candidate=finish(paths,grid,0,quick)
     if(candidate)return candidate
-    if(allowBound&&lastError instanceof LengthMiss&&lastError.actual>r.targetMil+r.toleranceMil&&!tried.has(lastError.net)){
-     tried.add(lastError.net)
-     const link=links.find(t=>t.net===lastError.net)
-     bound=excessBound(link,r,scope)
+    if(lastError instanceof LengthMiss&&lastError.actual>r.targetMil+r.toleranceMil){
+     bound=proofFor(lastError.net)
      if(bound)break search
     }
    }
@@ -512,7 +509,8 @@ export function partialGuides(regions,bends){
 // A legal first byte can still crowd out the next one's length tuning.
 // Restart the complete bundle with a bent separator, keeping launch and
 // landing fixed. Never relax the physical checks, lengths or user zones.
-function solveBundle(regions,r){
+function solveBundle(regions,r,shared){
+ const proofFor=fixedWindowCheck(shared,regions)
  const bends=new Map(regions.map(({plan,scope})=>[plan,turnProfile(plan,scope.db,r)]))
  const distributed=regions.length>1&&regions.every(t=>t.plan.partial)
  const movable=!distributed&&regions.some(({plan,above,scope})=>above&&innerPartition(plan,above,r,scope.box))
@@ -529,9 +527,9 @@ function solveBundle(regions,r){
     const partition=distributed||!above?guides?.get(plan):innerPartition(plan,above,local,scope.box,steps*r.pitchMil)??
      turnPartition(plan,above,profile,bends.get(above),local,scope.box)
     const db={...scope.db,shapes:scope.db.shapes.concat(occupied)}
-    // Provisional neighbours are not fixed copper. Never rely on a
-    // lower bound from one order to eliminate a different group order.
-    const result=solve(plan,local,{...scope,db},partition,profile,!distributed)
+    // Only the search sees provisional neighbours. The bound uses the
+    // original shared board, even after another group has been routed.
+    const result=solve(plan,local,{...scope,db},partition,profile,proofFor)
     for(const wire of result.tracks){
      tracks.push(wire)
      wire.path.slice(1).forEach((b,k)=>occupied.push({a:wire.path[k],b,r:r.widthMil/2,layer:r.layer,net:wire.net}))
@@ -539,7 +537,7 @@ function solveBundle(regions,r){
    }
    return {tracks,shiftMil:steps*r.pitchMil}
   }catch(e){
-   if(!(e instanceof NoInnerPath))throw e
+   if(!(e instanceof NoInnerPath)||e.bound)throw e
    last=e
   }
  }
@@ -633,14 +631,18 @@ export function innerPlan(src,data,sch,avoid=[]){
   return {plan:t,above,local,scope:multi?corridor(t,local,avoid):scope}
  })
  let result
- try{result=solveBundle(regions,r)}
+ try{result=solveBundle(regions,r,scope)}
  catch(e){
-  if(!multi&&plan.partial&&e instanceof NoInnerPath&&e.lengthMiss){
+  if(partial&&e instanceof NoInnerPath&&e.lengthMiss&&(!multi||e.bound)){
    // This separate read-only probe can never authorize a route. Keep the
    // original refusal even if no diagnostic can be extracted.
    try{
-    e.detour=detourReview(plan,scope,regions[0].local,e.lengthMiss)
-    if(e.detour&&e.bound)e.detour.bound=e.bound
+    const affected=regions.find(t=>t.plan.links.some(link=>link.net===e.lengthMiss.net))
+    if(affected)e.detour=detourReview(affected.plan,affected.scope,affected.local,e.lengthMiss)
+    if(e.detour&&e.bound){
+     e.detour.bound=e.bound
+     if(multi)e.detour.bundle={byGroup:partial.byGroup,window:scope.box}
+    }
    }
    catch(reason){e.diagnosticFailure=reason.message}
   }
@@ -684,7 +686,7 @@ export function innerPlan(src,data,sch,avoid=[]){
   // rectangles, and never let a comparison path enter the actual candidate.
   const withoutZones=area=>({...area,db:{...area.db,guards:area.db.guards.filter(t=>!t.manual)}})
   try{
-   const base=solveBundle(regions.map(t=>({...t,scope:withoutZones(t.scope)})),r)
+   const base=solveBundle(regions.map(t=>({...t,scope:withoutZones(t.scope)})),r,withoutZones(scope))
    innerClearance(base.tracks,layer,{...r,targets},withoutZones(scope))
    review=zoneReview(jobs,base.tracks,avoid,r.widthMil)
   }catch(e){

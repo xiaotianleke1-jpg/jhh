@@ -90,6 +90,10 @@ footer{margin:17px 0 9px}footer code{user-select:all;color:#245663}
 <div class="choice"><h2 id="title"></h2><div id="modes" aria-label="选择同一输入上的布线方案"></div></div>
 <p id="condition"></p>
 <p id="outcome" role="status"></p>
+<div id="contrast" hidden>
+<p>这次缺的是 A6 和 A22。保持 A22 缺线，只把另一条换成 A3，结果会怎样？</p>
+<button type="button" id="seeStop" class="denied">对照 A3、A22 的超长拦截 →</button>
+</div>
 <div id="change" hidden><p id="changedInfo"></p><div class="changes" id="changedNets"></div></div>
 <!--LENGTH_PANEL-->
 </section>
@@ -135,6 +139,7 @@ function selectCase(item){
  $('stop').hidden=!!item.variants
  $('report').hidden=$('timeline').hidden=!$('stop').hidden
  $('modes').replaceChildren()
+ $('contrast').hidden=item.key!=='split2'
  $('changedNets').replaceChildren()
  $('stages').replaceChildren()
 }
@@ -199,18 +204,21 @@ function showStop(v){
   $('impact').append(box)
  }
  put('probe','以保留所有原线的单线网格试算 '+v.detour.baseMil.toFixed(3)+' mil 为基准，每次仅在网格中忽略一条保留线。以上变化量不能相加，也不能据此解锁或移动这些线段。')
- const single=v.key==='blocked',next=data.cases.find(t=>t.count===(single?1:6))
+ const across=!!v.detour.byGroup,single=v.key==='blocked'
+ const next=across?data.scattered.find(t=>t.key==='split2'):data.cases.find(t=>t.count===(single?1:6))
  const other=next.variants[0].chart.groups[0].items.find(t=>t.net===v.net)
- put('lesson',single?'同一组只缺 A6 时能补回，只缺 A3 时没有通过。线数相同，位置不同，结果也会不同。':
+ put('lesson',across?'两份输入都缺 A22，另一条分别是 A3 和 A6。A/0 组的目标长度相同。这里按联合窗口计算下界，未计入 A22 的临时路径。上方的复核段只涉及 A/0 组。':
+  single?'同一组只缺 A6 时能补回，只缺 A3 时没有通过。线数相同，位置不同，结果也会不同。':
   (v.count===5?'另一副本仅多缺一条 A1。':'另一副本多缺 A1 和 A2。')+'六条线一起规划时，A3 复检长度为 '+other.lengthMil+' mil，落在允许范围内。两个副本的可用空间不同，不能直接套用路线。')
- $('compare').replaceChildren(button(single?'对照单独缺 A6 的副本 →':'对照六条缺线的副本 →',()=>{
+ $('compare').replaceChildren(button(across?'对照已补齐 A6、A22 的副本 →':single?'对照单独缺 A6 的副本 →':'对照六条缺线的副本 →',()=>{
   showCase(next)
   buttons.get(next).focus()
  }))
  put('explain','原始输入经过嘉立创检查。定位试算包含固定扇出，未经端点精调、补长及联合复检，因此与最后一次试算值有差别。公开摘要不含坐标。重新运行原生练习后，在检查报告的超长绕行定位页可查具体线段。')
  source(v)
 }
-const samples=[...data.cases,...data.refused]
+const samples=[...data.cases,...data.refused.filter(t=>!t.detour.byGroup)]
+const stopped=data.refused.find(t=>t.detour.byGroup)
 function register(item,area){
  const {count}=item,solo=item.key==='blocked',whole=count>=8
  const label=solo?'超长拦截':whole?'重布 '+count+' 条':item.variants?'补 '+count+' 条':count+' 条拦截'
@@ -230,13 +238,26 @@ for(const sample of data.cases.filter(t=>t.count>=8))register(sample,'other')
 for(const sample of data.scattered){
  const b=button('补 '+sample.count+' 条',()=>showCase(sample))
  const label=document.createElement('small')
- label.textContent=sample.parts.join(' + ')
+ label.textContent=sample.key==='split2'?'A6、A22':sample.parts.join(' + ')
  b.append(label);b.dataset.exercise=sample.key
  b.setAttribute('aria-label','跨组补 '+sample.count+' 条，各组分别补 '+sample.parts.join('、')+' 条')
  buttons.set(sample,b);$('split').append(b)
+ if(sample.key==='split2'){
+  const fail=button('2 条拦截',()=>showStop(stopped))
+  const nets=document.createElement('small')
+  nets.textContent='A3、A22';fail.append(nets);fail.className='denied'
+  fail.dataset.exercise=stopped.key;fail.setAttribute('aria-label','跨组缺 A3 和 A22，超长拦截')
+  buttons.set(stopped,fail);$('split').append(fail)
+  $('seeStop').onclick=()=>{showStop(stopped);fail.focus()}
+ }
 }
 put('totalCases',data.cases.concat(data.scattered).flatMap(t=>t.variants).length+' 份复检摘要和 '+data.refused.length+' 份拦截记录')
-const requested=globalThis.location?.hash?.slice(1)
-showCase(data.scattered.find(t=>t.key===requested)??data.scattered.find(t=>t.count===12)??data.cases.find(t=>t.count===3))
+function fromLink(){
+ const requested=globalThis.location?.hash?.slice(1)
+ if(requested===stopped.key)return showStop(stopped)
+ showCase(data.scattered.find(t=>t.key===requested)??data.scattered.find(t=>t.count===12)??data.cases.find(t=>t.count===3))
+}
+fromLink()
+globalThis.addEventListener?.('hashchange',fromLink)
 </script>
 </html>

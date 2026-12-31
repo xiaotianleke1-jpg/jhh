@@ -11,7 +11,7 @@ import {mountLengthPanel} from '../skills/routemind/scripts/inner-length-view.mj
 import {included} from '../windows.mjs'
 
 const sample=memoryEvidence()
-test('eleven successful summaries and three refusals stay distinct, with no PCB in the public view',()=>{
+test('single-byte and multi-byte refusals stay distinct, with no PCB in the public view',()=>{
  assert.deepEqual(sample.cases.map(t=>t.count),[1,2,3,6,7,8,16,32])
  assert.equal(sample.cases.flatMap(t=>t.variants).length,11)
  for(const item of sample.cases){
@@ -28,17 +28,32 @@ test('eleven successful summaries and three refusals stay distinct, with no PCB 
  assert.deepEqual(manual.changed,['M_DATA_A6'])
  assert.equal(manual.chart.groups[0].items[6].changeMil,1.656854)
  assert.equal(manual.gapMil,13.9)
- assert.deepEqual(sample.refused.map(t=>t.key),[4,5,'blocked'])
+ assert.deepEqual(sample.refused.map(t=>t.key),[4,5,'blocked','split2-blocked'])
  for(const v of sample.refused){
-  assert.equal(v.overMil,8.556234)
-  assert.equal(v.detour.bound.excessMil,4.795456)
+  const across=v.key==='split2-blocked'
+  assert.equal(v.overMil,across?5.754937:8.556234)
+  assert.equal(v.detour.bound.excessMil,across?1.994159:4.795456)
   assert.equal(v.detour.bound.limitMil,v.targetMil+v.toleranceMil)
   assert.ok(v.detour.bound.lowerMil<v.lengthMil)
-  assert.equal(v.detour.probes.length,8-v.count)
+  assert.equal(v.detour.probes.length,across?7:8-v.count)
   assert.equal(v.detour.probes.reduce((n,p)=>n+p.locked,0),17)
   for(const key of ['variants','artifact','chart','candidate'])assert.ok(!Object.hasOwn(v,key))
  }
  assert.doesNotMatch(JSON.stringify(sample),/"(?:shapes|jobs|path|fanout|points|raw|context)"|\.epcb2/i)
+})
+test('the same A22 open and same target give different outcomes when A3 replaces A6',()=>{
+ const [ok]=sample.scattered.find(t=>t.key==='split2').variants
+ const stop=sample.refused.find(t=>t.key==='split2-blocked')
+ assert.notEqual(ok.source,stop.source)
+ assert.deepEqual(ok.chart.groups.flatMap(g=>g.items.filter(t=>!t.retained).map(t=>t.net)),['M_DATA_A6','M_DATA_A22'])
+ assert.deepEqual(stop.detour.byGroup,[{group:'A/0',routed:['M_DATA_A3']},{group:'A/2',routed:['M_DATA_A22']}])
+ assert.deepEqual(stop.missing,['M_DATA_A3','M_DATA_A22'])
+ assert.deepEqual([stop.ratlines,stop.drc],[2,1068])
+ assert.deepEqual(ok.ratlines,[2,0,0,0])
+ assert.equal(stop.targetMil,ok.chart.groups[0].targetMil)
+ assert.deepEqual(stop.detour.probes.map(t=>t.net),[0,1,2,4,5,6,7].map(i=>'M_DATA_A'+i))
+ assert.equal(stop.detour.bound.lowerMil,3082.921327)
+ assert.doesNotMatch(JSON.stringify(stop),/window|anchors|coordinates|obstacles|geometry/)
 })
 test('the 28-route exercise separates the worst new length from the longer retained nets',()=>{
  const s=sample.scattered.find(t=>t.key==='split28')
@@ -57,7 +72,7 @@ test('the 28-route exercise separates the worst new length from the longer retai
 })
 
 test('the one-to-seven series keeps A7 fixed, starts at A6 and changes exactly one net at a time',()=>{
- const items=[...sample.cases,...sample.refused]
+ const items=[...sample.cases,...sample.refused.filter(t=>!t.detour.byGroup)]
  for(let n=1;n<=7;n++){
   const entries=items.filter(t=>t.count===n&&t.key!=='blocked')
   assert.equal(entries.length,1)
@@ -118,6 +133,13 @@ test('reject inconsistent captures before offering the offline viewer',()=>{
   ['-split12',r=>r.metrics.groups.at(-1).timing.peers[0].group='A/0'],
   ['-split12',r=>r.metrics.drc[3]++],
   ['-split12',r=>r.metrics.hash='0'.repeat(64)],
+  ['-split2-blocked',r=>r.metrics.detour.byGroup[1].routed[0]='M_DATA_A23'],
+  ['-split2-blocked',r=>r.metrics.detour.byGroup[0].group='A/1'],
+  ['-split2-blocked',r=>r.metrics.detour.probes.push({net:'M_DATA_A22'})],
+  ['-split2-blocked',r=>r.metrics.detour.bound.excessMil=4.795456],
+  ['-split2-blocked',r=>r.metrics.candidate=true],
+  ['-split2-blocked',r=>r.metrics.detour.window=[0,0,1,1]],
+  ['-split2-blocked',r=>r.request={}],
   ['-a3456-blocked',r=>r.metrics.detour.probes[0].locked--],
   ['-a3456-blocked',r=>r.metrics.detour.bound.net='M_DATA_A1'],
   ['-a3456-blocked',r=>r.metrics.detour.bound.stepMil=1],
@@ -171,9 +193,10 @@ test('the console rechecks every published exercise without the CAD host and rej
   {windowsHide:true,encoding:'utf8'})
  const r=run('--check')
  assert.equal(r.status,0,r.stderr)
- assert.equal((r.stdout.match(/^PASS /gm)||[]).length,14+sample.scattered.length)
+ assert.equal((r.stdout.match(/^PASS /gm)||[]).length,15+sample.scattered.length)
  assert.match(r.stdout,/PASS split12 12 条，最大偏差 1\.411126 mil/)
- assert.equal((r.stdout.match(/无候选/g)||[]).length,3)
+ assert.equal((r.stdout.match(/无候选/g)||[]).length,4)
+ assert.match(r.stdout,/PASS split2-blocked M_DATA_A3 .*至少超出 1\.994159 mil/)
  assert.match(r.stdout,/超过上限 8\.556234 mil，无候选/)
  assert.equal((r.stdout.match(/至少超出 4\.795456 mil/g)||[]).length,3)
  assert.doesNotMatch(r.stdout,/memory\.html|打开线长/)

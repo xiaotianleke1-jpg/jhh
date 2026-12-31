@@ -2,6 +2,7 @@
 // In the numbered series A7 stays intact. The extra A3-only control tests
 // whether two different single opens on that same byte behave identically.
 import assert from 'node:assert/strict'
+import {crossStop,scatteredNames,distributionOf} from './scattered-samples.mjs'
 
 export const subsetSamples=new Map([
  [1,{variant:'single',file:'h610-inner-a6',numbers:[6],removed:78,added:47}],
@@ -30,18 +31,21 @@ const sources=new Map([
 
 // Check the refusal and read-only comparison independently of the UI.
 // A stop must never carry an accepted board, a routing request or geometry.
-function verifyRefusal(item,nets,retained){
+function verifyRefusal(item,nets,retained,across=false){
  const v=item.metrics
+ assert.deepEqual(Object.keys(item).sort(),['condition','metrics','original','removed','upstream','variant'])
+ assert.equal(item.condition,'Controlled copy only. Only the inner tracks of '+nets.join(', ')+' were removed. No accepted route. No candidate or repour.')
  assert.deepEqual(Object.keys(v).sort(),['candidate','detour','drc','missing','ratlines','reason','sheets','source','status'])
  assert.equal(item.paths,undefined)
  assert.deepEqual(v.missing,nets)
  assert.deepEqual([v.candidate,v.ratlines,v.drc],[false,nets.length,1064+nets.length*2])
- assert.ok(v.reason.startsWith('A/0 最多找到 '+nets.length+' / '+nets.length+' 条路径'))
- assert.match(v.reason,/长度未达要求 M_DATA_A3，当前 3086\.682105 mil，目标 3073\.125871 ± 5 mil$/)
+ const n=across?1:nets.length,target=across?3075.927168:3073.125871
+ assert.equal(v.reason,'A/0 最多找到 '+n+' / '+n+' 条路径，未通过本次补线检查。长度未达要求 M_DATA_A3，当前 3086.682105 mil，目标 '+target+' ± 5 mil')
  const {detour:d}=v
- assert.deepEqual(Object.keys(d).sort(),['baseMil','bound','net','probes','stepMil'])
+ assert.deepEqual(Object.keys(d).sort(),['baseMil','bound',...across?['byGroup']:[],'net','probes','stepMil'])
+ if(across)assert.deepEqual(d.byGroup,distributionOf(crossStop))
  assert.deepEqual([d.net,d.baseMil,d.stepMil],[net(3),3087.19779,1])
- assert.deepEqual(d.bound,{net:net(3),stepMil:.5,widthMil:4.2,gapMil:4,lowerMil:3082.921327,limitMil:3078.125871,excessMil:4.795456})
+ assert.deepEqual(d.bound,{net:net(3),stepMil:.5,widthMil:4.2,gapMil:4,lowerMil:3082.921327,limitMil:round(target+5),excessMil:across?1.994159:4.795456})
  assert.equal(round(d.bound.lowerMil-d.bound.limitMil),d.bound.excessMil)
  assert.deepEqual(d.probes.map(t=>t.net),retained)
  for(const row of d.probes){
@@ -51,6 +55,15 @@ function verifyRefusal(item,nets,retained){
 }
 
 export function verifySeries(read,ref){
+ const blocked=read(crossStop.file),expected=scatteredNames(crossStop)
+ assert.deepEqual([blocked.upstream,blocked.original,blocked.metrics.sheets],[ref.upstream,ref.original,ref.metrics.sheets])
+ assert.deepEqual([blocked.variant,blocked.removed,blocked.metrics.source,blocked.metrics.status],
+  [crossStop.key,crossStop.removed,crossStop.source,'HOLD'])
+ verifyRefusal(blocked,expected,group.filter(n=>!expected.includes(n)),true)
+ // Both exercises remove exactly one line in each of A/0 and A/2.
+ // The same strobe peers must yield the same target in this comparison.
+ assert.equal(read('h610-inner-split2').metrics.groups.find(t=>t.group==='A/0').timing.targetMil,
+  round(blocked.metrics.detour.bound.limitMil-5))
  const fixed=new Map()
  const spreads=new Map([[1,123.798533],[2,123.798533],[3,81.453861],[6,10.615474],[7,7.164914]])
  const temporary=new Map([[1,0],[2,0],[3,3],[6,18],[7,23]])
