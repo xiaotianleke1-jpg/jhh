@@ -7,6 +7,8 @@ import {laneMap,laneNets} from './lanes.mjs'
 import {boardRules} from './terminals.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
+import {guidedBundle} from './inner-corridors.mjs'
+import {checkCorridors} from './inner-directions.mjs'
 import {launchBand,byteBarrier,descendingByte} from './inner-channel.mjs'
 import {guidePlane,verifyPlaneGuide} from './reference-guide.mjs'
 import {channelTable,groupName,specifiedTiming} from './inner-targets.mjs'
@@ -38,16 +40,16 @@ const fixed=p=>p.map(x=>+x.toFixed(5))
 export function insertRoutes(b,r,tracks,prefix='inner'){
  const ids=new Set(),rows=b.rows.slice(),add=[],cr=rows[b.routeIndex].endsWith('\r')?'\r':''
  const jobs=tracks.toSorted((a,b)=>a.net.localeCompare(b.net,'en')).map(t=>{
-  const idsForNet=[]
+  const idsForNet=[],layerId=r.assigned?.get(t.net)??r.layer
   for(let i=1;i<t.path.length;i++){
    const [startX,startY]=t.path[i-1],[endX,endY]=t.path[i]
-   const v={partitionId:'',groupId:0,netName:t.net,layerId:r.layer,startX,startY,endX,endY,width:r.widthMil,locked:false,zIndex:-1}
+   const v={partitionId:'',groupId:0,netName:t.net,layerId,startX,startY,endX,endY,width:r.widthMil,locked:false,zIndex:-1}
    const id=sha(JSON.stringify([prefix,b.digest,v])).slice(0,16)
    check(!ids.has(id)&&!b.items.has(id),'新增走线编号冲突')
    idsForNet.push(id);ids.add(id)
    add.push(JSON.stringify({type:'LINE',id,ticket:1})+'||'+JSON.stringify(v)+'|'+cr)
   }
-  return {net:t.net,added:idsForNet,path:t.path}
+  return {net:t.net,added:idsForNet,path:t.path,...(layerId!==r.layer?{layer:layerId}:{})}
  })
  rows.splice(b.routeIndex,0,...add)
  const candidate=rows.join('\n'),after=parseBoard(candidate)
@@ -644,7 +646,7 @@ function solveBundle(regions,r,shared){
 // include at least one segment end (also true of parallel segments).
 export function innerBoundaries(groups,jobs,width){
  const edges=groups.map(g=>jobs.filter(t=>g.nets.includes(t.net)).flatMap(t=>t.path.slice(1)
-  .map((b,i)=>({a:t.path[i],b,net:t.net,part:i}))))
+  .map((b,i)=>({a:t.path[i],b,net:t.net,part:i,layer:t.layer}))))
  const project=(p,{a,b})=>{
   const x=b[0]-a[0],y=b[1]-a[1]
   const k=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y)))
@@ -654,6 +656,7 @@ export function innerBoundaries(groups,jobs,width){
  for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++){
   let best=Infinity,left,right
   for(const a of edges[i])for(const b of edges[j]){
+   if(a.layer!==b.layer)continue
    const d=lineDistance(a.a,a.b,b.a,b.b)
    if(d<best){best=d;left=a;right=b}
   }
@@ -662,7 +665,7 @@ export function innerBoundaries(groups,jobs,width){
   const points=pairs.find(([a,b])=>near(dist(a,b),best))
   check(points,'未定位到组间最小净距')
   result.push({groups:[groups[i].group,groups[j].group],nets:[left.net,right.net],parts:[left.part,right.part],
-   points:points.map(fixed),gapMil:round(best-width)})
+   points:points.map(fixed),gapMil:round(best-width),...(left.layer===undefined?{}:{layer:left.layer})})
  }
  return result
 }
@@ -760,7 +763,55 @@ function innerScope(plans,avoid){
  check(!blocked.length,'避让框过于靠近固定端点，请调整后重试 '+blocked.join('、'))
  return {r,scope,all,multi,partial}
 }
-export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
+// Alternate-layer permission is a per-net decision, restricted to one
+// additional activated internal signal layer. All participating vias and
+// DIMM contacts have already been verified as plated through connections.
+function guidedWindows(plans,scope,r,avoid,table,reference){
+ const guide=table?.corridors
+ const windows=new Map([[r.layer,scope]])
+ if(!guide)return {windows}
+ const links=plans.flatMap(t=>t.links),s=plans[0].s
+ const assigned=checkCorridors(guide,links)
+ check(guide.layer===r.layer&&guide.widthMil===r.widthMil,'走廊起始层或线宽与原板不符')
+ check(!assigned.size||reference===undefined,'跨层通道需逐层检查参考铜，不能套用单层投影')
+ const open=(plan,local)=>{
+  const layer=local.layer
+  check(s.b.layers.get(layer)==='SIGNAL'&&s.b.layerUse.get(layer)===true&&!s.b.lockedLayers.has(layer)&&
+    s.layers.has(layer)&&s.b.shapes.some(t=>t.type==='LINE'&&t.layer===layer),'未核实备用内层的启用状态、走线或光绘')
+  return corridor(plan,local,avoid)
+ }
+ for(const layer of new Set(assigned.values()))windows.set(layer,open({s,links},{...r,layer}))
+ return {windows,assigned,open}
+}
+function boardClearance(tracks,r,{windows,assigned}){
+ if(!assigned?.size)return {gaps:innerClearance(tracks,r.layer,r,windows.get(r.layer))}
+ const layers=[]
+ for(const [layer,window] of windows){
+  const list=tracks.filter(t=>(assigned.get(t.net)??r.layer)===layer)
+  const gaps=innerClearance(list,layer,{...r,layer},window)
+  layers.push({layer,nets:list.length,lines:list.reduce((sum,t)=>sum+t.path.length-1,0),gaps})
+ }
+ const min=key=>Math.min(...layers.map(row=>row.gaps[key]).filter(Number.isFinite))
+ const gaps={toExistingMil:min('toExistingMil'),betweenMil:min('betweenMil')}
+ check(Number.isFinite(gaps.toExistingMil)&&Number.isFinite(gaps.betweenMil),'跨层间距证据不完整')
+ return {gaps,layers}
+}
+function guideSearch(regions,r,scope,targets,guide,open){
+ const proof=fixedWindowCheck(scope,regions)
+ function bank({plan,local,scope:area,above}){
+  const {db,box}=area
+  const next=regions.find(t=>t.plan===above)
+  const profile=turnProfile(plan,db,local)
+  const partition=above?innerPartition(plan,above,local,box)??
+   turnPartition(plan,above,profile,turnProfile(above,next.scope.db,r),local,box):undefined
+  const a=launchBand(plan,db,local),b=above?launchBand(above,next.scope.db,r):undefined
+  return solve(plan,local,area,partition,profile,proof,a?byteBarrier(a,b,local,box):undefined).tracks
+ }
+ return guidedBundle(regions,r,scope,guide,{window:open,bank,targets,snap:snapStart,clear:innerClearance})
+}
+export function innerPlan(src,data,sch,avoid,table,referenceLayer){
+ if(avoid===undefined)avoid=table?.corridors?.avoid??[]
+ check(!table?.corridors||eq(avoid,table.corridors.avoid??[]),'避让框与走廊预览不符，请先用新约束重新试算')
  const plans=study(src,data,sch,table),plan=plans[0]
  const {s,lane,rules,from,to,layer}=plan
  const {r,scope,all,multi,partial}=innerScope(plans,avoid),[x,y,X,Y]=scope.box
@@ -771,6 +822,9 @@ export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
   for(const link of t.links)targets.set(link.net,t.timing.targetMil)
   return {plan:t,above,local,scope:multi?corridor(t,local,avoid):scope}
  })
+ const view=guidedWindows(plans,scope,r,avoid,table,referenceLayer)
+ const findBundle=(groups,shared)=>table?.corridors?
+  guideSearch(groups,r,shared,targets,table.corridors,view.open):solveBundle(groups,r,shared)
  // The same independent solve also supplies the before/after overlay.
  // Strip only manual rectangles, never an editor guard or fixed copper.
  let result,base,compared=false
@@ -780,7 +834,7 @@ export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
   const withoutZones=area=>({...area,db:{...area.db,guards:area.db.guards.filter(t=>!t.manual)}})
   const shared=withoutZones(scope)
   try{
-   const normal=solveBundle(regions.map(t=>({...t,scope:withoutZones(t.scope)})),r,shared)
+   const normal=findBundle(regions.map(t=>({...t,scope:withoutZones(t.scope)})),shared)
    innerClearance(normal.tracks,layer,{...r,targets},shared)
    base=normal
   }catch(e){
@@ -792,7 +846,7 @@ export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
   const kept=slideInnerTracks(base.tracks,avoid,{...r,targets},scope)
   if(kept)result={...base,tracks:kept}
  }
- try{result??=solveBundle(regions,r,scope)}
+ try{result??=findBundle(regions,scope)}
  catch(e){
   if(partial&&e instanceof NoInnerPath&&e.lengthMiss&&(!multi||e.bound)){
    // This separate read-only probe can never authorize a route. Keep the
@@ -816,8 +870,8 @@ export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
  const tuned=referenceLayer===undefined?result:
   guidePlane(result.tracks,{...r,targets},scope,s,referenceLayer,innerClearance)
  const {tracks,reference}=tuned
- const gaps=innerClearance(tracks,layer,{...r,targets},scope)
- const {candidate,jobs,hash}=insert(s.b,r,tracks)
+ const measured=boardClearance(tracks,{...r,targets},view),{gaps}=measured
+ const {candidate,jobs,hash}=insert(s.b,{...r,assigned:view.assigned},tracks)
  for(const j of jobs){
   const t=tracks.find(t=>t.net===j.net),a=t.link
   Object.assign(j,{source:a.source,dest:a.dest,via:a.drill.id,viaDiameter:a.drill.r*2,padDiameter:a.pad.r*2,
@@ -834,10 +888,13 @@ export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
  const forks=jobs.filter(t=>t.fork).map(t=>({net:t.net,via:t.via,...t.fork}))
  const viaPads=jobs.filter(t=>t.fanout.length===1).map(t=>({net:t.net,pin:t.source,via:t.via}))
  const mounts=scope.contacts.filter(t=>t.kind).map(({id,kind,slot,r})=>({id,kind,slot,radiusMil:round(r)}))
- const contours=scope.db.guards.filter(g=>g.contour&&g.left<=X&&g.right>=x&&g.low<=Y&&g.high>=y)
-  .map(g=>({id:g.id,kind:g.reason,path:g.vertices,paddingMil:g.padding,clearanceMil:r.edgeMil}))
+ const contours=[...view.windows].flatMap(([id,area])=>area.db.guards
+  .filter(g=>g.contour&&g.left<=X&&g.right>=x&&g.low<=Y&&g.high>=y)
+  .map(g=>({id:g.id,kind:g.reason,path:g.vertices,paddingMil:g.padding,clearanceMil:r.edgeMil,
+   ...(view.assigned?.size?{layer:id}:{})})))
  const report={type:'route-inner-bank',status:'HOLD',source:s.b.digest,sheets:sch.digest,hash,avoid,
   ...(table?{targets:structuredClone(table)}:{}),
+  ...(measured.layers?{routingLayers:measured.layers}:{}),
   ...(reference?{reference}:{}),
   ...(viaPads.length?{viaPads}:{}),
   ...(forks.length?{forks}:{}),
@@ -852,13 +909,14 @@ export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
   lines:jobs.reduce((v,j)=>v+j.added.length,0),vias:0,jobs}
  const visible=q=>Math.max(q.a[0],q.b[0])+q.r>=x&&Math.min(q.a[0],q.b[0])-q.r<=X&&
   Math.max(q.a[1],q.b[1])+q.r>=y&&Math.min(q.a[1],q.b[1])-q.r<=Y
- const context=scope.db.shapes.filter(q=>q.via||q.layer===layer).concat(scope.contacts).filter(visible)
+ const context=view.assigned?.size?[...view.windows].flatMap(([id,area])=>area.db.shapes
+  .filter(q=>q.via||q.layer===id).concat(area.contacts).filter(visible)
+  .map(q=>[...q.a,...q.b,2*q.r,plans.some(t=>t.lane.strobe.includes(q.net)),null,id])):
+  scope.db.shapes.filter(q=>q.via||q.layer===layer).concat(scope.contacts).filter(visible)
   .map(q=>[...q.a,...q.b,2*q.r,plans.some(t=>t.lane.strobe.includes(q.net)),
    ...(partial?.retained.some(t=>t.net===q.net)?[q.net]:[])])
  let review
- if(avoid.length){
-  review=baseline()?zoneReview(jobs,base.tracks,avoid,r.widthMil):{unavailable:true}
- }
+ if(avoid.length&&!table?.corridors)review=baseline()?zoneReview(jobs,base.tracks,avoid,r.widthMil):{unavailable:true}
  innerLengths(report)
  return {report,candidate,context,review}
 }
@@ -866,6 +924,7 @@ export function innerPlan(src,data,sch,avoid=[],table,referenceLayer){
 export function innerTicket(report){
  return {action:'route-inner-bank',sha256:report.source,sheets:report.sheets,group:report.group,
   ...(report.targets?{targets:structuredClone(report.targets)}:{}),
+  ...(report.targets?.corridors?{reviewedCorridors:{candidate:report.hash,layers:structuredClone(report.routingLayers??[])}}:{}),
   ...(report.reference?{reviewedPlane:{layer:report.reference.layer,candidate:report.hash,changed:report.reference.changed}}:{}),
   ...(report.tails?.length?{reviewedTails:structuredClone(report.tails)}:{}),
   ...(report.forks?.length?{reviewedForks:structuredClone(report.forks)}:{}),
@@ -921,6 +980,9 @@ function sections(text,viaChecked=false){
 export function compareRoutePlots(start,end,done,added,layer,comparePours,matrix=false){
  check(eq(start.origin,end.origin)&&eq([...start.layers.keys()],[...end.layers.keys()]),'制版原点或图层变化')
  const checked=new Set(['FlyingProbeTesting.json'])
+ const byId=layer instanceof Map
+ if(byId)check(!matrix&&layer.size===added.length&&added.every(k=>layer.has(k)&&start.layers.has(layer.get(k))),
+   '光绘缺少指定的新增走线层')
  if(matrix){
   for(const n of ['Drill_PTH_Through.DRL','Drill_PTH_Through_Via.DRL','Gerber_DrillDrawingLayer.GDD'])checked.add(n)
   check(added.every(k=>[1,2].includes(done.items.get(k)?.layer)),'矩阵只能新增外层走线')
@@ -934,7 +996,8 @@ export function compareRoutePlots(start,end,done,added,layer,comparePours,matrix
   const right=end.layers.get(id),a=sections(plot,matrix),z=sections(right,matrix)
   check(a.other===z.other,'非走线和铺铜光绘变化 '+id)
   if(a.fill!==z.fill)changed.push(id)
-  const expected=(matrix?added.filter(k=>done.items.get(k).layer===id):id===layer?added:[]).map(key=>{
+  const expected=(byId?added.filter(k=>layer.get(k)===id):
+    matrix?added.filter(k=>done.items.get(k).layer===id):id===layer?added:[]).map(key=>{
    const t=done.items.get(key)
    check(t.type==='LINE'&&t.layer===id,'新增走线层不匹配')
    return {a:offset(t.a),b:offset(t.b),width:2*t.r}
@@ -947,8 +1010,9 @@ export function compareRoutePlots(start,end,done,added,layer,comparePours,matrix
   check(original.length===count,'原有走线光绘计数不一致')
   counts.push({layer:id,existing:original.length,added:matchTracks(original,current,expected)})
  }
- if(matrix)check(counts.reduce((n,t)=>n+t.added,0)===added.length,'制版文件缺少矩阵走线')
- if(comparePours)check(changed.every(id=>id===layer),'与只重铺对照相比，非布线层铺铜也发生变化 '+changed.join('、'))
+ if(matrix||byId)check(counts.reduce((n,t)=>n+t.added,0)===added.length,'制版文件缺少新增走线')
+ const allowed=byId?new Set(layer.values()):new Set([layer])
+ if(comparePours)check(changed.every(id=>allowed.has(id)),'与只重铺对照相比，非布线层铺铜也发生变化 '+changed.join('、'))
  return {changed,counts}
 }
 // Reconstruct the checks from the native input. A self-consistent report
@@ -1004,10 +1068,13 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  check(eq(v.viaPads??[],v.jobs.filter(t=>t.fanout.length===1).map(t=>({net:t.net,pin:t.source,via:t.via}))),
   '盘中孔复核清单与原始连接不符')
  const {r,scope}=innerScope(plans,v.avoid)
- check(eq(v.box,scope.box)&&eq(v.gaps,innerClearance(tracks,r.layer,{...r,targets},scope)),'布线范围或间距复算不符')
+ const view=guidedWindows(plans,scope,r,v.avoid,v.targets,v.reference)
+ const measured=boardClearance(tracks,{...r,targets},view)
+ check(eq(v.box,scope.box)&&eq(v.gaps,measured.gaps)&&eq(v.routingLayers,measured.layers),'布线范围、层或间距复算不符')
+ check(v.jobs.every(j=>j.layer===view.assigned?.get(j.net)),'线路分层与指定通道不符')
  check(eq(v.boundaries,v.groups?innerBoundaries(v.groups,v.jobs,r.widthMil):undefined),'组间边界与复检走线不符')
- const emitted=insert(b,{layer:v.layer,widthMil:v.widthMil},v.jobs)
- check(emitted.candidate===candidate&&eq(emitted.jobs,v.jobs.map(({net,added,path})=>({net,added,path}))),'候选与原板间出现规划外改动')
+ const emitted=insert(b,{layer:v.layer,widthMil:v.widthMil,assigned:view.assigned},v.jobs)
+ check(emitted.candidate===candidate&&eq(emitted.jobs,v.jobs.map(({net,added,path,layer})=>({net,added,path,...(layer===undefined?{}:{layer})}))),'候选与原板间出现规划外改动')
  const z=verifiedCopperSnapshot(parseBoard(isolated),last)
  if(v.reference)verifyPlaneGuide(v.reference,tracks,{...r,targets},scope,z,innerClearance)
  const ref=openCopperSnapshot(parseBoard(control.isolated),control.last,nets)
@@ -1052,7 +1119,8 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
   }
  }
  const only=compareRoutePlots(a,ref,ref.b,[],v.layer,false)
- const pair=compareRoutePlots(ref,z,z.b,add,v.layer,true)
+ const plotLayers=view.assigned?.size?new Map(v.jobs.flatMap(j=>j.added.map(id=>[id,j.layer??v.layer]))):v.layer
+ const pair=compareRoutePlots(ref,z,z.b,add,plotLayers,true)
  return {...v,isolatedSha256:z.b.digest,controlSha256:ref.b.digest,ratlines:[a.rats.length,pre.rats.length,post.rats.length,z.rats.length],
   drc:[a.rows.length,pre.rows.length,post.rows.length,z.rows.length],formatErrors:base.filter(t=>t.severity==='error').length,
   rebuilt:final.report.outlines,controlChanged:only.changed,routeChanged:pair.changed,plots:pair.counts,

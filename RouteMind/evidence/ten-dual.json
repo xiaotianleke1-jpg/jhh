@@ -1,0 +1,517 @@
+{
+  "version": 1,
+  "status": "HOLD",
+  "fixture": "h610-10-layer-exercise",
+  "sequential": true,
+  "tracks": 30528,
+  "vias": 6645,
+  "pours": 111,
+  "components": 1060,
+  "pads": 6529,
+  "files": 25,
+  "formatErrors": 1384,
+  "hole": {
+    "drills": [
+      6646,
+      6645
+    ],
+    "drc": [
+      1064,
+      1063
+    ],
+    "ratlines": [
+      0,
+      0
+    ]
+  },
+  "removed": [
+    4094,
+    4314
+  ],
+  "routed": {
+    "nets": 128,
+    "tracks": 6509
+  },
+  "spacing": {
+    "gapMil": 4.45,
+    "nets": [
+      [
+        "M_DATA_A28",
+        "M_DATA_B14"
+      ],
+      [
+        "M_DATA_A29",
+        "M_DATA_B14"
+      ]
+    ]
+  },
+  "plane": {
+    "layer": 21,
+    "physical": 8,
+    "witnesses": 3233,
+    "regions": 3,
+    "groundRegions": 2,
+    "routes": [
+      {
+        "layer": 20,
+        "physical": 7,
+        "nets": 63,
+        "tracks": 3546
+      },
+      {
+        "layer": 22,
+        "physical": 9,
+        "nets": 65,
+        "tracks": 2963
+      }
+    ],
+    "center": {
+      "lengthMil": 352550.170696,
+      "confirmedMil": 341160.754364,
+      "terminalMil": 5030.311852,
+      "interiorMil": 6359.104478,
+      "interiorCount": 430,
+      "affected": 99,
+      "largest": {
+        "net": "M_DATA_B1",
+        "mil": 30.729305
+      }
+    },
+    "full": {
+      "lengthMil": 352550.170696,
+      "confirmedMil": 314172.312558,
+      "terminalMil": 7297.517956,
+      "interiorMil": 31080.34018,
+      "interiorCount": 754,
+      "affected": 120,
+      "largest": {
+        "net": "M_DATA_A43",
+        "mil": 111.68496
+      }
+    }
+  },
+  "plots": [
+    {
+      "layer": 1,
+      "physical": 1,
+      "tracks": 11219,
+      "a": 0,
+      "b": 0
+    },
+    {
+      "layer": 15,
+      "physical": 2,
+      "tracks": 436,
+      "a": 0,
+      "b": 0
+    },
+    {
+      "layer": 16,
+      "physical": 3,
+      "tracks": 266,
+      "a": 0,
+      "b": 0
+    },
+    {
+      "layer": 17,
+      "physical": 4,
+      "tracks": 6043,
+      "a": 0,
+      "b": 0
+    },
+    {
+      "layer": 18,
+      "physical": 5,
+      "tracks": 22,
+      "a": 0,
+      "b": 0
+    },
+    {
+      "layer": 19,
+      "physical": 6,
+      "tracks": 0,
+      "a": 0,
+      "b": 0
+    },
+    {
+      "layer": 20,
+      "physical": 7,
+      "tracks": 4295,
+      "a": 0,
+      "b": 3546
+    },
+    {
+      "layer": 21,
+      "physical": 8,
+      "tracks": 0,
+      "a": 0,
+      "b": 0
+    },
+    {
+      "layer": 22,
+      "physical": 9,
+      "tracks": 3620,
+      "a": 2921,
+      "b": 42
+    },
+    {
+      "layer": 2,
+      "physical": 10,
+      "tracks": 4627,
+      "a": 0,
+      "b": 0
+    }
+  ],
+  "channels": [
+    {
+      "geometry": "4078217f0a7bbc596d3785e2794d2aef52d4956171f11a77a4a03e8c5fc5485f",
+      "channel": "A",
+      "layer": 22,
+      "widthMil": 4.2,
+      "tracks": 2921,
+      "viaPads": 6,
+      "forks": 0,
+      "tails": 0,
+      "ratlines": [
+        64,
+        0,
+        0,
+        0
+      ],
+      "drc": [
+        1192,
+        1064,
+        1064,
+        1064
+      ],
+      "unchanged": 96,
+      "spreadMil": 5.89495,
+      "maxDeviationMil": 4.14796,
+      "gaps": {
+        "toExistingMil": 4.085711,
+        "betweenMil": 4.179215
+      },
+      "center": {
+        "lengthMil": 157033.743143,
+        "confirmedMil": 153678.864457,
+        "terminalMil": 2468.874661,
+        "interiorMil": 886.004028,
+        "interiorCount": 78,
+        "affected": 35,
+        "largest": {
+          "net": "M_DATA_A26",
+          "mil": 29.759581
+        }
+      },
+      "full": {
+        "lengthMil": 157033.743143,
+        "confirmedMil": 146394.709098,
+        "terminalMil": 3478.972979,
+        "interiorMil": 7160.061068,
+        "interiorCount": 216,
+        "affected": 56,
+        "largest": {
+          "net": "M_DATA_A43",
+          "mil": 111.68496
+        }
+      },
+      "groups": [
+        {
+          "group": "A/0",
+          "targetMil": 3105.429216,
+          "spreadMil": 3.41254,
+          "items": [
+            {"id": 0, "layer": 22, "tracks": 36, "deltaMil": 0.545573},
+            {"id": 1, "layer": 22, "tracks": 61, "deltaMil": 0.219324},
+            {"id": 2, "layer": 22, "tracks": 19, "deltaMil": 0.071092},
+            {"id": 3, "layer": 22, "tracks": 35, "deltaMil": -1.325755},
+            {"id": 4, "layer": 22, "tracks": 42, "deltaMil": 0.137247},
+            {"id": 5, "layer": 22, "tracks": 54, "deltaMil": -0.365567},
+            {"id": 6, "layer": 22, "tracks": 36, "deltaMil": -1.532847},
+            {"id": 7, "layer": 22, "tracks": 50, "deltaMil": -2.866967}
+          ]
+        },
+        {
+          "group": "A/1",
+          "targetMil": 2604.710138,
+          "spreadMil": 5.04036,
+          "items": [
+            {"id": 8, "layer": 22, "tracks": 24, "deltaMil": 0.181181},
+            {"id": 9, "layer": 22, "tracks": 25, "deltaMil": 0.953554},
+            {"id": 10, "layer": 22, "tracks": 26, "deltaMil": -0.947282},
+            {"id": 11, "layer": 22, "tracks": 25, "deltaMil": -1.373689},
+            {"id": 12, "layer": 22, "tracks": 38, "deltaMil": 0.563237},
+            {"id": 13, "layer": 22, "tracks": 79, "deltaMil": 0.833295},
+            {"id": 14, "layer": 22, "tracks": 34, "deltaMil": -0.535385},
+            {"id": 15, "layer": 22, "tracks": 106, "deltaMil": -4.086806}
+          ]
+        },
+        {
+          "group": "A/2",
+          "targetMil": 2713.976865,
+          "spreadMil": 1.744329,
+          "items": [
+            {"id": 16, "layer": 22, "tracks": 56, "deltaMil": 0.57718},
+            {"id": 17, "layer": 22, "tracks": 46, "deltaMil": -0.264579},
+            {"id": 18, "layer": 22, "tracks": 58, "deltaMil": -0.100806},
+            {"id": 19, "layer": 22, "tracks": 49, "deltaMil": -1.167149},
+            {"id": 20, "layer": 22, "tracks": 87, "deltaMil": -0.564963},
+            {"id": 21, "layer": 22, "tracks": 92, "deltaMil": 0.10287},
+            {"id": 22, "layer": 22, "tracks": 119, "deltaMil": -0.853992},
+            {"id": 23, "layer": 22, "tracks": 85, "deltaMil": -0.771899}
+          ]
+        },
+        {
+          "group": "A/3",
+          "targetMil": 2210.553085,
+          "spreadMil": 1.887634,
+          "items": [
+            {"id": 24, "layer": 22, "tracks": 79, "deltaMil": -0.803354},
+            {"id": 25, "layer": 22, "tracks": 52, "deltaMil": 0.704363},
+            {"id": 26, "layer": 22, "tracks": 43, "deltaMil": 0.031953},
+            {"id": 27, "layer": 22, "tracks": 50, "deltaMil": -1.183271},
+            {"id": 28, "layer": 22, "tracks": 28, "deltaMil": 0.498439},
+            {"id": 29, "layer": 22, "tracks": 27, "deltaMil": 0.401878},
+            {"id": 30, "layer": 22, "tracks": 39, "deltaMil": 0.38168},
+            {"id": 31, "layer": 22, "tracks": 39, "deltaMil": -0.422274}
+          ]
+        },
+        {
+          "group": "A/4",
+          "targetMil": 1885.584528,
+          "spreadMil": 5.89495,
+          "items": [
+            {"id": 32, "layer": 22, "tracks": 36, "deltaMil": -0.376091},
+            {"id": 33, "layer": 22, "tracks": 74, "deltaMil": -3.617704},
+            {"id": 34, "layer": 22, "tracks": 28, "deltaMil": -0.088491},
+            {"id": 35, "layer": 22, "tracks": 29, "deltaMil": -0.251513},
+            {"id": 36, "layer": 22, "tracks": 26, "deltaMil": 1.187278},
+            {"id": 37, "layer": 22, "tracks": 17, "deltaMil": -4.14796},
+            {"id": 38, "layer": 22, "tracks": 37, "deltaMil": 1.74699},
+            {"id": 39, "layer": 22, "tracks": 17, "deltaMil": -1.458079}
+          ]
+        },
+        {
+          "group": "A/5",
+          "targetMil": 1993.71944,
+          "spreadMil": 4.417716,
+          "items": [
+            {"id": 40, "layer": 22, "tracks": 95, "deltaMil": -3.747233},
+            {"id": 41, "layer": 22, "tracks": 59, "deltaMil": -1.512901},
+            {"id": 42, "layer": 22, "tracks": 63, "deltaMil": -3.083864},
+            {"id": 43, "layer": 22, "tracks": 33, "deltaMil": 0.528816},
+            {"id": 44, "layer": 22, "tracks": 27, "deltaMil": -0.668186},
+            {"id": 45, "layer": 22, "tracks": 40, "deltaMil": 0.670483},
+            {"id": 46, "layer": 22, "tracks": 23, "deltaMil": 0.177597},
+            {"id": 47, "layer": 22, "tracks": 34, "deltaMil": 0.138145}
+          ]
+        },
+        {
+          "group": "A/6",
+          "targetMil": 2402.802217,
+          "spreadMil": 1.590909,
+          "items": [
+            {"id": 48, "layer": 22, "tracks": 43, "deltaMil": 0.082543},
+            {"id": 49, "layer": 22, "tracks": 43, "deltaMil": -0.557695},
+            {"id": 50, "layer": 22, "tracks": 42, "deltaMil": -1.145415},
+            {"id": 51, "layer": 22, "tracks": 49, "deltaMil": -1.108174},
+            {"id": 52, "layer": 22, "tracks": 33, "deltaMil": 0.445494},
+            {"id": 53, "layer": 22, "tracks": 21, "deltaMil": 0.05719},
+            {"id": 54, "layer": 22, "tracks": 28, "deltaMil": -0.694795},
+            {"id": 55, "layer": 22, "tracks": 32, "deltaMil": -0.26338}
+          ]
+        },
+        {
+          "group": "A/7",
+          "targetMil": 2888.674512,
+          "spreadMil": 2.065407,
+          "items": [
+            {"id": 56, "layer": 22, "tracks": 55, "deltaMil": 0.065465},
+            {"id": 57, "layer": 22, "tracks": 43, "deltaMil": 0.28027},
+            {"id": 58, "layer": 22, "tracks": 56, "deltaMil": -1.206072},
+            {"id": 59, "layer": 22, "tracks": 47, "deltaMil": 0.398004},
+            {"id": 60, "layer": 22, "tracks": 23, "deltaMil": 0.3608},
+            {"id": 61, "layer": 22, "tracks": 28, "deltaMil": 0.859335},
+            {"id": 62, "layer": 22, "tracks": 40, "deltaMil": 0.720078},
+            {"id": 63, "layer": 22, "tracks": 61, "deltaMil": -0.81727}
+          ]
+        }
+      ]
+    },
+    {
+      "geometry": "4bba9c78320c63bc73216ffe1b349b563dd106c53f8e0179910b21cf359a9031",
+      "channel": "B",
+      "layer": 20,
+      "widthMil": 4.9,
+      "tracks": 3588,
+      "viaPads": 22,
+      "forks": 1,
+      "tails": 2,
+      "ratlines": [
+        64,
+        0,
+        0,
+        0
+      ],
+      "drc": [
+        1191,
+        1063,
+        1063,
+        1063
+      ],
+      "unchanged": 96,
+      "spreadMil": 5.35917,
+      "maxDeviationMil": 4.638842,
+      "gaps": {
+        "toExistingMil": 4,
+        "betweenMil": 4
+      },
+      "center": {
+        "lengthMil": 195516.427553,
+        "confirmedMil": 187481.889907,
+        "terminalMil": 2561.437191,
+        "interiorMil": 5473.10045,
+        "interiorCount": 352,
+        "affected": 64,
+        "largest": {
+          "net": "M_DATA_B1",
+          "mil": 30.729305
+        }
+      },
+      "full": {
+        "lengthMil": 195516.427553,
+        "confirmedMil": 167777.60346,
+        "terminalMil": 3818.544977,
+        "interiorMil": 23920.279112,
+        "interiorCount": 538,
+        "affected": 64,
+        "largest": {
+          "net": "M_DATA_B14",
+          "mil": 111.204992
+        }
+      },
+      "groups": [
+        {
+          "group": "B/0",
+          "targetMil": 3760.204429,
+          "spreadMil": 1.973879,
+          "items": [
+            {"id": 0, "layer": 20, "tracks": 72, "deltaMil": -1.023898},
+            {"id": 1, "layer": 20, "tracks": 30, "deltaMil": -0.237458},
+            {"id": 2, "layer": 20, "tracks": 44, "deltaMil": -0.462707},
+            {"id": 3, "layer": 20, "tracks": 38, "deltaMil": -0.105218},
+            {"id": 4, "layer": 20, "tracks": 75, "deltaMil": 0.949981},
+            {"id": 5, "layer": 20, "tracks": 57, "deltaMil": -0.447075},
+            {"id": 6, "layer": 20, "tracks": 97, "deltaMil": -0.715582},
+            {"id": 7, "layer": 20, "tracks": 59, "deltaMil": -0.007552}
+          ]
+        },
+        {
+          "group": "B/1",
+          "targetMil": 3289.514801,
+          "spreadMil": 1.588817,
+          "items": [
+            {"id": 8, "layer": 20, "tracks": 67, "deltaMil": 0.194616},
+            {"id": 9, "layer": 20, "tracks": 41, "deltaMil": 0.882581},
+            {"id": 10, "layer": 20, "tracks": 55, "deltaMil": -0.199017},
+            {"id": 11, "layer": 20, "tracks": 48, "deltaMil": -0.538591},
+            {"id": 12, "layer": 20, "tracks": 82, "deltaMil": 1.050226},
+            {"id": 13, "layer": 20, "tracks": 48, "deltaMil": 0.867852},
+            {"id": 14, "layer": 22, "tracks": 42, "deltaMil": 0.479934},
+            {"id": 15, "layer": 20, "tracks": 73, "deltaMil": 0.820742}
+          ]
+        },
+        {
+          "group": "B/2",
+          "targetMil": 2702.9693,
+          "spreadMil": 2.58671,
+          "items": [
+            {"id": 16, "layer": 20, "tracks": 69, "deltaMil": -1.862888},
+            {"id": 17, "layer": 20, "tracks": 51, "deltaMil": 0.60743},
+            {"id": 18, "layer": 20, "tracks": 43, "deltaMil": 0.344377},
+            {"id": 19, "layer": 20, "tracks": 56, "deltaMil": 0.222401},
+            {"id": 20, "layer": 20, "tracks": 51, "deltaMil": 0.723822},
+            {"id": 21, "layer": 20, "tracks": 89, "deltaMil": -0.503238},
+            {"id": 22, "layer": 20, "tracks": 78, "deltaMil": -1.747419},
+            {"id": 23, "layer": 20, "tracks": 70, "deltaMil": -0.08358}
+          ]
+        },
+        {
+          "group": "B/3",
+          "targetMil": 2504.612154,
+          "spreadMil": 1.863665,
+          "items": [
+            {"id": 24, "layer": 20, "tracks": 50, "deltaMil": 0.24599},
+            {"id": 25, "layer": 20, "tracks": 52, "deltaMil": -0.609349},
+            {"id": 26, "layer": 20, "tracks": 34, "deltaMil": 0.322884},
+            {"id": 27, "layer": 20, "tracks": 42, "deltaMil": 0.283883},
+            {"id": 28, "layer": 20, "tracks": 41, "deltaMil": -0.654525},
+            {"id": 29, "layer": 20, "tracks": 44, "deltaMil": -0.346199},
+            {"id": 30, "layer": 20, "tracks": 45, "deltaMil": 1.20914},
+            {"id": 31, "layer": 20, "tracks": 38, "deltaMil": -0.067076}
+          ]
+        },
+        {
+          "group": "B/4",
+          "targetMil": 2491.144404,
+          "spreadMil": 1.871818,
+          "items": [
+            {"id": 32, "layer": 20, "tracks": 45, "deltaMil": 0.149649},
+            {"id": 33, "layer": 20, "tracks": 85, "deltaMil": -0.202555},
+            {"id": 34, "layer": 20, "tracks": 46, "deltaMil": -0.001971},
+            {"id": 35, "layer": 20, "tracks": 47, "deltaMil": 0.296669},
+            {"id": 36, "layer": 20, "tracks": 32, "deltaMil": -0.932028},
+            {"id": 37, "layer": 20, "tracks": 59, "deltaMil": -0.717274},
+            {"id": 38, "layer": 20, "tracks": 42, "deltaMil": 0.93979},
+            {"id": 39, "layer": 20, "tracks": 33, "deltaMil": -0.5399}
+          ]
+        },
+        {
+          "group": "B/5",
+          "targetMil": 2846.02067,
+          "spreadMil": 3.845671,
+          "items": [
+            {"id": 40, "layer": 20, "tracks": 73, "deltaMil": -2.540221},
+            {"id": 41, "layer": 20, "tracks": 47, "deltaMil": -1.592086},
+            {"id": 42, "layer": 20, "tracks": 54, "deltaMil": 0.679819},
+            {"id": 43, "layer": 20, "tracks": 47, "deltaMil": 0.790472},
+            {"id": 44, "layer": 20, "tracks": 51, "deltaMil": -0.635134},
+            {"id": 45, "layer": 20, "tracks": 39, "deltaMil": -0.927209},
+            {"id": 46, "layer": 20, "tracks": 60, "deltaMil": 1.30545},
+            {"id": 47, "layer": 20, "tracks": 98, "deltaMil": -2.030329}
+          ]
+        },
+        {
+          "group": "B/6",
+          "targetMil": 3125.10928,
+          "spreadMil": 2.101133,
+          "items": [
+            {"id": 48, "layer": 20, "tracks": 64, "deltaMil": 0.36992},
+            {"id": 49, "layer": 20, "tracks": 60, "deltaMil": 0.003204},
+            {"id": 50, "layer": 20, "tracks": 54, "deltaMil": -0.277568},
+            {"id": 51, "layer": 20, "tracks": 47, "deltaMil": 0.667937},
+            {"id": 52, "layer": 20, "tracks": 42, "deltaMil": -1.433196},
+            {"id": 53, "layer": 20, "tracks": 44, "deltaMil": -0.32966},
+            {"id": 54, "layer": 20, "tracks": 44, "deltaMil": -1.362572},
+            {"id": 55, "layer": 20, "tracks": 45, "deltaMil": 0.589153}
+          ]
+        },
+        {
+          "group": "B/7",
+          "targetMil": 3846.248627,
+          "spreadMil": 5.35917,
+          "items": [
+            {"id": 56, "layer": 20, "tracks": 60, "deltaMil": -4.638842},
+            {"id": 57, "layer": 20, "tracks": 75, "deltaMil": -0.368524},
+            {"id": 58, "layer": 20, "tracks": 68, "deltaMil": -0.315844},
+            {"id": 59, "layer": 20, "tracks": 80, "deltaMil": -0.956735},
+            {"id": 60, "layer": 20, "tracks": 46, "deltaMil": -3.500967},
+            {"id": 61, "layer": 20, "tracks": 86, "deltaMil": 0.720328},
+            {"id": 62, "layer": 20, "tracks": 85, "deltaMil": 0.497551},
+            {"id": 63, "layer": 20, "tracks": 49, "deltaMil": -0.03347}
+          ]
+        }
+      ]
+    }
+  ]
+}

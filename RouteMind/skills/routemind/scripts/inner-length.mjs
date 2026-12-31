@@ -2,6 +2,7 @@
 // but never becomes a new route or a failure of the new-route budget.
 import {checkRoster} from './inner-scattered.mjs'
 import {channelTable} from './inner-targets.mjs'
+import {checkLayerRecord} from './inner-directions.mjs'
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const round=n=>+n.toFixed(6)
 const unique=(a,msg)=>check(a.every(x=>typeof x==='string'&&x.length>0)&&new Set(a).size===a.length,msg)
@@ -10,6 +11,7 @@ const sameSet=(a,b)=>a.length===b.length&&a.every(n=>b.includes(n))
 export function innerLengths(v,paths=v.jobs){
  const partial=v.partial,groups=v.groups??[v],fixed=partial?.retained??[]
  const supplied=v.targets!==undefined
+ if(v.targets?.corridors||v.routingLayers!==undefined)checkLayerRecord(v)
  if(supplied){
   check(!partial&&v.groups&&paths?.length===64,'全通道必须一次核对八个完整数据组')
   channelTable(v.targets,v.source,groups.map(t=>t.group))

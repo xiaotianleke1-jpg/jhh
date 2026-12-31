@@ -43,7 +43,7 @@ button,input{font:inherit;color:inherit}button{border:1px solid #c9d7d1;padding:
 <section>
 <div class="cap"><h2 id="net"></h2><div class="buttons"><button id="all">全局</button><button id="wire">整条线</button><button id="spot">查看局部</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button></div></div>
 <div class="scene"><canvas id="view" aria-label="信号走线投影到相邻铺铜层，橙色标出中途待查部分"></canvas><div id="scale" class="scale"></div><div id="xy" class="xy"></div></div>
-<div class="legend"><span><i style="--c:#3d8473"></i>铺铜</span><span><i style="--c:#1986b4"></i>所选线</span><span><i style="--c:#ef9a26"></i>中途待查</span><span><i style="--c:#a8b7bc"></i>两端待查</span><label><input id="other" type="checkbox"> 其他数据线</label><label><input id="plane" type="checkbox" checked> 铺铜图层</label></div>
+<div class="legend"><span><i style="--c:#3d8473"></i>铺铜</span><span><i style="--c:#1986b4"></i>所选线</span><span><i style="--c:#ef9a26"></i>中途待查</span><span><i style="--c:#a8b7bc"></i>两端待查</span><label><input id="other" type="checkbox"> 同层其他数据线</label><label><input id="plane" type="checkbox" checked> 铺铜图层</label></div>
 <div class="below"><div aria-live="polite"><h3 id="which"></h3><p id="point"></p><p class="sub" id="wireTotal"></p></div>
 <div class="buttons"><button id="prev">上一处</button><button id="next">下一处</button></div></div>
 </section>
@@ -63,6 +63,10 @@ const data=/*DATA*/,m=data.metrics,pic=data.picture
 const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v
 const fmt=(x,d=2)=>x.toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d})
 const c=$('view'),ctx=c.getContext('2d',{alpha:false})
+const routes=m.routes??[{layer:m.layer,physical:m.physical.route,nets:m.nets,tracks:m.tracks}]
+const width=t=>t.widthMil??m.widthMil
+const routeName=t=>'L'+routes.find(r=>r.layer===(t.layer??m.layer)).physical
+const label=t=>m.routes?routeName(t)+' · '+t.net:t.net
 let mode='center',selected,gaps=[],pos=0,view,scale=1,cx=0,cy=0
 const line=path=>{
  const p=new Path2D()
@@ -99,15 +103,15 @@ function paint(){
   if(mode==='center')for(const [w,p] of strokes)draw(p,'#276354',w)
  }
  ctx.fillStyle='#07191f';ctx.fill(holes)
- if($('other').checked)for(const t of data.rows)if(t!==selected)draw(t.line,'#b5e3dd66',Math.max(.7/scale,m.widthMil))
- draw(selected.line,'#091f29c9',Math.max(5/scale,m.widthMil+2/scale))
- draw(selected.line,'#78dcff',Math.max(2.5/scale,m.widthMil))
+ if($('other').checked)for(const t of data.rows)if(t!==selected&&t.layer===selected.layer)draw(t.line,'#b5e3dd66',Math.max(.7/scale,width(t)))
+ draw(selected.line,'#091f29c9',Math.max(5/scale,width(selected)+2/scale))
+ draw(selected.line,'#78dcff',Math.max(2.5/scale,width(selected)))
  for(const q of selected[mode].ranges){
   const active=q===gaps[pos]
   const color=q.terminal?'#b1c9ce':active?'#ffb22e':'#ff943c'
-  draw(interval(selected.path,q.startMil,q.endMil),color,Math.max(4/scale,m.widthMil))
+  draw(interval(selected.path,q.startMil,q.endMil),color,Math.max(4/scale,width(selected)))
   if(active){
-   const p=new Path2D();p.arc(...q.at,Math.max(15/scale,m.widthMil*1.7),0,Math.PI*2)
+   const p=new Path2D();p.arc(...q.at,Math.max(15/scale,width(selected)*1.7),0,Math.PI*2)
    draw(p,'#ffcf72',1.8/scale)
   }
  }
@@ -153,7 +157,7 @@ function move(i){
 }
 function choose(t){
  selected=t
- put('net',t.net)
+ put('net',label(t)+(m.widthsMil?' · '+width(t)+' mil':''))
  const s=t[mode]
  put('wireTotal','新线 '+fmt(s.lengthMil)+' mil　中途待查 '+fmt(s.interiorMil)+' mil　两端待查 '+fmt(s.terminalMil)+' mil')
  gaps=s.ranges.filter(q=>!q.terminal).sort((a,b)=>b.spanMil-a.spanMil)
@@ -170,7 +174,7 @@ function list(){
  $('nets').replaceChildren();$('empty').hidden=!!rows.length
  for(const t of rows){
   const b=document.createElement('button'),v=document.createElement('span')
-  b.type='button';b.textContent=t.net;b.dataset.net=t.net
+  b.type='button';b.textContent=label(t);b.dataset.net=t.net
   b.setAttribute('aria-pressed',String(selected===t))
   v.textContent=t[mode].interiorMil>0?fmt(t[mode].longestInteriorMil,3):'—'
   b.append(v);b.onclick=()=>choose(t)
@@ -186,7 +190,7 @@ function change(id){
   put('gain','保留长度和最小间距，调整 '+changed+' 条线，共平移 '+slides+' 次。中途待查从 '+old.interiorCount+' 处减至 '+stats.interiorCount+' 处，总长从 '+fmt(old.interiorMil)+' 降至 '+fmt(stats.interiorMil)+' mil。')
  }
  for(const k of ['center','full'])$(k).setAttribute('aria-pressed',String(mode===k))
- put('method',mode==='center'?'沿中心线核对相邻层的铺铜填充和描边，未判定每处铜的网络。':'检查整条 '+m.widthMil+' mil 线宽下方是否落在有 GND 过孔佐证的铜区内部，仅统计填充。')
+ put('method',mode==='center'?'沿中心线核对相邻层的铺铜填充和描边，未判定每处铜的网络。':'按 '+(m.widthsMil??[m.widthMil]).join(' 或 ')+' mil 实际线宽检查整条走线在相邻层的投影是否落在有 GND 过孔佐证的铜区内部，仅统计填充。')
  put('affected',stats.affected);put('total','/ '+m.nets+' 条')
  put('count',stats.interiorCount);put('sum',fmt(stats.interiorMil,2));put('longest',fmt(stats.largest?.mil??0,3))
  put('methodNote','本模式累计检查 '+fmt(stats.lengthMil)+' mil，其中投影可确认 '+fmt(stats.confirmedMil)+' mil。接触两端的待查区间合计 '+fmt(stats.terminalMil)+' mil。原始光绘中有 '+m.regions+' 个填充区，'+m.groundRegions+' 个区域内合计核实 '+m.witnesses+' 个 GND 过孔位置。已消除 '+m.retraced+' 对往返描绘的重合边。')
@@ -209,9 +213,9 @@ $('other').onchange=$('plane').onchange=paint
 $('search').oninput=list
 $('search').onkeydown=e=>{if(e.key==='Enter')$('nets').firstElementChild?.click()}
 c.onpointermove=e=>put('xy','X '+((e.offsetX-cx)/scale).toFixed(2)+'  Y '+((cy-e.offsetY)/scale).toFixed(2))
-put('title','L'+m.physical.route+' 走线与 L'+m.physical.reference+' 铺铜')
+put('title',routes.map(t=>'L'+t.physical).join('、')+' 走线与 L'+m.physical.reference+' 铺铜')
 put('meta','独立重开后的 '+m.layers+' 层板　·　'+m.nets+' 条内存数据线　·　'+m.tracks+' 段新增走线')
-put('origin','物理层 L'+m.physical.route+'、L'+m.physical.reference+' 分别对应嘉立创层 ID '+m.layer+'、'+m.reference+'。重开板图 SHA-256  '+m.board+'　相邻层光绘 SHA-256  '+m.plot)
+put('origin',routes.map(t=>'L'+t.physical+'（ID '+t.layer+'）有 '+t.nets+' 条线，共 '+t.tracks+' 段').join('，')+'。参考铜层 L'+m.physical.reference+'（ID '+m.reference+'）。重开板图 SHA-256  '+m.board+'　相邻层光绘 SHA-256  '+m.plot)
 change('center')
 new ResizeObserver(paint).observe(c)
 </script>

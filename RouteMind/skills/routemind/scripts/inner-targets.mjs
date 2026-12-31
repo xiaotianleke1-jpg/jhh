@@ -1,6 +1,7 @@
 // Once an entire channel is open there are no longer four independent
 // reference bytes. Accept only an explicit, board-bound length table.
 import {isDeepStrictEqual as equal} from 'node:util'
+import {checkCorridors} from './inner-directions.mjs'
 const check=(ok,message)=>{if(!ok)throw Error(message)}
 const round=n=>+n.toFixed(6)
 export const groupName=lane=>lane.channel+'/'+lane.index
@@ -15,6 +16,10 @@ export function channelTable(table,source,groups){
   return {group,targetMil}
  })
  const canonical={source,unit:'mil',basis:'specified-planar',entries}
+ if(table?.corridors!==undefined){
+  checkCorridors(table.corridors)
+  canonical.corridors=structuredClone(table.corridors)
+ }
  check(equal(table,canonical),'指定平面长度表与当前板图、单位或组别不符')
  return canonical
 }

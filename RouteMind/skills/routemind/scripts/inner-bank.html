@@ -32,12 +32,21 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 #coords{font:16px/1.6 Consolas,monospace;min-width:0;width:min(100%,370px);padding:6px 10px;border:1px solid #87a4ad;border-radius:6px}
 #coords[aria-invalid=true]{border-color:#b04225}#bounds{font-size:14px;color:#396075}
 #requestText{display:block;width:100%;resize:vertical;font:14px/1.5 Consolas,monospace;color:#153446;background:#f5f8fa;border:1px solid #b5ccd3;padding:10px}
-#requestHelp{overflow-wrap:anywhere}
+#requestHelp,#routingNote,#guideReview{overflow-wrap:anywhere}
+#routingBar{padding:10px 12px;background:#e8f5f3;border-radius:9px;margin-bottom:12px}
+#routingBar [role=group]{margin-top:0}
+#routingNote{font-size:14px;color:#164d4b;margin-bottom:0}
+#corridorReview{padding:10px;background:#fff3df;border-radius:8px;margin:10px 0}
+#corridorReview button{max-width:100%;margin-top:4px}
+#corridorReview code{overflow-wrap:anywhere}
 #stats div,#view>div{min-width:0;overflow-wrap:anywhere}canvas{cursor:pointer}
 @media(max-width:850px){main{padding:9px}#view{grid-template-columns:1fr}#stats{grid-template-columns:1fr 1fr}#nets{grid-template-columns:repeat(2,1fr)}#nets button{display:block;font-size:13px}#nets span{display:block}}
 </style>
 <main><header><small>jhh　/　内存数据线　 ·　HOLD</small><h1 id="title"></h1><p id="result"></p><div id="stats"></div><p id="warning"></p></header>
 <section><div id="view"><div>
+<div id="routingBar" hidden>
+<div class="row" id="routingOptions" role="group" aria-label="选择内层"></div>
+<p id="routingNote" aria-live="polite"></p></div>
 <canvas id="board" aria-label="内存各组内层走线、选通信号、原有线和过孔"></canvas>
 <div class="row"><button id="all">查看整组</button><button id="zoom">放大所选</button><button id="prev">上一段</button><button id="next">下一段</button><button id="compareLengths" aria-controls="lengths">对照八条线的长度</button></div>
 <div id="boundaries" class="row" aria-label="定位组间最近走线"></div>
@@ -70,6 +79,12 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 </form>
 <div id="zones"></div><p id="hint" role="status"></p>
 <button id="seeImpact" type="button" hidden aria-controls="zoneImpact">查看避让影响</button>
+<div id="corridorReview" hidden>
+<p id="guideReview"></p>
+<button id="saveGuide" type="button">保存当前约束供重新试算</button>
+<p>避让框对所有布线层生效。修改后，使用 <code>--length-targets jhh-corridors.json</code> 重新生成预览，核对结果后再导出试布请求。</p>
+<label><input id="guideConfirm" type="checkbox"> 已核对分组、过孔出口、插槽入口及各网络所在层。理解换层需要重新检查回流路径、阻抗和传播延时。</label>
+</div>
 <label><input id="fixed" type="checkbox"> 已对照图纸确认全部所列组的引脚、通道标识和锁定原因，允许在副本中接到现有过孔。</label>
 <label><input id="timing" type="checkbox"> 已核对选通极性和长度依据，理解平面长度不能代替时序验证。</label>
 <label id="subsetLabel" hidden><input id="subsetConfirm" type="checkbox"> <span id="subsetText"></span></label>
@@ -88,6 +103,9 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 </main>
 <script>
 const d=/*DATA*/,job=d.jobs,verified=!!d.isolatedSha256
+const guided=d.targets?.corridors,routeLayers=d.routingLayers||[]
+const routeLayer=t=>t?.layer??d.layer
+let visibleLayer=d.layer
 const blockedAnchors=/*ANCHORS*/
 const pickInnerSegment=/*PICK*/
 const readInnerBox=/*BOX*/
@@ -141,14 +159,37 @@ put('obstacles',(d.mounts?.length?'核对了 '+d.mounts.length+' 个异形通孔
  (d.contours?.length?'橙色标出 '+d.contours.length+' 个内层避让轮廓（'+[...new Set(d.contours.map(t=>t.kind))].join('、')+'），新线铜边至少避开 '+d.contours[0].clearanceMil+' mil。':''))
 const canvas=$('board'),ctx=canvas.getContext('2d'),zones=d.avoid.slice()
 let selected=-1,focus=false,part=0,box=d.box,drawing=false,start=null,preview=null,project,back,pointOfInterest
+$('routingBar').hidden=!routeLayers.length
+$('corridorReview').hidden=!guided
+if(guided){
+ const changes=job.filter(t=>t.layer!==undefined).map(t=>t.net+' → 内层 ID '+t.layer)
+ put('guideReview','本次试算使用 '+guided.steps.length+' 个工程约束步骤。'+
+  (changes.length?'指定备用层的网络为 '+changes.join('，')+'。':'未指定备用层。')+'请求将绑定当前候选方案。')
+}
+for(const row of routeLayers){
+ const b=document.createElement('button')
+ b.type='button'
+ b.textContent='内层 ID '+row.layer+' · '+row.nets+' 根线'
+ b.onclick=()=>{
+  if(start||preview)return
+  visibleLayer=row.layer
+  const ids=job.flatMap((t,i)=>routeLayer(t)===visibleLayer?[i]:[])
+  selected=ids.length===1?ids[0]:-1
+  active=selected===-1?null:groupOf(job[selected])
+  focus=false;part=0;pointOfInterest=null;boundary=null;zoneIndex=-1
+  paint()
+ }
+ $('routingOptions').append(b)
+}
 put('title',d.group+'　'+d.from+' → '+d.to+(verified?' · 复检记录':' · 试算预览'))
 put('result',verified?'独立重开后飞线 '+d.ratlines[0]+' → '+d.ratlines.at(-1)+'，PCB 报错 '+d.drc[0]+' → '+d.drc.at(-1)+'。保留 '+d.formatErrors+' 项格式错误，单独统计。':'尚未重铺或原生复检。可点击网名核对整条路径。')
-for(const [key,val] of [['内层 ID / 线宽',d.layer+' / '+d.widthMil+' mil'],d.groups?['字节组 / 数据线',groups.length+' / '+job.length]:['目标长度 · mil',fmt(d.timing.targetMil)],[d.groups?'最大组内极差 · mil':d.partial?'含保留线的极差 · mil':'组内极差 · mil',fmt(d.spreadMil)],['线段 / 新过孔',d.lines+' / 0']]){
+for(const [key,val] of [['内层 ID / 线宽',(routeLayers.length?routeLayers.map(t=>t.layer).join(' + '):d.layer)+' / '+d.widthMil+' mil'],d.groups?['字节组 / 数据线',groups.length+' / '+job.length]:['目标长度 · mil',fmt(d.timing.targetMil)],[d.groups?'最大组内极差 · mil':d.partial?'含保留线的极差 · mil':'组内极差 · mil',fmt(d.spreadMil)],['线段 / 新过孔',d.lines+' / 0']]){
  const e=document.createElement('div'),b=document.createElement('b');e.textContent=key;b.textContent=val;e.append(b);$('stats').append(e)
 }
 put('bounds','窗口范围　X '+d.box[0]+' 至 '+d.box[2]+'，Y '+d.box[1]+' 至 '+d.box[3]+' mil')
 put('warning',(d.risk.channel?'器件存在通道标识差异。':'')+(d.risk.reversedStrobe?'选通对正负标志与网名后缀相反，保留原设置。':'')+(d.risk.locked?'原有锁定图元均保留。':'')+'须核实引脚对应、信号回流、耦合、阻抗和时序。此副本不能直接投产。')
 put('basis',groups.map(g=>d.targets?g.group+' 指定平面目标 '+fmt(g.timing.targetMil)+' mil，选通对平均 '+fmt(g.timing.strobeMil)+' mil，组内极差 '+fmt(g.spreadMil)+' mil。':g.group+' 以 '+g.strobe.name+' 的平均平面长度 '+fmt(g.timing.strobeMil)+' mil 为参考。同通道 '+g.timing.peers.length+' 组数据线相对选通的长度差中位数为 '+fmt(g.timing.offsetMil)+' mil，目标 '+fmt(g.timing.targetMil)+' mil，组内极差 '+fmt(g.spreadMil)+' mil。').join('\n')+'\n各组独立计算，试算容差 ±'+d.toleranceMil+' mil。未计入过孔、封装或介质传播延时。')
+if(guided)$('basis').append('\n'+$('guideReview').textContent+' 分组单独试算后，按铜层联合检查。相同平面长度不能保证各层传播延时一致。')
 if(d.reference){
  const q=d.reference
  $('basis').append('\n按相邻 L'+q.physical.reference+' 铺铜位置，对 '+q.changed+' 条线做了 '+q.steps.length+' 次等长平移。中心线中途待查总长从 '+fmt(q.before.center.interiorMil)+' 降至 '+fmt(q.after.center.interiorMil)+' mil。此图只绘制走线，需在复检后查看相邻层投影。')
@@ -169,7 +210,10 @@ if(d.groups)for(const g of [...groups,null]){
   b.title=g.group+' '+assignment(part)
   b.setAttribute('aria-label',b.title)
  }
- b.onclick=()=>{active=g;selected=-1;peer=undefined;focus=false;part=0;boundary=null;zoneIndex=-1;paint()}
+ b.onclick=()=>{
+  if(g&&!job.some(t=>groupOf(t)===g&&routeLayer(t)===visibleLayer))visibleLayer=d.layer
+  active=g;selected=-1;peer=undefined;focus=false;part=0;boundary=null;zoneIndex=-1;paint()
+ }
  $('groups').append(b)
 }
 for(const entry of d.boundaries||[]){
@@ -211,6 +255,13 @@ $('compareLengths').onclick=()=>{
 $('lengths').ontoggle=()=>{if($('lengths').open)matchLength()}
 function paint(){
  const t=job[selected],zoom=focus&&t
+ if(t||boundary)visibleLayer=routeLayer(t||boundary)
+ for(const [i,b] of [...$('routingOptions').children].entries())b.setAttribute('aria-pressed',String(routeLayers[i].layer===visibleLayer))
+ if(routeLayers.length){
+  const row=routeLayers.find(v=>v.layer===visibleLayer),g=row.gaps
+  put('routingNote','当前显示 ID '+visibleLayer+' 的 '+row.lines+' 段新线。距原有铜最小 '+fmt(g.toExistingMil)+' mil。'+
+    (g.betweenMil==null?'本层只新增一根线。':'本层新线间最小 '+fmt(g.betweenMil)+' mil。')+'点其他层的网名可自动切层。')
+ }
  const hit=inspection&&focus&&pointOfInterest===inspection.center&&
   (inspection.retained?!t&&peer===inspection.net:t?.net===inspection.net&&part===inspection.part)?inspection:null
  const tag=t?.path[part],origin=pointOfInterest||tag
@@ -233,16 +284,25 @@ function paint(){
  ctx.lineCap='round';ctx.lineJoin='round'
  const path=(pts,color,size)=>{ctx.strokeStyle=color;ctx.lineWidth=Math.max(size*k,1);ctx.beginPath();ctx.moveTo(...project(pts[0]));for(const p of pts.slice(1))ctx.lineTo(...project(p));ctx.stroke()}
  const disc=(p,size,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(...project(p),k*size/2,0,Math.PI*2);ctx.fill()}
- for(const [a,b,c,f,r,g,n] of d.context){
+ for(const [a,b,c,f,r,g,n,id] of d.context){
+  if(id!==undefined&&id!==visibleLayer)continue
   const marked=peer&&n===peer
   if(a===c&&b===f){disc([a,b],r,marked?'#ffda6e':'#405869');disc([a,b],r*.46,'#0a2131')}
   else path([[a,b],[c,f]],marked?'#ffda6e':g?'#ccdfe4':n?'#628798':'#354e60',r)
  }
  for(const v of d.contours||[]){
+  if(v.layer!==undefined&&v.layer!==visibleLayer)continue
   path(v.path,'#fbb057',1.4)
   ctx.fillStyle='rgba(251,176,87,.24)';ctx.fill()
  }
  for(const [i,q] of job.entries()){
+  if(routeLayer(q)!==visibleLayer){
+   // The old, plated endpoints are present on both layers.
+   for(const [p,size] of [[q.path[0],q.viaDiameter],[q.path.at(-1),q.padDiameter]]){
+    disc(p,size,'#405869');disc(p,size*.44,'#0a2131')
+   }
+   continue
+  }
   const muted=boundary?!boundary.nets.includes(q.net):active&&groupOf(q)!==active
   ctx.globalAlpha=muted?.14:t&&i!==selected?.22:1
   path(q.path,colors[i],d.widthMil)
@@ -286,9 +346,10 @@ function paint(){
    ctx.fillStyle='#ffda6e';ctx.textBaseline='middle';ctx.fillText(label,tx,ty);ctx.restore()
   }
  }
- put('location',t?t.net+'　第 '+(part+1)+' / '+(t.path.length-1)+' 段　'+tag.join(', ')+' → '+t.path[part+1].join(', ')+' mil':'内层 ID '+d.layer+'　·　点击亮色走线选中最近一段，或点网名高亮，再放大查看细节。')
- put('current',active?active.strobe.name+' · 目标 '+fmt(active.timing.targetMil)+' mil · 极差 '+fmt(active.spreadMil)+' mil':d.groups?'显示全部网络，避让区对所有组生效。':d.partial?'本次补线 · '+job.length+' / 8':'')
+ put('location',t?t.net+'　第 '+(part+1)+' / '+(t.path.length-1)+' 段　'+tag.join(', ')+' → '+t.path[part+1].join(', ')+' mil':'内层 ID '+visibleLayer+'　·　点击亮色走线选中最近一段，或点网名高亮，再放大查看细节。')
+ put('current',active?active.strobe.name+' · 目标 '+fmt(active.timing.targetMil)+' mil · 极差 '+fmt(active.spreadMil)+' mil':d.groups?routeLayers.length?'列表含全部网络，图中仅绘制当前层。':'显示全部网络，避让区对所有组生效。':d.partial?'本次补线 · '+job.length+' / 8':'')
  put('pin',t?t.net+' · '+groupOf(t).group+'　'+t.source+' → '+t.via+' → '+t.dest+'。'+(t.path.length-1)+' 段，补长弯 '+t.jogs+' 处。与本组目标相差 '+fmt(t.lengthMil-groupOf(t).timing.targetMil)+' mil。':(d.partial?'本次新线':'各线')+'相对本组目标的最大绝对偏差为 '+fmt(Math.max(...job.map(q=>Math.abs(q.lengthMil-groupOf(q).timing.targetMil))))+' mil。组内极差取最长线减最短线。')
+ if(t&&routeLayers.length)$('pin').prepend('内层 ID '+visibleLayer+' · ')
  if(t&&widths.has(t.net))$('pin').append(' '+widthText(widths.get(t.net))+'。')
  if(boundary){
   put('location',boundary.nets.map((n,i)=>n+' 第 '+(boundary.parts[i]+1)+' 段').join(' 与 ')+'，铜边净距 '+fmt(boundary.gapMil)+' mil。白线连接两条走线的中心线。')
@@ -325,14 +386,14 @@ function paint(){
 }
 for(const [i,j] of job.entries()){
  const e=document.createElement('button'),name=document.createElement('span')
- name.textContent=j.net;e.style.setProperty('--color',colors[i]);e.append(name,document.createTextNode(fmt(j.lengthMil)))
+ name.textContent=j.net+(routeLayers.length?' · ID '+routeLayer(j):'');e.style.setProperty('--color',colors[i]);e.append(name,document.createTextNode(fmt(j.lengthMil)))
  if(prior.has(j.net))e.dataset.change='yes'
  e.onclick=()=>{selected=i;peer=undefined;part=0;focus=false;boundary=null;zoneIndex=-1;pointOfInterest=null;paint()};$('nets').append(e)
 }
 $('all').onclick=()=>{selected=-1;peer=undefined;focus=false;boundary=null;zoneIndex=-1;paint()};$('zoom').onclick=()=>{focus=true;zoneIndex=-1;paint()}
 $('prev').onclick=()=>{part--;zoneIndex=-1;pointOfInterest=null;paint()};$('next').onclick=()=>{part++;zoneIndex=-1;pointOfInterest=null;paint()}
 function disarm(){
- $('fixed').checked=$('timing').checked=$('widthConfirm').checked=$('padViaConfirm').checked=$('tailConfirm').checked=$('refConfirm').checked=$('subsetConfirm').checked=false
+ $('guideConfirm').checked=$('fixed').checked=$('timing').checked=$('widthConfirm').checked=$('padViaConfirm').checked=$('tailConfirm').checked=$('refConfirm').checked=$('subsetConfirm').checked=false
  lockExport(true)
 }
 const gapLabel=t=>t.gapMil<=0?'铜线与框相交或相切':'铜边净距 '+fmt(t.gapMil)+' mil'
@@ -386,6 +447,8 @@ function reset(){
  $('comparison').hidden=!d.review||changed
  if(changed){$('overlay').checked=false;zoneIndex=-1}
  const conflicts=blocked()
+ $('guideConfirm').disabled=!!guided&&changed
+ if(guided)put('guideReview',$('guideReview').textContent.split(' 请先保存')[0]+(changed?' 请先保存新约束并重新试算。':''))
  updateImpact()
  put('hint',conflicts.length?'避让框过于靠近固定端点 '+conflicts.join('、')+'。请撤回并重新框选。':changed?'避让区已修改，需重新计算。':'')
  paint()
@@ -396,7 +459,9 @@ canvas.onclick=e=>{
  if(drawing||start||preview)return
  const r=canvas.getBoundingClientRect()
  const unit=Math.max((box[2]-box[0])/r.width,(box[3]-box[1])/r.height)/.95
- const hit=pickInnerSegment(job,back(e,false),Math.max(6*unit,d.widthMil/2),boundary?.nets??active?.nets)
+ const filter=boundary?.nets??active?.nets
+ const names=routeLayers.length?job.filter(t=>routeLayer(t)===visibleLayer&&(!filter||filter.includes(t.net))).map(t=>t.net):filter
+ const hit=pickInnerSegment(job,back(e,false),Math.max(6*unit,d.widthMil/2),names)
  if(!hit)return
  selected=hit.index;peer=undefined;part=hit.part;boundary=null;zoneIndex=-1
  pointOfInterest=back(e,false)
@@ -429,13 +494,24 @@ canvas.onpointerup=e=>{
  if(error)put('hint',error+' '+$('hint').textContent)
 }
 canvas.onpointercancel=()=>{start=preview=null;reset()}
-const ready=()=>!verified&&!start&&!coords.value.trim()&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!d.reference||$('refConfirm').checked)&&(!d.forks?.length&&!d.tails?.length||$('tailConfirm').checked)&&(!d.viaPads?.length||$('padViaConfirm').checked)&&(!widths.size||$('widthConfirm').checked)&&(!d.partial||$('subsetConfirm').checked)
+$('saveGuide').onclick=()=>{
+ if(verified||!guided||start||coords.value.trim()||blocked().length)return
+ const next=structuredClone(d.targets)
+ if(zones.length)next.corridors.avoid=zones
+ else delete next.corridors.avoid
+ download('jhh-corridors.json',JSON.stringify(next,null,2))
+}
+const ready=()=>keepGuide()&&!verified&&!start&&!coords.value.trim()&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!d.reference||$('refConfirm').checked)&&(!d.forks?.length&&!d.tails?.length||$('tailConfirm').checked)&&(!d.viaPads?.length||$('padViaConfirm').checked)&&(!widths.size||$('widthConfirm').checked)&&(!d.partial||$('subsetConfirm').checked)
+function keepGuide(){
+ return !d.targets?.corridors||($('guideConfirm').checked&&JSON.stringify(zones)===JSON.stringify(d.avoid))
+}
 function lockExport(locked){
+ $('saveGuide').disabled=verified||!d.targets?.corridors||!!start||!!coords.value.trim()||!!blocked().length
  $('save').disabled=$('inspectRequest').disabled=locked
  $('requestPanel').hidden=true;$('inspectRequest').setAttribute('aria-expanded','false')
  $('requestText').value='';put('copyState','')
 }
-$('fixed').onchange=$('timing').onchange=$('widthConfirm').onchange=$('padViaConfirm').onchange=$('tailConfirm').onchange=$('refConfirm').onchange=$('subsetConfirm').onchange=()=>lockExport(!ready())
+$('guideConfirm').onchange=$('fixed').onchange=$('timing').onchange=$('widthConfirm').onchange=$('padViaConfirm').onchange=$('tailConfirm').onchange=$('refConfirm').onchange=$('subsetConfirm').onchange=()=>lockExport(!ready())
 function requestText(){
  if(!ready()||$('save').disabled||$('inspectRequest').disabled)return ''
  return JSON.stringify(innerTicket({...d,avoid:zones}),null,2)
@@ -455,11 +531,10 @@ $('copyRequest').onclick=async()=>{
  catch{message='已选中完整内容。请按 Ctrl+C，或使用设备的复制菜单。'}
  if(text===requestText()&&field.value===text)put('copyState',message)
 }
-$('save').onclick=()=>{
- const text=requestText()
- if(!text)return
+$('save').onclick=()=>{const text=requestText();if(text)download('jhh-inner-bank.json',text)}
+function download(name,text){
  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:'application/json'}))
- link.href=url;link.download='jhh-inner-bank.json';link.hidden=true;document.body.append(link)
+ link.href=url;link.download=name;link.hidden=true;document.body.append(link)
  try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)disarm()})

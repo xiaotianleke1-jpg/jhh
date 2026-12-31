@@ -70,7 +70,7 @@ export function replayHole(dir,ticket,original){
  return {after,hole:checkHole(check,ticket)}
 }
 
-export function prepareDual(guided,out,replay=false,log=console.log){
+export function prepareDual(guided,out,replay=false,log=console.log,{includeInput=false}={}){
  const {report,output,root}=replayInner(guided,{includeOutput:true})
  summary('guided',report)
  const source=project(join(root,'poured'))
@@ -116,7 +116,8 @@ export function prepareDual(guided,out,replay=false,log=console.log){
  assert.equal(raw.rats.length,64)
  assert.equal(raw.rows.length,1191)
  for(const p of [source,after,broken,saved])p.unchanged()
- return {hole,removed,broken:broken.b.digest,ratlines:raw.rats.length,drc:raw.rows.length,groups:table.entries.length,status:'HOLD'}
+ const facts={hole,removed,broken:broken.b.digest,ratlines:raw.rats.length,drc:raw.rows.length,groups:table.entries.length,status:'HOLD'}
+ return includeInput?{facts,first:report,input,broken,data,table}:facts
 }
 
 export function main(argv){
