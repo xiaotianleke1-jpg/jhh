@@ -4,6 +4,7 @@
 import {checkCorridors} from './inner-directions.mjs'
 import {escapeBundle,strokes} from './inner-escape.mjs'
 import {packSlots} from './inner-neck.mjs'
+import {spreadTracks} from './inner-margin.mjs'
 import {terminalEnds} from './inner-gates.mjs'
 import {channelGrid} from './bus-grid.mjs'
 import {byteBarrier,launchBand,joinEscape} from './inner-channel.mjs'
@@ -124,7 +125,7 @@ export function guidedBundle(regions,r,scope,guide,tools){
  const byNet=new Map(links.map(t=>[t.net,t]))
  const byPlan=new Map(regions.map(t=>[t.plan,t]))
  const owner=net=>regions.find(t=>t.plan.links.includes(byNet.get(net)))
- const outputs=new Map()
+ const outputs=new Map(),alternates=[]
  const using=step=>(step.using??[]).flatMap(id=>outputs.get(id))
  const inspect=jobs=>{
   const temp=jobs.map(t=>({...t,link:{...t.link,pad:{...t.link.pad,center:t.path.at(-1)}}}))
@@ -149,7 +150,12 @@ export function guidedBundle(regions,r,scope,guide,tools){
      routes=all.filter(t=>step.nets.includes(t.net))
     }else if(step.kind==='alternate'){
      const local={...r,layer:step.layer,targetMil:region.local.targetMil}
-     routes=middle(step,list,{...region,local,scope:tools.window(plan,local)},ctx)
+     const window=tools.window(plan,local)
+     // Earlier groups on the same reserved layer remain real obstacles.
+     const active=alternates.length?{...window,db:{...window.db,
+      shapes:window.db.shapes.concat(strokes(alternates,local))}}:window
+     routes=middle(step,list,{...region,local,scope:active},ctx)
+     alternates.push(...routes)
     }else routes=middle(step,list,region,ctx)
    }
    check(routes.length===list.length&&list.every(l=>routes.some(t=>t.net===l.net&&t.link===l)),'局部网络与原孔映射不符')
@@ -157,9 +163,10 @@ export function guidedBundle(regions,r,scope,guide,tools){
    if(!['terminal','escape'].includes(step.kind))tracks.push(...routes)
   }catch(e){throw Error('走廊步骤 '+step.id+' 失败，'+e.message,{cause:e})}
  }
- if(guide.slots.length){
+ if(guide.slots.length||guide.minimumMil!==undefined){
   let primary=tracks.filter(t=>!assigned.has(t.net))
   for(const slot of guide.slots)primary=packSlots(primary,slot,{...r,targets:tools.targets},scope,tools.clear)
+  if(guide.minimumMil!==undefined)primary=spreadTracks(primary,{...r,targets:tools.targets},scope,guide.minimumMil,tools.clear)
   tracks=primary.concat(tracks.filter(t=>assigned.has(t.net)))
  }
  return {tracks,shiftMil:0}

@@ -102,7 +102,7 @@ label{display:block;padding:6px 0}label[hidden]{display:none}.row{display:flex;g
 </div></section>
 </main>
 <script>
-const d=/*DATA*/,job=d.jobs,verified=!!d.isolatedSha256
+const d=/*DATA*/,job=d.jobs,verified=!!d.isolatedSha256,readOnly=verified||!!d.joint
 const guided=d.targets?.corridors,routeLayers=d.routingLayers||[]
 const routeLayer=t=>t?.layer??d.layer
 let visibleLayer=d.layer
@@ -199,7 +199,12 @@ if(d.viaPads?.length)$('basis').append('\n原工程已有 '+d.viaPads.length+' �
 if(d.partial)$('basis').append('\n本次仅补 '+job.length+' 条。组内极差包括原有走线，保留线的长度不作调整。请结合器件资料复核整组偏差。')
 put('evidence',(job.length>1?'新线之间最小净距 '+fmt(d.gaps.betweenMil)+' mil。':'仅补一条，无新线间距比较。')+'至已建模的原有走线、孔和异网焊盘最小净距 '+fmt(d.gaps.toExistingMil)+' mil。'+(verified?'核对 '+d.netsChecked+' 条内存网络，另外 '+d.unchanged+' 条原生长度未变。':'仍须通过原生间距检查。'))
 put('planes',verified?'只重铺对照与输入相比，有 '+d.controlChanged.length+' 层的铺铜输出改变。试布与对照相比，铺铜变化层号为 '+(d.routeChanged.join('、')||'无')+'。已比对 '+d.files+' 份制版文件。重铺前有 '+d.stale+' 项新线与旧铜区冲突，复检时已消失。':'程序将生成只重铺和布线后重铺两份副本，分别核对飞线、原有问题及制版输出。')
-$('manual').hidden=verified
+$('manual').hidden=readOnly
+if(d.joint){
+ $('editZones').hidden=true
+ $('result').prepend('本页显示其中一组通道。'+(verified?'以下飞线和报错按两个通道合计。':'请回到双通道总览核对并导出一份联合请求。'))
+ $('evidence').append('组间距在联合总览单列。第二个通道的已建模障碍包括第一个通道的候选。')
+}
 $('groups').hidden=!d.groups
 if(d.groups)for(const g of [...groups,null]){
  const b=document.createElement('button')
@@ -406,8 +411,8 @@ function updateImpact(){
  }
  const target=$('impactRows')
  target.replaceChildren()
- $('zoneImpact').hidden=$('seeImpact').hidden=verified||!zones.length
- if(verified||!zones.length)return
+ $('zoneImpact').hidden=$('seeImpact').hidden=readOnly||!zones.length
+ if(readOnly||!zones.length)return
  const affected=new Set(),kept=new Set()
  const rows=zoneImpact(job,d.context,zones,d.widthMil)
  for(const {index,routed,retained} of rows){
@@ -476,13 +481,13 @@ coords.oninput=()=>{
 $('cancelEntry').onclick=()=>{coords.value='';coords.oninput()}
 $('byCoord').onsubmit=e=>{
  e.preventDefault()
- if(verified||start)return
+ if(readOnly||start)return
  disarm()
  try{zones.push(readInnerBox(coords.value,d.box,zones))}
  catch(error){coords.setAttribute('aria-invalid','true');put('boxHelp',error.message);return}
  coords.value='';coords.oninput();reset()
 }
-canvas.onpointerdown=e=>{if(!verified&&drawing&&!start&&zones.length<4){disarm();start=back(e);canvas.setPointerCapture(e.pointerId)}}
+canvas.onpointerdown=e=>{if(!readOnly&&drawing&&!start&&zones.length<4){disarm();start=back(e);canvas.setPointerCapture(e.pointerId)}}
 canvas.onpointermove=e=>{if(start){const [x,y]=start,[u,v]=back(e);preview=[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)];paint()}}
 canvas.onpointerup=e=>{
  if(!start)return
@@ -495,18 +500,18 @@ canvas.onpointerup=e=>{
 }
 canvas.onpointercancel=()=>{start=preview=null;reset()}
 $('saveGuide').onclick=()=>{
- if(verified||!guided||start||coords.value.trim()||blocked().length)return
+ if(readOnly||!guided||start||coords.value.trim()||blocked().length)return
  const next=structuredClone(d.targets)
  if(zones.length)next.corridors.avoid=zones
  else delete next.corridors.avoid
  download('jhh-corridors.json',JSON.stringify(next,null,2))
 }
-const ready=()=>keepGuide()&&!verified&&!start&&!coords.value.trim()&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!d.reference||$('refConfirm').checked)&&(!d.forks?.length&&!d.tails?.length||$('tailConfirm').checked)&&(!d.viaPads?.length||$('padViaConfirm').checked)&&(!widths.size||$('widthConfirm').checked)&&(!d.partial||$('subsetConfirm').checked)
+const ready=()=>keepGuide()&&!readOnly&&!start&&!coords.value.trim()&&!blocked().length&&$('fixed').checked&&$('timing').checked&&(!d.reference||$('refConfirm').checked)&&(!d.forks?.length&&!d.tails?.length||$('tailConfirm').checked)&&(!d.viaPads?.length||$('padViaConfirm').checked)&&(!widths.size||$('widthConfirm').checked)&&(!d.partial||$('subsetConfirm').checked)
 function keepGuide(){
  return !d.targets?.corridors||($('guideConfirm').checked&&JSON.stringify(zones)===JSON.stringify(d.avoid))
 }
 function lockExport(locked){
- $('saveGuide').disabled=verified||!d.targets?.corridors||!!start||!!coords.value.trim()||!!blocked().length
+ $('saveGuide').disabled=readOnly||!d.targets?.corridors||!!start||!!coords.value.trim()||!!blocked().length
  $('save').disabled=$('inspectRequest').disabled=locked
  $('requestPanel').hidden=true;$('inspectRequest').setAttribute('aria-expanded','false')
  $('requestText').value='';put('copyState','')
@@ -539,4 +544,15 @@ function download(name,text){
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)disarm()})
 window.onresize=paint;reset()
+function anchorNet(){
+ const index=job.findIndex(t=>'#'+t.net===location.hash)
+ if(index<0||start||preview)return
+ active=d.groups?groupOf(job[index]):null
+ selected=index;peer=undefined;part=0;pointOfInterest=null;boundary=null;zoneIndex=-1;focus=false
+ paint()
+}
+if(d.joint){
+ anchorNet()
+ window.addEventListener('hashchange',anchorNet)
+}
 </script></html>

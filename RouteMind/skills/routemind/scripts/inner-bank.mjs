@@ -31,7 +31,10 @@ import {separation} from './features.mjs'
 import {drawnTracks,matchTracks,compareProbe} from './terminal-plots.mjs'
 import {orderedPourStrokes} from './tie-plots.mjs'
 import {inspected,stableFindings,formatData} from './legacy.mjs'
-import {isolatePours,isolateOpenByte,sameInnerControl} from './pair-pours.mjs'
+import {isolatePours,isolateOpenByte,sameInnerControl,isolateOpenArray} from './pair-pours.mjs'
+import {crossSpacing,jointGroups,sameJointControl} from './inner-pair.mjs'
+import {planeChoice} from './reference-layer.mjs'
+import {routingStack} from './layer-stack.mjs'
 import {sha,parseBoard,lineDistance} from './copper.mjs'
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -43,7 +46,7 @@ export function insertRoutes(b,r,tracks,prefix='inner'){
   const idsForNet=[],layerId=r.assigned?.get(t.net)??r.layer
   for(let i=1;i<t.path.length;i++){
    const [startX,startY]=t.path[i-1],[endX,endY]=t.path[i]
-   const v={partitionId:'',groupId:0,netName:t.net,layerId,startX,startY,endX,endY,width:r.widthMil,locked:false,zIndex:-1}
+   const v={partitionId:'',groupId:0,netName:t.net,layerId,startX,startY,endX,endY,width:r.widths?.get(t.net)??r.widthMil,locked:false,zIndex:-1}
    const id=sha(JSON.stringify([prefix,b.digest,v])).slice(0,16)
    check(!ids.has(id)&&!b.items.has(id),'新增走线编号冲突')
    idsForNet.push(id);ids.add(id)
@@ -229,12 +232,19 @@ export function innerGroups(map,names,table,source){
  return lanes
 }
 function study(src,data,sch,table){
+ return studySets(src,data,sch,table,false)[0]
+}
+function studySets(src,data,sch,table,paired){
  const b=parseBoard(src),map=laneMap(src),names=inspected(data.drc,data.net.value.target).rats.map(t=>t.net).sort()
- const lanes=(table===undefined?distributedLanes(map,names):undefined)??innerGroups(map,names,table,b.digest)
+ const sets=paired?jointGroups(table,b.digest,names):[names]
+ const tables=paired?table.channels:[table]
+ const lanes=sets.map((list,i)=>(tables[i]===undefined?distributedLanes(map,list):undefined)??innerGroups(map,list,tables[i],b.digest))
  const s=openCopperSnapshot(b,data,names),scan=schematicCheck(src,data,sch)
  const {all,lens,direct}=byNet(b,data,map,names),nl=data.net.value.netlist
  check(s.rows.filter(e=>e.errorType==='Connection Error').length===names.length*2,'不能混入其他断路')
- return lanes.map(lane=>studyLane({s,map,scan,all,lens,nl,data,b,names,direct},lane,table))
+ if(paired)check(sameJointControl(s.rats,s.rats,sets),'双通道的全套原始飞线或端点不一致')
+ const shared={s,map,scan,all,lens,nl,data,b,names,direct}
+ return lanes.map((group,i)=>group.map(lane=>studyLane(shared,lane,tables[i])))
 }
 function studyLane({s,map,scan,all,lens,nl,data,b,names,direct},lane,table){
  const active=lane.data.filter(n=>names.includes(n))
@@ -333,7 +343,9 @@ function corridor(plan,r,avoid){
   check(match.length===1&&near(match[0].r*2,d,.001),'钻孔端点不符 '+t.net)
   match[0].net=t.net
  }
- const db={...b,shapes:b.shapes.filter(t=>!names.has(t.net)),features,guards}
+ // A previous bank may be planned in the same transaction. It is an
+ // obstacle for the second pass, never a substitute for the host capture.
+ const db={...b,shapes:b.shapes.filter(t=>!names.has(t.net)).concat(s.planned??[]),features,guards}
  return {db,box,contacts,holes,anchors:links.map(t=>t.drill)}
 }
 
@@ -812,7 +824,10 @@ function guideSearch(regions,r,scope,targets,guide,open){
 export function innerPlan(src,data,sch,avoid,table,referenceLayer){
  if(avoid===undefined)avoid=table?.corridors?.avoid??[]
  check(!table?.corridors||eq(avoid,table.corridors.avoid??[]),'避让框与走廊预览不符，请先用新约束重新试算')
- const plans=study(src,data,sch,table),plan=plans[0]
+ return solveSet(study(src,data,sch,table),sch,avoid,table,referenceLayer)
+}
+function solveSet(plans,sch,avoid,table,referenceLayer){
+ const plan=plans[0]
  const {s,lane,rules,from,to,layer}=plan
  const {r,scope,all,multi,partial}=innerScope(plans,avoid),[x,y,X,Y]=scope.box
  const ordered=plans.toSorted((a,b)=>mid(a.links.map(t=>t.pad.center[1]))-mid(b.links.map(t=>t.pad.center[1])))
@@ -921,6 +936,66 @@ export function innerPlan(src,data,sch,avoid,table,referenceLayer){
  return {report,candidate,context,review}
 }
 
+// One capture, two channel searches, one board mutation. The first
+// channel remains only an in-memory obstacle until both pass.
+function overlay(plans,bank){
+ const planned=bank.jobs.flatMap(t=>t.added.map((id,i)=>({
+  id,net:t.net,type:'LINE',layer:t.layer??bank.layer,a:t.path[i],b:t.path[i+1],r:bank.widthMil/2
+ })))
+ check(planned.length===bank.lines,'待合并走线段数不符')
+ const s={...plans[0].s,planned}
+ return plans.map(p=>({...p,s}))
+}
+function combineSets(b,sch,table,banks){
+ const [a,z]=banks
+ const widths=new Map(),assigned=new Map(),jobs=[]
+ check(banks.length===2&&a.layer!==z.layer&&a.from===z.from&&
+  banks.every((t,i)=>t.status==='HOLD'&&t.source===b.digest&&t.sheets===sch.digest&&t.jobs.length===64&&
+    eq(t.targets,table.channels[i])&&eq(t.avoid,t.targets.corridors?.avoid??[])),'双通道板图、分层或目标不符')
+ for(const v of banks)for(const j of v.jobs){
+  widths.set(j.net,v.widthMil)
+  assigned.set(j.net,j.layer??v.layer)
+  jobs.push({...j,layer:j.layer??v.layer})
+ }
+ check(widths.size===128,'双通道网名不唯一')
+ if(a.reference){
+  const {order}=routingStack(b)
+  for(const layer of new Set(assigned.values()))planeChoice(order,layer,a.reference.layer)
+ }
+ const spacing=crossSpacing(a,z)
+ const {candidate,hash,jobs:placed}=insert(b,{widths,assigned},jobs)
+ const index=new Map(jobs.map(t=>[t.net,t]))
+ for(const t of placed){
+  const j=index.get(t.net)
+  check(t.layer===j.layer&&eq(t.added,j.added)&&eq(t.path,j.path),'合并后线段或分层不一致')
+ }
+ const report={type:'route-inner-pair',status:'HOLD',source:b.digest,sheets:sch.digest,hash,banks,
+  targets:structuredClone(table),lines:a.lines+z.lines,spacing,vias:0}
+ return {report,candidate,jobs}
+}
+export function innerPairPlan(src,data,sch,table,reference,log=()=>{}){
+ const sets=studySets(src,data,sch,table,true),b=sets[0][0].s.b
+ check(reference===undefined||Number.isInteger(reference),'联合试算的参考层不符')
+ const blocks=[]
+ for(const [i,set] of sets.entries()){
+  log('同一份断线板图 · 求解通道 '+set[0].lane.channel)
+  const current=i?overlay(set,blocks[0].report):set
+  const t=table.channels[i],layer=i?undefined:reference
+  const {report,context,review}=solveSet(current,sch,t.corridors?.avoid??[],t,layer)
+  blocks.push({report,context,review})
+ }
+ const {report,candidate}=combineSets(b,sch,table,blocks.map(v=>v.report))
+ return {report,candidate,blocks}
+}
+export function innerPairTicket(v){
+ check(v?.type==='route-inner-pair'&&v.status==='HOLD'&&v.banks.length===2,'需要同时试算的两组完整补线')
+ return {action:v.type,sha256:v.source,sheets:v.sheets,candidate:v.hash,copyOnly:true,
+  plans:structuredClone(v.banks.map(innerTicket)),reviewedSpacing:structuredClone(v.spacing)}
+}
+
+export function checkPairTicket(request,report){
+ check(eq(request,innerPairTicket(report)),'联合候选、通道顺序、端点确认或跨通道间距变化，请重新预览')
+}
 export function innerTicket(report){
  return {action:'route-inner-bank',sha256:report.source,sheets:report.sheets,group:report.group,
   ...(report.targets?{targets:structuredClone(report.targets)}:{}),
@@ -1054,13 +1129,8 @@ export function restoreInnerTracks(plans,v){
  })
  return {tracks,targets}
 }
-export function verifyInner(src,data,sch,plan,control,rebuild){
- const {report:v,candidate}=plan
- const {raw,saved,isolated,last}=rebuild
- const plans=study(src,data,sch,v.targets),{s:a,map,lens}=plans[0],{b}=a
- const nets=v.jobs.map(t=>t.net),add=v.jobs.flatMap(t=>t.added)
- const seen=new Set(add)
- check(v.source===b.digest&&v.sheets===sch.digest&&v.hash===sha(candidate)&&seen.size===v.lines&&seen.size===add.length,'复检输入不符')
+function checkSet(plans,v,z){
+ const {b}=plans[0].s
  const {tracks,targets}=restoreInnerTracks(plans,v)
  check(eq(v.tails??[],plans.flatMap(t=>t.tails)),'孔内选通线记录与原始连接不符')
  check(eq(v.forks??[],v.jobs.filter(t=>t.fork).map(t=>({net:t.net,via:t.via,...t.fork}))),
@@ -1074,14 +1144,46 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  check(v.jobs.every(j=>j.layer===view.assigned?.get(j.net)),'线路分层与指定通道不符')
  check(eq(v.boundaries,v.groups?innerBoundaries(v.groups,v.jobs,r.widthMil):undefined),'组间边界与复检走线不符')
  const emitted=insert(b,{layer:v.layer,widthMil:v.widthMil,assigned:view.assigned},v.jobs)
- check(emitted.candidate===candidate&&eq(emitted.jobs,v.jobs.map(({net,added,path,layer})=>({net,added,path,...(layer===undefined?{}:{layer})}))),'候选与原板间出现规划外改动')
- const z=verifiedCopperSnapshot(parseBoard(isolated),last)
+ check(emitted.hash===v.hash&&eq(emitted.jobs,v.jobs.map(({net,added,path,layer})=>({net,added,path,...(layer===undefined?{}:{layer})}))),'候选与原板间出现规划外改动')
  if(v.reference)verifyPlaneGuide(v.reference,tracks,{...r,targets},scope,z,innerClearance)
+ return emitted.candidate
+}
+
+export function verifyInner(src,data,sch,plan,control,rebuild){
+ const {report:v,candidate}=plan
+ const plans=study(src,data,sch,v.targets)
+ const z=verifiedCopperSnapshot(parseBoard(rebuild.isolated),rebuild.last)
+ check(checkSet(plans,v,z)===candidate,'候选与原板间出现规划外改动')
+ return verifyBoard(src,data,sch,plan,control,rebuild,z,plans[0],v.jobs)
+}
+
+export function verifyInnerPair(src,data,sch,plan,control,rebuild){
+ const {report:v,candidate}=plan
+ check(v?.type==='route-inner-pair'&&v.banks?.length===2&&!v.banks[1].reference,'双通道复检需要完整联合方案')
+ const [first,next]=studySets(src,data,sch,v.targets,true),a=first[0]
+ const z=verifiedCopperSnapshot(parseBoard(rebuild.isolated),rebuild.last)
+ checkSet(first,v.banks[0],z)
+ checkSet(overlay(next,v.banks[0]),v.banks[1],z)
+ const full=combineSets(a.s.b,sch,v.targets,v.banks)
+ check(eq(full.report,v)&&full.candidate===candidate,'合并候选或间距不一致')
+ const paired=jointGroups(v.targets,a.s.b.digest,full.jobs.map(t=>t.net))
+ return verifyBoard(src,data,sch,plan,control,rebuild,z,a,full.jobs,paired)
+}
+
+function verifyBoard(src,data,sch,{report:v,candidate},control,rebuild,z,{s:a,map,lens},jobs,paired){
+ const {raw,saved,isolated,last}=rebuild,{b}=a
+ const nets=jobs.map(t=>t.net),add=jobs.flatMap(t=>t.added)
+ const seen=new Set(add)
+ check(v.source===b.digest&&v.sheets===sch.digest&&v.hash===sha(candidate)&&seen.size===v.lines&&seen.size===add.length,'复检输入不符')
  const ref=openCopperSnapshot(parseBoard(control.isolated),control.last,nets)
  const byGroup=v.partial?.byGroup
- const baseline=isolateOpenByte(src,control.saved,control.raw,a.rats,byGroup)
+ const sameControl=next=>paired?sameJointControl(next,a.rats,paired):sameInnerControl(next,a.rats,byGroup)
+ const baseline=paired?isolateOpenArray(src,control.saved,control.raw,a.rats):
+   isolateOpenByte(src,control.saved,control.raw,a.rats,byGroup)
+ if(paired)check([control.raw.value.before,control.raw.value.after].every(d=>sameControl(d.ratlines)),
+  '联合重铺对照组缺少原有断点')
  const final=isolatePours(candidate,saved,raw,true,true,true)
- check(baseline.candidate===control.isolated&&final.candidate===isolated&&sameInnerControl(ref.rats,a.rats,byGroup),'重铺缓存或对照飞线不符')
+ check(baseline.candidate===control.isolated&&final.candidate===isolated&&sameControl(ref.rats),'重铺缓存或对照飞线不符')
  const sessions=[data.net.value.target,control.raw.value.target,control.last.net.value.target,raw.value.target,last.net.value.target].map(t=>t.parentProjectUuid)
  check(sessions.every(Boolean)&&new Set(sessions).size===5,'要求五次独立会话')
  check(eq(data.lines.value.shapes,control.last.lines.value.shapes),'对照组已经改变原有走线')
@@ -1089,7 +1191,7 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
  const controlFindings=stableFindings(a.rows)
  for(const stage of [...stages(control.raw),ref])check(eq(controlFindings,stableFindings(stage.rows)),'只重铺对照组报错变化')
  const expected=a.rows.filter(e=>e.errorType!=='Connection Error')
- check(sameInnerControl(a.rats,a.rats,byGroup)&&a.rats.length===nets.length&&
+ check(sameControl(a.rats)&&a.rats.length===nets.length&&
   a.rows.length===expected.length+2*nets.length,'缺线端点或待补的网络数量不符')
  const lines=last.lines.value.shapes,positions=new Map(lines.map(([id],i)=>[id,i]))
  const change=new Map(data.lines.value.shapes.map(([id],i)=>[id,positions.get(id)-i]))
@@ -1114,18 +1216,18 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
    eq(strip(data.pair.value.schematic),strip(d.pair.value.schematic))&&eq(strip(data.pair.value.pcb),strip(d.pair.value.pcb))&&
    eq(data.pads.value.components,d.pads.value.components)&&eq(data.bus.value.vias,d.bus.value.vias),'逻辑网、物理引脚或原有过孔变化')
   for(const [name,v0] of lens){
-   const job=s===z&&v.jobs.find(j=>j.net===name)
+   const job=s===z&&jobs.find(j=>j.net===name)
    check(near(measured.get(name),job?job.lengthMil:v0,1.1e-6),'原生内存线长不符 '+name)
   }
  }
  const only=compareRoutePlots(a,ref,ref.b,[],v.layer,false)
- const plotLayers=view.assigned?.size?new Map(v.jobs.flatMap(j=>j.added.map(id=>[id,j.layer??v.layer]))):v.layer
+ const plotLayers=paired||v.routingLayers?new Map(jobs.flatMap(j=>j.added.map(id=>[id,j.layer??v.layer]))):v.layer
  const pair=compareRoutePlots(ref,z,z.b,add,plotLayers,true)
  return {...v,isolatedSha256:z.b.digest,controlSha256:ref.b.digest,ratlines:[a.rats.length,pre.rats.length,post.rats.length,z.rats.length],
   drc:[a.rows.length,pre.rows.length,post.rows.length,z.rows.length],formatErrors:base.filter(t=>t.severity==='error').length,
   rebuilt:final.report.outlines,controlChanged:only.changed,routeChanged:pair.changed,plots:pair.counts,
   stale:pre.rows.filter(stale).length,tracksBefore:b.inventory.LINE,viasBefore:a.vias.length,pads:a.pads.length,
-  files:a.files.size,netsChecked:lens.size,unchanged:lens.size-v.jobs.length}
+  files:a.files.size,netsChecked:lens.size,unchanged:lens.size-jobs.length}
 }
 // Reuse the same small, dependency-free functions in the offline review
 // and in tests. The canvas only selects a segment, never authors a route.

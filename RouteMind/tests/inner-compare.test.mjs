@@ -17,6 +17,13 @@ test('report both raw fingerprints for regenerated fill IDs, retain the exact ma
  const mixed=repeat.replace('b'.repeat(16),'2'.repeat(16))
  assert.equal(compareFilledBoards(old,mixed).changedFillIds,1)
 })
+test('only the final complete JSON record may use EOF, with matching termination on both sides',()=>{
+ const a=old.slice(0,-2),b=repeat.slice(0,-2)
+ assert.equal(compareFilledBoards(a,a).identical,true)
+ assert.equal(compareFilledBoards(a,b).changedFillIds,2)
+ for(const x of [b+'|',b+'\n',b.slice(0,-1),b+' ',b.replace('"fill":true','"fill":false')])assert.throws(()=>compareFilledBoards(a,x))
+ assert.throws(()=>compareFilledBoards(a+'\n'+line,b+'\n'+line))
+})
 test('never hide a trace edit, fill geometry/field/order change, ambiguous JSON, duplicate id or changed line ending',()=>{
  const edits=[
   repeat.replace('wire','changed'),repeat.replace('true','false'),repeat.replace('original','modified'),

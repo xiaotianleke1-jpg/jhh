@@ -30,6 +30,7 @@ export function changedSection(a,b){
 // Keep the exact source bytes but release the parsed board and the
 // manufacturing captures before replaying the second trial.
 export function routeFrame({board,report:v,root,meta}){
+ check(v.type!=='route-inner-pair','对比双通道原记录与恢复记录请使用 inner-compare.mjs')
  const chart=innerLengths(v)
  check(v.type==='route-inner-bank'&&board.digest===v.source&&v.ratlines.at(-1)===0&&
   v.ratlines[0]===v.jobs.length&&v.vias===0,'输入板图或补线复检结果异常')

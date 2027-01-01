@@ -5,8 +5,9 @@ import {basename,dirname,extname,isAbsolute,join,relative,resolve,sep} from 'nod
 import {fileURLToPath} from 'node:url'
 import {isDeepStrictEqual as eq} from 'node:util'
 import {runAgent} from './agent.mjs'
-import {inspectCopy,repourCopy,repourOpenByte,project,json,write,outputBase} from './agent-host.mjs'
-import {checkInnerTicket,innerPlan,verifyInner} from './inner-bank.mjs'
+import {inspectCopy,repourCopy,repourOpenByte,repourOpenArray,project,json,write,outputBase} from './agent-host.mjs'
+import {checkInnerTicket,innerPlan,verifyInner,innerPairPlan,checkPairTicket,verifyInnerPair} from './inner-bank.mjs'
+import {requestTable} from './inner-pair.mjs'
 import {copySchematic} from './schematic-source.mjs'
 import {sha} from './copper.mjs'
 import {channelTable} from './inner-targets.mjs'
@@ -45,12 +46,15 @@ function inspectRun(path,shared){
  const root=statSync(input).isDirectory()?input:dirname(input)
  check(input===root||basename(input)==='selected.json','请选输出目录或其中的 selected.json')
  const request=read(root,'selected.json')
- check(request?.action==='route-inner-bank'&&request.confirmFixedEndpoints===true&&request.acknowledgeTiming===true&&
+ const paired=request?.action==='route-inner-pair'
+ if(paired)requestTable(request)
+ else check(request?.action==='route-inner-bank'&&request.confirmFixedEndpoints===true&&request.acknowledgeTiming===true&&
   typeof request.group==='string'&&(request.targets!==undefined||/^[A-Z]\/\d+(?: \+ [A-Z]\/\d+){0,3}$/.test(request.group))&&
   Array.isArray(request.avoid),'仅支持已确认的内存内层补线请求')
  binding(request.sha256,'原板');binding(request.sheets,'原理图')
- if(request.targets!==undefined)channelTable(request.targets,request.sha256,request.group.split(' + '))
+ if(!paired&&request.targets!==undefined)channelTable(request.targets,request.sha256,request.group.split(' + '))
  const sealed=existsSync(join(root,'inner-checkpoint.json'))
+ if(paired)check(sealed&&!shared,'联合补线需要同一板图的独立五步记录')
  const common=shared?realpathSync(shared):root
  if(shared)check(!sealed&&common===dirname(root)&&!existsSync(join(root,'source'))&&
   !existsSync(join(root,'control'))&&!existsSync(join(root,'reference')),'共用对照仅适用于旧版独立子目录')
@@ -99,7 +103,7 @@ function inspectRun(path,shared){
 
 export function progressInfo(path,shared){
  const {stages,count,key,request,previous}=inspectRun(path,shared)
- return {action:request.action,group:request.group,source:key.source,proposal:key.candidate,
+ return {action:request.action,group:request.group??request.plans.map(t=>t.group).join(' + '),source:key.source,proposal:key.candidate,
   saved:steps.slice(0,count),remaining:steps.slice(count),next:titles[count]??null,
   unfinished:!!stages[count]?.exists,hasResult:!!previous,status:'HOLD'}
 }
@@ -109,7 +113,8 @@ export function progressInfo(path,shared){
 // against a fresh plan, including copper, lengths and manufacturing files.
 export function replayInner(path,{includeOutput=false}={}){
  const {root,stages,count,key,meta,previous,request}=inspectRun(path)
- check(count===steps.length&&previous?.type==='route-inner-bank'&&previous.status==='HOLD',
+ const paired=request.action==='route-inner-pair'
+ check(count===steps.length&&previous?.type===request.action&&previous.status==='HOLD',
   '需要已有复检结果且五步记录完整的内层补线目录')
  const origin=project(stages[0].dir)
  check(origin.meta===meta&&origin.b.digest===key.source&&origin.schematic?.digest===key.sheets,
@@ -127,8 +132,10 @@ export function replayInner(path,{includeOutput=false}={}){
   return {raw,src:p.src}
  }
  const {raw:data}=stage(0)
- const plan=innerPlan(origin.src,data,origin.schematic,request.avoid,request.targets,request.reviewedPlane?.layer)
- checkInnerTicket(request,plan.report)
+ const plan=paired?innerPairPlan(origin.src,data,origin.schematic,requestTable(request),request.plans[0].reviewedPlane?.layer):
+  innerPlan(origin.src,data,origin.schematic,request.avoid,request.targets,request.reviewedPlane?.layer)
+ if(paired)checkPairTicket(request,plan.report)
+ else checkInnerTicket(request,plan.report)
  check(plan.report.hash===key.candidate,'重新规划的候选不一致，不能比较')
  if(stages[0].mark)check(eq(planKey(request,plan.report,meta),key),'复算结果与原始确认方案不符')
  function pair(i){
@@ -136,7 +143,8 @@ export function replayInner(path,{includeOutput=false}={}){
   return {raw,saved,isolated,last}
  }
  const control=pair(1),out=pair(3)
- const result=verifyInner(origin.src,data,origin.schematic,plan,control,out)
+ const verify=paired?verifyInnerPair:verifyInner
+ const result=verify(origin.src,data,origin.schematic,plan,control,out)
  check(eq(JSON.parse(JSON.stringify(result)),previous)&&eq(read(root,'recheck.json'),previous)&&
   eq(read(root,'selected.json'),request),'本地复算与保存的请求或复检记录不同')
  origin.unchanged()
@@ -206,12 +214,16 @@ export function recoverInner(path,{shared,input,out,finish=false,repour=false,lo
   check(manifest===meta&&text===origin.src,'对照输入不符')
   return stage('control',dir,text,sch,()=>repourOpenByte(dir,meta,text,rats,sch,run,byGroup))
  }
+ const arrayControl=(dir,manifest,text,rats,sch)=>{
+  check(request.action==='route-inner-pair'&&manifest===meta&&text===origin.src,'联合对照输入不符')
+  return stage('control',dir,text,sch,()=>repourOpenArray(dir,meta,text,rats,sch,run))
+ }
  const rebuild=(dir,manifest,text,_,sch)=>{
   check(manifest===meta,'重铺输入不符')
   return stage('rebuild',dir,text,sch,()=>repourCopy(dir,meta,text,run,sch))
  }
  const formats=()=>{throw Error('内层恢复不应调用器件库修改')}
- const result=runAgent(original,{request,repour:true,out,inspect,controlRebuild,rebuild,formats,log,
+ const result=runAgent(original,{request,repour:true,out,inspect,controlRebuild,arrayControl,rebuild,formats,log,
   resume:{reused:count,expected:previous,events}})
  check(cursor===steps.length&&result.report.trial?.hash===key.candidate,'复检流程未全部完成')
  origin.unchanged()

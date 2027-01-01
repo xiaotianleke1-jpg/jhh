@@ -34,7 +34,9 @@ const fields={
  alternate:['layer','search','compact']
 }
 export function checkCorridors(guide,links){
- known(guide,['version','layer','widthMil','steps','slots','avoid'])
+ known(guide,['version','layer','widthMil','steps','slots','avoid','minimumMil'])
+ if(guide.minimumMil!==undefined)check(finite(guide.minimumMil,4.001,4.3)&&
+  +guide.minimumMil.toFixed(4)===guide.minimumMil,'额外净距应为 4.001 至 4.3 mil，最多四位小数')
  if(guide.avoid!==undefined){
   check(list(guide.avoid,0,4)&&guide.avoid.every(a=>list(a,4,4)&&a.every(n=>finite(n))&&
    a[0]<a[2]&&a[1]<a[3])&&unique(guide.avoid.map(a=>a.join(','))),'走廊避让框重复或尺寸无效')
@@ -66,7 +68,8 @@ export function checkCorridors(guide,links){
     check(finite(step.compact,0,1),'补长权重不符')
    }
    if(kind==='alternate'){
-    check(layer(step.layer)&&step.layer!==guide.layer&&nets.length<=4&&!alternate.size,'备用信号层不符或多次指定')
+    check(layer(step.layer)&&step.layer!==guide.layer&&nets.length+alternate.size<=4&&
+      (!alternate.size||alternate.values().next().value===step.layer),'备用信号层不符或总数超出四条')
     for(const net of nets)alternate.set(net,step.layer)
    }
    if(kind==='route'){
@@ -112,6 +115,8 @@ export function checkLayerRecord(report){
  if(guide)check(report.layer===guide.layer&&report.widthMil===guide.widthMil&&
    JSON.stringify(report.avoid)===JSON.stringify(guide.avoid??[]),'复检走廊版本与输入不符')
  check(report.jobs.every(j=>j.layer===map.get(j.net)),'逐网分层记录与指定层不符')
+ if(guide?.minimumMil!==undefined)check(report.gaps.toExistingMil>=guide.minimumMil&&
+   report.gaps.betweenMil>=guide.minimumMil,'联合净距低于指定目标')
  if(!map.size){check(rows===undefined,'单层结果带有额外分层数据');return}
  check(list(rows,2,2)&&rows[0].layer===report.layer&&rows[1].layer===[...map.values()][0]&&
    unique(report.jobs.map(t=>t.net)),'主层或备用层统计不符')

@@ -10,35 +10,22 @@ import {strobeExercise} from './ten-board.mjs'
 import {memorySheets} from './ten-fixtures.mjs'
 import {runAgent} from '../skills/routemind/scripts/agent.mjs'
 import {workspace,write} from '../skills/routemind/scripts/agent-host.mjs'
-import {sha,lineDistance,parseBoard} from '../skills/routemind/scripts/copper.mjs'
+import {sha,parseBoard} from '../skills/routemind/scripts/copper.mjs'
 import {innerPlan,innerTicket,innerPage} from '../skills/routemind/scripts/inner-bank.mjs'
 import {innerLengths} from '../skills/routemind/scripts/inner-length.mjs'
 import {replayInner} from '../skills/routemind/scripts/inner-resume.mjs'
 import {referenceReport,referencePage,verifiedWires} from '../skills/routemind/scripts/reference-view.mjs'
 import {projectionSummary} from '../skills/routemind/scripts/reference-layer.mjs'
 
-const round=n=>+n.toFixed(6)
+import {crossSpacing} from '../skills/routemind/scripts/inner-pair.mjs'
+export {crossSpacing} from '../skills/routemind/scripts/inner-pair.mjs'
 const fingerprint=v=>sha(JSON.stringify(v.jobs.map(j=>[j.net,j.layer??v.layer,j.via,j.path,v.widthMil])))
 const known={
  A:'4078217f0a7bbc596d3785e2794d2aef52d4956171f11a77a4a03e8c5fc5485f',
  B:'4bba9c78320c63bc73216ffe1b349b563dd106c53f8e0179910b21cf359a9031'
 }
 const layers=[1,15,16,17,18,19,20,21,22,2]
-export function crossSpacing(a,b){
- let closest=Infinity,at=[]
- for(const x of a.jobs)for(const y of b.jobs){
-  if((x.layer??a.layer)!==(y.layer??b.layer))continue
-  let gap=Infinity
-  for(let i=1;i<x.path.length;i++)for(let k=1;k<y.path.length;k++){
-   const d=lineDistance(x.path[i-1],x.path[i],y.path[k-1],y.path[k])
-   gap=Math.min(gap,d-(a.widthMil+b.widthMil)/2)
-  }
-  assert.ok(gap>=4-1e-6,'同层跨通道间距不足')
-  if(gap<closest-1e-6){closest=gap;at=[]}
-  if(Math.abs(gap-closest)<=1e-6)at.push([x.net,y.net])
- }
- return {gapMil:at.length?round(closest):null,nets:at}
-}
+
 function checkPlan(v,channel){
  const first=channel==='A'
  const expected=Array.from({length:64},(_,i)=>'M_DATA_'+channel+i)

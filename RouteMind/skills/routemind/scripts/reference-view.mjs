@@ -79,8 +79,14 @@ export function projectionRoster(b,reports,order,layer){
 export function referenceReport({report:v,output},layer,previous=[]){
  check(v.isolatedSha256===sha(output.src),'必须使用独立重开的原始输出')
  const b=parseBoard(output.src),s=verifiedCopperSnapshot(b,output.data)
- const {physical,order,text,regions,strokes,trusted,witnesses,holes,area,ink}=preparePlane(s,v.layer,layer)
- const {jobs,tracks,box,routes}=projectionRoster(b,[v,...previous],order,layer)
+ const primary=v.type==='route-inner-pair'?v.banks[0].layer:v.layer
+ const {physical,order,text,regions,strokes,trusted,witnesses,holes,area,ink}=preparePlane(s,primary,layer)
+ const paired=v.type==='route-inner-pair'
+ if(paired)check(v.status==='HOLD'&&!previous.length&&v.ratlines.at(-1)===0&&v.banks.length===2&&
+  v.banks.every(t=>t.sheets===v.sheets&&t.source===v.source&&t.jobs.length===64),'联合投影需要同一次完整补线的结果')
+ const reports=paired?v.banks.map(t=>({...t,ratlines:v.ratlines})):[v,...previous]
+ const {jobs,tracks,box,routes}=projectionRoster(b,reports,order,layer)
+ check(tracks===reports.reduce((n,t)=>n+t.lines,0)&&(!paired||v.lines===tracks),'投影分层段数不一致')
  const widths=[...new Set(jobs.map(t=>t.widthMil))].sort((a,b)=>a-b)
  const rows=jobs.map(t=>{
   const full=area.trace(t.path,t.widthMil),center=ink.trace(t.path,0)
@@ -90,7 +96,7 @@ export function referenceReport({report:v,output},layer,previous=[]){
    ...(widths.length>1?{widthMil:t.widthMil}:{})}
  }).sort((a,b)=>b.center.longestInteriorMil-a.center.longestInteriorMil||a.net.localeCompare(b.net,'en',{numeric:true}))
  const metrics={status:'HOLD',source:v.source,board:v.isolatedSha256,plot:sha(text),layers:order.length,
-  layer:v.layer,reference:layer,physical,...(routes.length>1?{routes}:{}),
+  layer:primary,reference:layer,physical,...(routes.length>1?{routes}:{}),
   ...(widths.length>1?{widthsMil:widths}:{widthMil:widths[0]}),tracks,nets:jobs.length,
   marginMil:area.margin,witnesses,regions:regions.length,groundRegions:trusted.length,
   retraced:area.bridges,full:summary(rows,'full'),center:summary(rows,'center')}

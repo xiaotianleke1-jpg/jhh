@@ -107,7 +107,7 @@ test('download and text export use the same request and revoke stale confirmatio
  const navigator={clipboard:{writeText:async text=>{copied=text}}}
  const code=html.slice(html.indexOf('const ready='),html.indexOf("window.addEventListener('pageshow'"))
  const init=new Function('$','put','d','zones','innerTicket','navigator','document','URL','setTimeout',
-  'const verified=false,start=null,coords={value:""},blocked=()=>[],widths=new Map();'+code)
+  'const verified=false,readOnly=verified||!!d.joint,start=null,coords={value:""},blocked=()=>[],widths=new Map();'+code)
  init($,put,d,zones,innerTicket,navigator,document,url,()=>{})
  $('fixed').checked=$('timing').checked=true
  $('timing').onchange()
@@ -129,6 +129,12 @@ test('download and text export use the same request and revoke stale confirmatio
  assert.match($('copyState').textContent,/Ctrl\+C/)
  $('fixed').checked=false
  $('fixed').onchange()
+ assert.ok($('save').disabled&&$('inspectRequest').disabled&&$('requestPanel').hidden)
+ assert.equal($('requestText').value,'')
+ init($,put,{...d,joint:true},zones,innerTicket,navigator,document,url,()=>{})
+ $('fixed').checked=true
+ $('fixed').onchange()
+ $('inspectRequest').onclick()
  assert.ok($('save').disabled&&$('inspectRequest').disabled&&$('requestPanel').hidden)
  assert.equal($('requestText').value,'')
 })

@@ -50,7 +50,7 @@ export function progressList(reused){
 }
 export function progressPanel({resume,failed,trial,status}){
  if(!resume)return ''
- if(failed||!resume.verified||status!=='HOLD'||trial?.type!=='route-inner-bank'||resume.remainingAtStart!==steps.length-resume.reused)
+ if(failed||!resume.verified||status!=='HOLD'||!['route-inner-bank','route-inner-pair'].includes(trial?.type)||resume.remainingAtStart!==steps.length-resume.reused)
   return '<section id="recovery"><h2>恢复未完成</h2><p>请保留上次记录，核对下方异常提示。</p></section>'
  const n=resume.reused
  const message=n===steps.length?'已用完整记录离线复算，未启动嘉立创。':

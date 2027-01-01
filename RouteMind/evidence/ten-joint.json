@@ -1,0 +1,128 @@
+{
+  "mode": "joint",
+  "status": "HOLD",
+  "source": "718f2525993d99a192a6c58020fe7cfcd4ef06f35b0a4389bbb5db8fc9149580",
+  "hash": "6056b7c725e4b451e03a7b6457bcc68886407ff3b1af5b58f798a7ca7a49e5c0",
+  "final": "603d60e07cd7e3b1537fc62064561200f1c9433bdea30c338c143906505ec70e",
+  "ratlines": [
+    128,
+    0,
+    0,
+    0
+  ],
+  "drc": [
+    1319,
+    1063,
+    1063,
+    1063
+  ],
+  "formatErrors": 1384,
+  "routed": {
+    "nets": 128,
+    "tracks": 6509
+  },
+  "plots": [
+    {
+      "layer": 1,
+      "physical": 1,
+      "tracks": 11219,
+      "added": 0
+    },
+    {
+      "layer": 15,
+      "physical": 2,
+      "tracks": 436,
+      "added": 0
+    },
+    {
+      "layer": 16,
+      "physical": 3,
+      "tracks": 266,
+      "added": 0
+    },
+    {
+      "layer": 17,
+      "physical": 4,
+      "tracks": 6043,
+      "added": 0
+    },
+    {
+      "layer": 18,
+      "physical": 5,
+      "tracks": 22,
+      "added": 0
+    },
+    {
+      "layer": 19,
+      "physical": 6,
+      "tracks": 0,
+      "added": 0
+    },
+    {
+      "layer": 20,
+      "physical": 7,
+      "tracks": 4295,
+      "added": 3546
+    },
+    {
+      "layer": 21,
+      "physical": 8,
+      "tracks": 0,
+      "added": 0
+    },
+    {
+      "layer": 22,
+      "physical": 9,
+      "tracks": 3620,
+      "added": 2963
+    },
+    {
+      "layer": 2,
+      "physical": 10,
+      "tracks": 4627,
+      "added": 0
+    }
+  ],
+  "spacing": {
+    "gapMil": 4.45,
+    "nets": [
+      [
+        "M_DATA_A28",
+        "M_DATA_B14"
+      ],
+      [
+        "M_DATA_A29",
+        "M_DATA_B14"
+      ]
+    ]
+  },
+  "tracks": 30528,
+  "vias": 6645,
+  "unchanged": 32,
+  "pours": 111,
+  "files": 25,
+  "banks": [
+    {
+      "channel": "A",
+      "geometry": "4078217f0a7bbc596d3785e2794d2aef52d4956171f11a77a4a03e8c5fc5485f",
+      "gaps": {
+        "toExistingMil": 4.085711,
+        "betweenMil": 4.179215
+      },
+      "tracks": 2921,
+      "maxDeviationMil": 4.14796,
+      "spreadMil": 5.89495
+    },
+    {
+      "channel": "B",
+      "geometry": "4bba9c78320c63bc73216ffe1b349b563dd106c53f8e0179910b21cf359a9031",
+      "gaps": {
+        "toExistingMil": 4,
+        "betweenMil": 4
+      },
+      "tracks": 3588,
+      "maxDeviationMil": 4.638842,
+      "spreadMil": 5.35917
+    }
+  ]
+}

@@ -78,3 +78,17 @@ export function dualCorridors(){
   nets:names([45,41,40,42,43,39,38,36,37]),cutX:7844.1,firstY:-12701.3,pitchMil:8.9,startX:7850.15,riseMil:3.7
  }]})
 }
+
+// One more approved diversion frees a ninth parallel slot. All lengths,
+// exits, capacities and keepouts are still checked against the real board.
+export function marginCorridors(){
+ const guide=dualCorridors()
+ const bank=guide.steps.find(s=>s.id==='d4')
+ bank.nets=bank.nets.filter(n=>n!=='M_DATA_B37')
+ guide.steps.unshift({kind:'alternate',id:'relief',layer:22,nets:names([37]),
+  search:{gain:0,bias:1.1,bend:1},compact:.32})
+ const slot=guide.slots[0]
+ guide.slots=[{...slot,nets:slot.nets.slice(0,-1),firstY:-12701.15,pitchMil:9.01,riseMil:3.75}]
+ guide.minimumMil=4.05
+ return guide
+}

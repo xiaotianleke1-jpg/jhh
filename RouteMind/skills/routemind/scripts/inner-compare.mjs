@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url'
 import {sha} from './copper.mjs'
 import {json,project} from './agent-host.mjs'
 import {camFiles,fileDigests,plotStream} from './cam-files.mjs'
-import {checkInnerTicket} from './inner-bank.mjs'
+import {checkInnerTicket,checkPairTicket} from './inner-bank.mjs'
 import {progressInfo} from './inner-resume.mjs'
 import {steps} from './inner-progress.mjs'
 
@@ -17,10 +17,13 @@ const digest=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)
 // Only the direct id of a pourFill entry can vary. Require a lossless
 // round trip before masking it, so duplicate keys, rounded coordinates,
 // whitespace, line endings, nested IDs and array order cannot hide edits.
-function fillRow(line,seen){
- const at=line.indexOf('||'),tail=line.endsWith('|\r')?'|\r':'|'
+function fillRow(line,seen,final){
+ // The last record of some folder projects is terminated by EOF. Only
+ // accept an intact JSON object there. Include the actual terminator in
+ // the comparison so truncation or a delimiter change remains visible.
+ const at=line.indexOf('||'),tail=line.endsWith('|\r')?'|\r':final&&line.endsWith('}')?'':'|'
  check(at>0&&line.endsWith(tail),'填充记录不完整')
- const header=line.slice(0,at),payload=line.slice(at+2,-tail.length)
+ const header=line.slice(0,at),payload=line.slice(at+2,line.length-tail.length)
  check(JSON.parse(header).type==='POURED','板图存在非铺铜记录变化')
  const data=JSON.parse(payload)
  check(JSON.stringify(data)===payload&&Array.isArray(data.pourFill)&&data.pourFill.length>0,'无法逐字核对填充数据')
@@ -42,7 +45,7 @@ export function compareFilledBoards(original,repeated){
  for(let i=0;i<a.length;i++){
   const changed=a[i]!==b[i]
   if(!changed&&!a[i].startsWith('{"type":"POURED",'))continue
-  const x=fillRow(a[i],left),y=fillRow(b[i],right)
+  const x=fillRow(a[i],left,i===a.length-1),y=fillRow(b[i],right,i===b.length-1)
   check(x.masked===y.masked,'第 '+(i+1)+' 行铺铜除编号外还有变化')
   if(!changed)continue
   rows++
@@ -82,11 +85,12 @@ export function compareExports(a,b){
 function capture(root){
  const read=name=>json(join(root,name))
  const raw=readFileSync(join(root,'recheck.json')),report=JSON.parse(raw.toString('utf8'))
- check(report.type==='route-inner-bank'&&report.status==='HOLD'&&
+ check(['route-inner-bank','route-inner-pair'].includes(report.type)&&report.status==='HOLD'&&
   [report.source,report.hash,report.isolatedSha256,report.controlSha256,report.sheets].every(digest),
   '缺少有效的内存补线复检记录')
  const ticket=read('selected.json')
- checkInnerTicket(ticket,report)
+ if(report.type==='route-inner-pair')checkPairTicket(ticket,report)
+ else checkInnerTicket(ticket,report)
  return {root,report,ticket,hash:sha(raw)}
 }
 

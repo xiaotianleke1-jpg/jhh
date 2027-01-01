@@ -14,7 +14,10 @@ import {nestedNets,nestedPlan,nestedPage,chooseNested,verifyNested} from './nest
 import {lockedOptions,fieldOptions,contactNets,chooseLocked,verifyLocked as verifyLockedTrial,lockedPage} from './locked-options.mjs';
 import {trackEndPlan,chooseEnd,splitEndRequest,checkEndTrial,trackEndPage} from './track-ends.mjs';
 import {referenceReport,referencePage} from './reference-view.mjs';
-import {innerPlan,checkInnerTicket,innerPage,verifyInner} from './inner-bank.mjs';
+import {innerPlan,checkInnerTicket,innerPage,verifyInner,innerPairPlan,verifyInnerPair,checkPairTicket} from './inner-bank.mjs';
+import {requestTable} from './inner-pair.mjs';
+import {pairPages} from './inner-pair-view.mjs';
+import {routingStack} from './layer-stack.mjs';
 import {detourPage,detourSummary} from './inner-detour.mjs';
 import {startProgress,progressCss,progressPanel,steps as innerSteps} from './inner-progress.mjs';
 import {arrayPlan,arrayPage,verifyArray} from './pad-array.mjs';
@@ -122,6 +125,11 @@ export function runAgent(input,options={}){
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.acceptExisting===true&&
   options.request.copyOnly===true&&(!options.request.matrix||options.request.acceptVias===true),
   '焊盘阵列布线需核对原有报错，跨层时须确认新增过孔，仅支持在副本内单独配合 --repour');
+ if(options.request?.action==='route-inner-pair'){
+  check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&!options.routeBlank&&
+   !options.constraints&&!options.connectOnly&&!options.solver,'联合内存补线须单独使用 --repour，并只修改副本');
+  requestTable(options.request);
+ }
  if(options.request?.action==='route-inner-bank')check(options.repour&&!options.draft&&!options.trial&&!options.spaceStitches&&
   !options.routeBlank&&!options.constraints&&!options.connectOnly&&options.request.confirmFixedEndpoints===true&&
   options.request.acknowledgeTiming===true,'内层整组布线须确认固定端点和长度依据，并单独使用 --repour');
@@ -747,20 +755,34 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    page('memory-preview.html','逐线检查内存断点与指定补长量',memory.memoryPage(restore));
   }
  }
- const innerRequest=request?.action==='route-inner-bank';
- if(lengthTargets!==undefined)check(map&&schematic&&report.ratlines===64&&
+ const paired=request?.action==='route-inner-pair'||lengthTargets?.channels!==undefined;
+ const innerRequest=request?.action==='route-inner-bank'||request?.action==='route-inner-pair';
+ if(lengthTargets!==undefined)check(map&&schematic&&report.ratlines===(paired?128:64)&&
    report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&b.shapes.some(t=>t.net===r.net&&t.via)),
-   '--length-targets 需要带原理图和固定过孔的单通道 64 条数据线');
+   '--length-targets 需要原理图、固定过孔，以及单通道 64 条或双通道 128 条完整数据线');
  let inner;
  if(!draftStep&&map&&schematic&&!trial&&!constraints&&(innerRequest||!request&&
-    report.ratlines>0&&(report.ratlines<=32||report.ratlines===64)&&
+    report.ratlines>0&&(report.ratlines<=32||report.ratlines===64||paired&&report.ratlines===128)&&
     report.opens.every(r=>map.lanes.some(l=>l.data.includes(r.net))&&b.shapes.some(t=>t.net===r.net&&t.via)))){
   const affected=map.lanes.filter(l=>report.opens.some(t=>l.data.includes(t.net)));
   const part=affected.length>1&&report.ratlines<8*affected.length;
   inner=attempt(part?'保留原线的跨组内存补线':report.ratlines<8?'保留同组走线的内存补线':'保留过孔的内存整组布线',()=>{
    log('核对 '+report.ratlines+' 条飞线的扇出、过孔和插槽，按各组选通长度搜索内层路径');
    let next;
-   try{next=innerPlan(src,data,schematic,request?.avoid,request?.targets??lengthTargets,request?.reviewedPlane?.layer??referenceLayer)}
+   try{
+    if(paired){
+     const next=innerPairPlan(src,data,schematic,request?requestTable(request):lengthTargets,
+      request?.plans[0].reviewedPlane?.layer??referenceLayer,log);
+     if(request)checkPairTicket(request,next.report);
+     const v=next.report;
+     pairPages(v,next.blocks,page,routingStack(b).order);
+     report.inner={group:v.banks.map(t=>t.group[0]).join(' + '),
+      layer:[...new Set(v.banks.flatMap(t=>t.jobs.map(j=>j.layer??t.layer)))].join('、'),count:128,
+      lines:v.lines,spread:Math.max(...v.banks.map(t=>t.spreadMil))};
+     return next;
+    }
+    next=innerPlan(src,data,schematic,request?.avoid,request?.targets??lengthTargets,request?.reviewedPlane?.layer??referenceLayer);
+   }
    catch(e){
     if(e.bound){
      const {net,lowerMil,limitMil,excessMil}=e.bound;
@@ -788,7 +810,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    return next;
   });
  }
- if(referenceLayer!==undefined)check(inner?.report?.reference,'没有通过相邻铺铜层复核的内存优化方案。');
+ if(referenceLayer!==undefined)check(paired?inner?.report?.banks[0].reference:inner?.report?.reference,'没有通过相邻铺铜层复核的内存优化方案。');
  if(lengthTargets!==undefined)check(inner,'指定长度的整通道规划失败，详见检查记录。');
  const pending=!inner&&!innerRequest&&!report.innerBound&&!brokenMemory&&map&&attempt('待布数据线识别',()=>identifyBuses(map,data.drc.value.before.ratlines));
  const bundle=pending&&data.bus&&(!request||askedBus)&&attempt('内存总线规划',()=>{
@@ -928,14 +950,16 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
   report.mode='request';
   try{
    check(inner&&repour&&map&&original&&!draftStep&&!trial,'内存整组布线前置检查未通过');
-   checkInnerTicket(request,inner.report);
+   if(paired)checkPairTicket(request,inner.report);
+   else checkInnerTicket(request,inner.report);
    save('selected.json',request);unchanged();
    const complete=startProgress(save,request,inner.report,meta,src,data);
    const rats=data.drc.value.before.ratlines,byGroup=inner.report.partial?.byGroup;
    const processStage=(name,tag,base,rebuilt,control)=>{
     const {saved,raw}=rebuilt;
     save(name+'/repour.json',raw);unchanged();
-    const isolated=control?isolateOpenByte(base,saved,raw,rats,byGroup).candidate:isolatePours(base,saved,raw,true,true,true).candidate;
+    const isolated=control?(paired?isolateOpenArray(base,saved,raw,rats):isolateOpenByte(base,saved,raw,rats,byGroup)).candidate:
+     isolatePours(base,saved,raw,true,true,true).candidate;
     complete(name,saved,raw);
     const last=inspect(join(dir,tag),meta,isolated,laneNets(map),undefined,true,schematic).data;
     for(const [k,d] of Object.entries(last))save(tag+'/host-'+k+'.json',JSON.stringify(d));
@@ -943,18 +967,23 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
     return {saved,raw,isolated,last};
    };
    log('先在未布线的独立副本中只重铺，确认 '+rats.length+' 条飞线和其他报错未变化');
-   const control=processStage('control','reference',src,controlRebuild(join(dir,'control'),meta,src,rats,schematic,undefined,byGroup),true);
+   const controlResult=paired?arrayControl(join(dir,'control'),meta,src,rats,schematic):
+    controlRebuild(join(dir,'control'),meta,src,rats,schematic,undefined,byGroup);
+   const control=processStage('control','reference',src,controlResult,true);
    log('保留原有扇出和过孔，重铺自动布线副本，独立重开并比较两份制版输出');
    const trialData=processStage('rebuild','poured',inner.candidate,rebuild(join(dir,'rebuild'),meta,inner.candidate,undefined,schematic),false);
-   const v=verifyInner(src,data,schematic,inner,control,trialData);
+   const verifyRoutes=paired?verifyInnerPair:verifyInner;
+   const v=verifyRoutes(src,data,schematic,inner,control,trialData);
    if(resume?.expected)check(equal(JSON.parse(JSON.stringify(v)),resume.expected),'原复检报告与重新计算的结果不符');
-   if(v.reference){
+   const reference=paired?v.banks[0].reference:v.reference;
+   if(reference){
     const output={src:trialData.isolated,data:trialData.last};
-    const projection=referenceReport({report:v,output},v.reference.layer);
+    const projection=referenceReport({report:v,output},reference.layer);
     page('reference.html','按网定位相邻层铺铜待查段',referencePage(projection));
     save('projection.json',{metrics:projection.metrics,nets:projection.rows.map(({path,...t})=>t)});
    }
-   page('inner-checked.html','查看 '+v.jobs.length+' 条内存线的内层布线复检',innerPage(v,inner.context,inner.review));
+   if(paired)pairPages(v,inner.blocks,page,routingStack(b).order);
+   else page('inner-checked.html','查看 '+v.jobs.length+' 条内存线的内层布线复检',innerPage(v,inner.context,inner.review));
    save('recheck.json',v);report.trial=v;
    if(resume){
     check(equal(resume.events,innerSteps.map((stage,i)=>({stage,reused:i<resume.reused}))),
