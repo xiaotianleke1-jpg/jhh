@@ -69,7 +69,7 @@ textarea{width:100%;margin-top:12px;padding:10px 12px;border:1px solid #98b3a8;r
 </section>
 <div class="banks" id="banks"></div>
 <div class="legend"><b>平面长度偏差绝对值</b><span class="s0">小于 2</span><span class="s1">2 至不足 4</span><span class="s2">4 至 5</span>单位 mil · 下划线表示备用层</div>
-<p class="note">选择任意网名查看精确值。正数表示长于目标，负数表示短于目标。每一排为一个字节组。逐线偏差限值为 ±5 mil，同组极差单独计算。</p>
+<p class="note" id="unit">选择任意网名查看精确值。正数表示长于目标，负数表示短于目标。每一排为一个字节组。逐线偏差限值为 ±5 mil，同组极差单独计算。</p>
 <section id="warnings"><div class="spread"><h2>仍需复核</h2><a href="reference.html" id="plane" hidden>查看相邻铺铜层 ↗</a></div>
 <p id="space"></p><p id="risk"></p><p id="open"></p></section>
 <section id="confirm" hidden>
@@ -102,7 +102,16 @@ put('subtitle',shared?'实测摘要 · 分两次补线，最后在同一块板�
 field('metrics',shared?'飞线 · 每次':preview?'原有飞线':'飞线 · 整板',shared?'64 → 0':preview?d.routed.nets:d.ratlines[0]+' → '+d.ratlines.at(-1))
 field('metrics','新增线段',fmt(d.routed.tracks,0))
 field('metrics','最小净距 · mil',fmt(gap))
-field('metrics','最大逐线偏差 · mil',fmt(Math.max(...d.channels.map(t=>t.maxDeviationMil))))
+const fine=d.channels.some(t=>t.toleranceMil<5)
+field('metrics','最大逐线偏差 · mil',fmt(Math.max(...d.channels.map(t=>t.maxDeviationMil)),fine?6:3))
+if(fine){
+ const legend=document.querySelector('.legend')
+ legend.replaceChildren()
+ make('b',legend,'偏差绝对值占本通道限值的比例')
+ for(const [i,t] of ['小于 40%','40% 至不足 80%','80% 至 100%'].entries())make('span',legend,t).className='s'+i
+ legend.append('下划线表示备用层')
+ put('unit','网名下方为偏差占限值的百分比，正数偏长，负数偏短。点选网名查看精确值。数值来自图形坐标，不能代表加工精度或电气时序。')
+}
 const all=[],buttons=new Map()
 for(const c of d.channels){
  const box=make('article',$('banks'));box.className='card'
@@ -118,19 +127,19 @@ for(const c of d.channels){
    const b=make('button',grid)
    b.type='button'
    q.button=b
-   const f=Math.abs(j.deltaMil)
-   b.className=(f<2?'s0':f<4?'s1':'s2')+(j.layer===c.layer?'':' alt')
+   const ratio=j.deltaMil/(c.toleranceMil??5),f=Math.abs(ratio)
+   b.className=(f<.4?'s0':f<.8?'s1':'s2')+(j.layer===c.layer?'':' alt')
    b.dataset.net=name
    b.setAttribute('aria-pressed','false')
    b.title=name+' · '+layer(j.layer)+' · 偏差 '+signed(j.deltaMil,6)+' mil'
    b.setAttribute('aria-label',b.title)
    make('span',b,name)
-   b.append(document.createTextNode(signed(j.deltaMil,2)))
+   b.append(document.createTextNode(fine?signed(100*ratio,0)+'%':signed(j.deltaMil,2)))
    b.onclick=()=>pick(q)
    all.push(q)
   }
  }
- make('p',box,'组内最大极差 '+fmt(c.spreadMil)+' mil。新线间最小净距 '+fmt(c.gaps.betweenMil)+' mil，距已建模障碍 '+fmt(c.gaps.toExistingMil)+' mil。')
+ make('p',box,(fine?'逐线限值 ±'+(c.toleranceMil??5)+' mil。':'')+'组内最大极差 '+fmt(c.spreadMil,fine?6:3)+' mil。新线间最小净距 '+fmt(c.gaps.betweenMil)+' mil，距已建模障碍 '+fmt(c.gaps.toExistingMil)+' mil。')
  if(c.url){const a=make('a',box,'查看 '+c.channel+' 通道路径 ↗');a.href=c.url}
 }
 let current,filter
@@ -175,6 +184,11 @@ show(0)
 const at=d.spacing.nets.slice(0,6).map(t=>t.map(n=>n.replace('M_DATA_','')).join(' 与 ')).join('、')
 put('space',at?'同层跨通道最近 '+fmt(d.spacing.gapMil)+' mil，涉及 '+at+(d.spacing.nets.length>6?' 等':'')+'。':'两个通道的新线分布在不同铜层。')
 if(gap<=4.000001)$('space').append(' 最窄处达到 4 mil 规则下限，未留额外净距余量。')
+for(const q of d.decisions??[]){
+ $('space').append(' '+layer(q.from)+' 窄口中心可用跨度 '+fmt(q.spanMil,4)+' mil。最小节距 '+fmt(q.pitchMil,3)+' mil，'+q.demand+' 条线中此处只能通过 '+q.capacity+' 条。')
+ const button=make('button',$('space'),'定位分流线 '+q.net+' → '+layer(q.layer))
+ button.onclick=()=>{show(q.layer);pick(all.find(t=>'M_DATA_'+t.name===q.net))}
+}
 const count=k=>d.channels.reduce((s,t)=>s+t[k],0)
 put('risk','请复核 '+count('viaPads')+' 个既有盘中孔、'+count('forks')+' 处扇出分支和 '+count('tails')+' 段孔内选通线。平面线长包含宿主统计的原有分支，未计入垂直传播延迟。')
 put('open',preview?'尚未核对实际重铺后的铜区、飞线和 PCB 报错。':'最终仍有 '+fmt(shared?d.channels[1].drc.at(-1):d.drc.at(-1),0)+' 项 PCB 报错及 '+fmt(d.formatErrors,0)+' 项格式错误，保留 '+fmt(d.vias,0)+' 个过孔。')

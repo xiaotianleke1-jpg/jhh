@@ -16,7 +16,7 @@ const across=(x,y)=>x.map(v=>[v,y])
 const lower=['d3-north','d2-south','d3-south']
 const north=[7440,7458,7477,7500,7520,7550,7580,7611,7644]
 
-export function dualCorridors(){
+function coreSteps(){
  const steps=[
   escape('exit-76',[62,58,59,57,56,54,55,52,53],[
    {stepMil:.25,marginMil:46,ports:across([7443.5,7453,7483,7514,7545,7554,7564,7610,7642],-12968),
@@ -74,9 +74,19 @@ export function dualCorridors(){
   bank('d0-north',[0,1,2,3]),
   {kind:'alternate',id:'second-layer',layer:22,nets:names([14]),search:{gain:0,bend:1,bias:1.1},compact:.32}
  ]
- return structuredClone({version:1,layer:20,widthMil:4.9,steps,slots:[{
+ return structuredClone(steps)
+}
+
+// Keep the already reviewed fallback layer and basic launch directions.
+// No cut coordinates, elbow pitch, slot order or relief net are given.
+export function automaticCorridors(){
+ return {version:1,layer:20,widthMil:4.9,steps:coreSteps(),slots:[],minimumMil:4.05,autoSlot:true}
+}
+
+export function dualCorridors(){
+ return {version:1,layer:20,widthMil:4.9,steps:coreSteps(),slots:[{
   nets:names([45,41,40,42,43,39,38,36,37]),cutX:7844.1,firstY:-12701.3,pitchMil:8.9,startX:7850.15,riseMil:3.7
- }]})
+ }]}
 }
 
 // One more approved diversion frees a ninth parallel slot. All lengths,

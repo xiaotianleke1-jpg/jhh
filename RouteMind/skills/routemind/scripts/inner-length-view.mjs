@@ -11,7 +11,8 @@ export function mountLengthPanel(locate,onSelect){
   if(cls)child.className=cls
   return child
  }
- const fmt=x=>x.toFixed(3),sign=(x,places=3)=>(x>0?'+':'')+x.toFixed(places)
+ const digits=x=>Math.abs(x)<.01&&source.toleranceMil<5?6:3
+ const fmt=x=>x.toFixed(digits(x)),sign=(x,places=digits(x))=>(x>0?'+':'')+x.toFixed(places)
  const shortName=t=>t.net.replace(/^M_DATA_/,'')
  const extremes=[['lengthLongest','longest','最长'],['lengthShortest','shortest','最短']]
  const limit=el('lengthLimit'),container=el('lengthRows'),groups=el('lengthGroups')
@@ -95,7 +96,9 @@ export function mountLengthPanel(locate,onSelect){
   const range=Number(limit.value),fresh=group.items.filter(t=>!t.retained)
   const outside=t=>!t.retained&&Math.abs(t.deltaMil)>range
   const count=fresh.filter(outside).length
-  const radius=Math.ceil(1.12*Math.max(source.toleranceMil,...group.items.map(t=>Math.abs(t.deltaMil))))
+  const scale=Math.max(range,...group.items.map(t=>Math.abs(t.deltaMil)))
+  const radius=source.toleranceMil<5?+(1.12*scale).toPrecision(4):
+   Math.ceil(1.12*Math.max(source.toleranceMil,scale))
   put('lengthTarget',fmt(group.targetMil))
   put('lengthTargetHint',group.group+' 组 · '+fresh.length+' 条新线，'+(8-fresh.length)+' 条保留')
   put('lengthMax',fmt(group.maxDeviationMil))
@@ -124,7 +127,7 @@ export function mountLengthPanel(locate,onSelect){
    axis.style.setProperty('--gap',(50-50*range/radius)+'%')
    axis.style.setProperty('--pos',(50+50*t.deltaMil/radius)+'%')
    axis.append(make('i','','zone'),make('i','','dot '+cls))
-   const decimals=Math.abs(Math.abs(t.deltaMil)-range)>0&&Math.abs(Math.abs(t.deltaMil)-range)<.0005?6:3
+   const decimals=Math.abs(Math.abs(t.deltaMil)-range)<.0005?6:digits(t.deltaMil)
    row.append(make('span',t.net),make('span',state,'tag '+cls),make('span',fmt(t.lengthMil)),
     make('span',sign(t.deltaMil,decimals),cls),axis)
    row.setAttribute('aria-label',t.net+' '+(t.retained?'保留线':outside(t)?'新线超出试看范围':'新线')+
@@ -137,6 +140,11 @@ export function mountLengthPanel(locate,onSelect){
  }
  function load(data,net){
   source=data
+  if(data.toleranceMil<5&&!Array.from(limit.children).some(t=>t.value===String(data.toleranceMil))){
+   const option=make('option','±'+data.toleranceMil+' mil（精调）')
+   option.value=String(data.toleranceMil)
+   limit.append(option)
+  }
   limit.value=String(data.toleranceMil)
   matrix()
   overview()

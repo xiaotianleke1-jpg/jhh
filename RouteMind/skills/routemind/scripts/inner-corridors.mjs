@@ -4,6 +4,7 @@
 import {checkCorridors} from './inner-directions.mjs'
 import {escapeBundle,strokes} from './inner-escape.mjs'
 import {packSlots} from './inner-neck.mjs'
+import {chooseRelief} from './inner-capacity.mjs'
 import {spreadTracks} from './inner-margin.mjs'
 import {terminalEnds} from './inner-gates.mjs'
 import {channelGrid} from './bus-grid.mjs'
@@ -163,6 +164,7 @@ export function guidedBundle(regions,r,scope,guide,tools){
    if(!['terminal','escape'].includes(step.kind))tracks.push(...routes)
   }catch(e){throw Error('走廊步骤 '+step.id+' 失败，'+e.message,{cause:e})}
  }
+ if(guide.autoSlot)return {automatic:chooseRelief(tracks,r,scope,guide)}
  if(guide.slots.length||guide.minimumMil!==undefined){
   let primary=tracks.filter(t=>!assigned.has(t.net))
   for(const slot of guide.slots)primary=packSlots(primary,slot,{...r,targets:tools.targets},scope,tools.clear)

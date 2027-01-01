@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>jhh · 十层板双通道复核</title>
+<style>
+:root{color-scheme:light;--ink:#102e34;--sub:#516872;--line:#d1dfe0;--green:#006d62;--mint:#d9f2e9;--blue:#3163b3;--amber:#985009;--paper:#fff;font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+*{box-sizing:border-box}body{background:#f1f5f4;margin:0;color:var(--ink);line-height:1.5;font-size:14px}button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:none}button:focus-visible,input:focus-visible{outline:3px solid #c66515;outline-offset:3px}button:hover{background:#e2eeec}
+main{max-width:1200px;margin:auto;padding:0 32px 32px}h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,3vw,32px);font-weight:680;letter-spacing:-.8px;margin:16px 0 4px}h2{font-size:17px}h3{font-size:14px}b,strong,code,.num,td{font-variant-numeric:tabular-nums}strong{font-size:22px;letter-spacing:-.35px;font-weight:650}small,.note,.muted{font-size:13px;color:var(--sub)}.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.wrap{flex-wrap:wrap}.mono{font:600 13px Consolas,monospace;letter-spacing:.1px}
+.brand{border-bottom:1px solid var(--line);height:60px;font-weight:600;letter-spacing:.3px}.brand b{font-size:18px;margin-right:12px;color:var(--green)}.tag{color:#834205;background:#ffecd3;padding:5px 10px;border-radius:5px;font-weight:650;font-size:13px}.intro p{color:var(--sub)}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:19px 0 15px}.modes button{background:var(--paper);text-align:left;border:1px solid var(--line);border-radius:12px;padding:14px 17px;line-height:1.5;min-width:0}.modes button:hover{border-color:var(--green)}.modes button[aria-pressed=true]{background:#113e40;color:white;border-color:#113e40}.modes button[aria-pressed=true] small{color:#c8dfdd}.modes h3{font-size:16px}.modes .score{margin-top:7px}.modes .score span{display:grid;gap:1px}.modes em{font-style:normal;font-size:12px;font-weight:600;color:#b9ecdc}.modes button[aria-pressed=false] em{visibility:hidden}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:20px;min-width:0}.work{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(334px,1fr);gap:14px;align-items:stretch}.tools{margin:12px 0;gap:8px}.action,input{border:1px solid #c3d4d6;background:#fcfefe;border-radius:6px;padding:6px 10px;white-space:nowrap;font-size:13px}.action{font-weight:600;color:var(--green)}input{width:98px}form{display:flex;gap:5px;align-items:center}#warn{color:#9c4025}#warn:empty{display:none}
+.grids{display:grid;grid-template-columns:1fr 1fr;gap:22px}.grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-top:6px}.cell{min-width:0;min-height:30px;background:#eef3f5;border-radius:4px;position:relative;font:600 12px "Segoe UI",sans-serif;padding:0 0 4px}.cell::after{content:"";position:absolute;bottom:0;height:4px;left:var(--start);width:var(--bar);background:var(--color);border-radius:2px}.cell:hover{outline:1px solid #7d969b}.cell[aria-pressed=true]{color:#fff;background:#113e40;box-shadow:0 0 0 1px #113e40}.cell[aria-pressed=true]::after{background:#90efd7}.gridTitle{font-size:13px}.gridTitle small{font-size:12px}.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-top:13px;align-items:center}.legend i{display:inline-block;width:14px;height:4px;margin:0 5px 3px 0;border-radius:2px;background:var(--blue)}.legend .positive{background:var(--green)}.slider{flex-grow:1;text-align:right}
+#focus{display:block;font-size:24px;color:var(--green);margin:3px 0 1px}.detail .num{font-weight:600}.keyline{margin:10px 0;padding:10px 0;border-top:1px solid #e5ecec;border-bottom:1px solid #e5ecec}.sheet{width:100%;border-collapse:collapse;font-size:13px;text-align:right;line-height:1.5}.sheet th{color:var(--sub);font-size:12px;font-weight:500}.sheet th,.sheet td{padding:7px 3px}.sheet :is(th,td):first-child{text-align:left}.sheet tr[data-picked]{background:var(--mint);font-weight:600}.sheet td:nth-child(4){font-weight:600}.detail p.note{margin-top:11px}.noteBox{margin-top:14px;background:#f2f7f6;border-radius:8px;padding:12px}.noteBox p{margin:4px 0 0;font-size:13px}
+.plane{margin-top:14px}.planeBlock{display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:center}.plane p{margin-top:6px}.plane .num{font-size:18px}.plane table{margin:8px 0 0}.facts{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--sub);line-height:1.8}.facts b{color:var(--amber)}.metric{font-size:15px;color:var(--ink)}footer{font-size:12px;margin:14px 2px;color:var(--sub)}
+@media(max-width:1050px){main{padding:0 16px 18px}.work{grid-template-columns:minmax(0,1fr) 336px}.panel{padding:15px}.grid{gap:3px}.grids{gap:12px}.modes strong{font-size:19px}}
+@media(max-width:910px){.work{grid-template-columns:1fr}.detail{display:grid;grid-template-columns:1fr 1.1fr;column-gap:20px}.detail>div:last-child{align-self:center}.planeBlock{grid-template-columns:1fr;gap:2px}.modes .score{gap:6px}.modes button{padding:10px}.modes strong{font-size:17px}.modes h3{font-size:14px}.modes small{font-size:12px}}
+@media(max-width:680px){main{padding:0 11px 20px}.brand{font-size:12px;height:50px}.brand b{font-size:16px;margin-right:4px}.tag{font-size:11px;padding:4px 6px}.modes{gap:5px;margin:12px 0}.modes .score{display:block}.modes .score span{gap:0}.modes .score span+span{margin-top:4px}.modes button{padding:8px;border-radius:8px}.modes em,.modes .n,.gridTitle .metric{display:none}.modes small{font-size:11px}.modes strong{font-size:clamp(13px,4vw,17px)}.modes h3{font-size:14px}.grids{grid-template-columns:repeat(2,minmax(0,1fr))}.detail{display:block}.slider{text-align:left;flex-basis:100%}.cell{min-height:34px}.sheet{font-size:12px}.sheet th,.sheet td{padding:7px 2px}.panel{padding:12px}.intro p,.note,.muted{font-size:12px}h2{font-size:15px}}
+@media(max-width:580px){.grids{grid-template-columns:1fr}.grid{gap:4px}.panel{padding:12px}.gridTitle .metric{display:inline}.gridTitle{font-size:14px}.legend{gap:8px}.brand .extra{display:none}.work{gap:10px}}
+@media(max-width:370px){.modes button{padding:6px 4px}.sheet{font-size:11px}.sheet th{font-size:11px}.tag{font-size:10px}.tools{gap:6px}.action{padding:6px 7px}}
+@media print{body{background:white}.work{display:block}.panel,.modes{break-inside:avoid}.detail{margin-top:12px}.tools{display:none}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header class="row brand"><span><b>jhh</b> H610 <span class="extra"> · 嘉立创 EDA </span> / 十层复核</span><span class="tag">HOLD · 1,063 项 PCB 报错</span></header>
+<section class="intro"><h1>128 条内存线，三次独立试布</h1>
+<p>同一份六层改十层练习板，A、B 两通道同时断开。三次重开均从 128 条飞线降到 0，保留 6,645 个过孔。下方长度单位均为 mil。</p></section>
+<div class="modes" id="modes" role="group" aria-label="切换试布方案"></div>
+<div class="work">
+<section class="panel">
+<div class="row wrap"><h2>逐线偏差</h2><span class="note" id="range"></span></div>
+<div class="row wrap tools">
+<form id="search"><input id="query" aria-label="网络名，例如 B37" placeholder="如 B37" maxlength="16" autocomplete="off"><button class="action">定位</button></form>
+<div class="row wrap" style="gap:6px"><button class="action" id="b37">查看 B37 换层</button><button class="action" id="worst">最大偏差</button></div>
+</div>
+<p id="warn" role="alert"></p>
+<div class="grids" id="grids"></div>
+<div class="legend"><span><i></i>短于目标</span><span><i class="positive"></i>长于目标</span><span class="slider">每行同属一组 · 条长按当前刻度显示</span></div>
+</section>
+<aside class="panel detail" id="detail" aria-live="polite"></aside>
+</div>
+<section class="panel plane">
+<div class="planeBlock">
+<div><h2>L8 参考铜仍需人工核实</h2>
+<p id="planeText"></p><p class="note">将新增走线的整个线宽投影到相邻铜层。表内只计中途无法确认完整覆盖的区间，另计起止端。数值越短，需要复核的范围越小。</p>
+</div><div><table class="sheet"><thead><tr><th>方案</th><th>中途待查长度</th><th>最长单段</th><th>涉及网络</th></tr></thead><tbody id="planeRows"></tbody></table></div></div>
+<div class="facts" id="facts"></div>
+</section>
+<footer>jhh / RouteMind · H610 公开练习 · 离线实测摘要 · 依据嘉立创重开读数。未验证阻抗、实际时序、回流与实板性能。</footer>
+</main>
+<script>
+"use strict"
+const dataset={{DATA}}
+const $=id=>document.getElementById(id),{series,decision:d}=dataset
+const label=['联合补线','窄口分流','线长精调']
+const fixed=n=>n.toFixed(6),sign=n=>(n>0?'+':'')+fixed(n),physical=layer=>layer===20?7:9
+let mode=2,idx=101
+function choose(i,scroll=false){
+ idx=i
+ $('warn').textContent=''
+ const data=series[mode],t=data.rows[i]
+ document.querySelectorAll('.cell').forEach((b,k)=>b.setAttribute('aria-pressed',k===idx))
+ $('detail').innerHTML='<div><div class="row"><h2>逐网对照</h2><small>组 '+t.group+' · '+t.tracks+' 段</small></div>'+
+  '<strong class="mono" id="focus">M_DATA_'+t.name+'</strong><div class="row keyline"><small>指定平面目标</small><b>'+fixed(t.target)+' mil</b></div>'+
+  '<table class="sheet"><thead><tr><th>方案</th><th>层</th><th>实测线长</th><th>偏差</th></tr></thead><tbody>'+
+  series.map((s,j)=>{const v=s.rows[idx];return '<tr'+(j===mode?' data-picked':'')+'><td>'+label[j]+'</td><td>L'+physical(v.layer)+'</td><td>'+fixed(v.n)+'</td><td>'+sign(v.delta)+'</td></tr>'}).join('')+
+  '</tbody></table><p class="note">本组八条线的极差为 '+fixed(data.spread[Math.floor(i/8)])+' mil。目标取自原选通对的平均平面长度。</p></div>'+
+  '<div><div class="noteBox"><h3>'+(idx===101?'B37 为什么换层':'窄口如何分流')+'</h3><p>过孔旁可用中心跨度 '+fixed(d.spanMil)+' mil，最小中心距 '+d.pitchMil.toFixed(2)+' mil。'+d.demand+' 条线争用 '+d.capacity+' 个位置，程序选择让 B37 从 L7 改走 L9。</p></div>'+
+  '<p class="note">B14、可用层及端点通道由工程师指定。程序从原始断线输入重新选线，生成的候选与第三次复检一致。</p></div>'
+ if(scroll&&innerWidth<=910)$('detail').scrollIntoView({block:'nearest'})
+}
+function render(k){
+ mode=k
+ const data=series[k],limit=k===2?.001:5
+ document.querySelectorAll('#modes button').forEach((el,i)=>el.setAttribute('aria-pressed',i===mode))
+ $('range').textContent='刻度 ±'+limit+' mil · 最大偏差 '+data.max.name
+ $('grids').replaceChildren()
+ for(const [ch,channel] of ['A','B'].entries()){
+  const box=document.createElement('div'),grid=document.createElement('div')
+  grid.className='grid'
+  const items=data.rows.slice(ch*64,(ch+1)*64)
+  const l7=items.filter(t=>t.layer===20).length
+  box.innerHTML='<div class="row gridTitle"><b>'+channel+' 通道</b><small>L7 · '+l7+' 条  /  L9 · '+(64-l7)+' 条</small></div>'
+  for(const [i,t] of items.entries()){
+   const b=document.createElement('button'),n=ch*64+i,width=50*Math.min(1,Math.abs(t.delta)/limit)
+   b.className='cell'
+   b.textContent=i
+   b.title=t.name+' · L'+physical(t.layer)+' · '+sign(t.delta)+' mil'
+   b.setAttribute('aria-label',b.title)
+   b.style.setProperty('--start',(t.delta<0?50-width:50)+'%')
+   b.style.setProperty('--bar',width+'%')
+   b.style.setProperty('--color',t.delta<0?'var(--blue)':'var(--green)')
+   b.onclick=()=>choose(n,true)
+   b.onkeydown=e=>{
+    const step={ArrowRight:1,ArrowLeft:-1,ArrowUp:-8,ArrowDown:8}[e.key]
+    if(!step)return
+    e.preventDefault()
+    const next=Math.max(0,Math.min(127,n+step))
+    choose(next)
+    document.querySelectorAll('.cell')[next].focus()
+   }
+   grid.append(b)
+  }
+  box.append(grid);$('grids').append(box)
+ }
+ $('planeRows').innerHTML=series.map((t,i)=>{
+  const p=t.plane.full
+  return '<tr'+(mode===i?' data-picked':'')+'><td>'+label[i]+'</td><td>'+p.interiorMil.toFixed(3)+'</td><td>'+p.largest.mil.toFixed(3)+'</td><td>'+p.affected+'/128</td></tr>'
+ }).join('')
+ const f=data.plane.full
+ $('planeText').innerHTML='当前有 <b class="num">'+f.interiorCount+'</b> 段待查，最长一段位于 <b>'+f.largest.net.slice(7)+'</b>。'
+ $('facts').innerHTML='<b>仍需复核</b>　'+label[k]+'新增 '+data.segments.toLocaleString('en-US')+' 段，重铺 111 个铜区，复核 25 份制板文件。原有 32 条内存网络长度不变。<br>PCB 报错从 1,319 降至 1,063，三份原始试布记录均另含 1,384 项格式错误。最小净距只统计新增铜与周边的检查范围。线长偏差是软件几何读数，不能代表实际加工精度。'
+ choose(idx)
+}
+for(const [i,c] of series.entries()){
+ const button=document.createElement('button')
+ button.innerHTML='<div class="row"><h3><span class="n">0'+(i+1)+'　</span>'+label[i]+'</h3><em>当前方案</em></div>'+
+  '<div class="score row"><span><small>最小净距</small><strong>'+c.gap.toFixed(2)+'</strong></span><span><small>最大绝对偏差</small><strong>'+fixed(Math.abs(c.max.delta))+'</strong></span></div>'
+ button.onclick=()=>render(i)
+ $('modes').append(button)
+}
+$('worst').onclick=()=>choose(series[mode].rows.findIndex(t=>t.name===series[mode].max.name),true)
+$('b37').onclick=()=>choose(101,true)
+$('search').onsubmit=e=>{
+ e.preventDefault()
+ const q=$('query').value.toUpperCase().trim().replace(/^M_DATA_/,'')
+ const i=series[mode].rows.findIndex(t=>t.name===q)
+ if(i<0){$('warn').textContent='请输入 A0 到 A63 或 B0 到 B63。';return}
+ choose(i,true)
+}
+render(mode)
+</script>
+</body>
+</html>

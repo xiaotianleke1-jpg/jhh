@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "status": "HOLD",
+  "source": "e47544b077b21ad635c944e6b789b20350e874ba97d23535e7a56133caf82e74",
+  "candidate": "d880bd28d8ec9ba4ff8c42b1943465f8913296aa831232f23e113090bcdb87aa",
+  "before": {
+    "error": 1384,
+    "warning": 0,
+    "info": 1
+  },
+  "fields": {
+    "FOOTPRINT.CANVAS.layerBrightness": 130,
+    "FOOTPRINT.CANVAS.snapXSize": 41,
+    "FOOTPRINT.CANVAS.snapYSize": 41,
+    "FOOTPRINT.PREFERENCE.preferenceConfig": 35,
+    "PCB.CANVAS.layerBrightness": 1,
+    "PCB.META.source": 1,
+    "PCB.COMPONENT.footprintPrimitives": 1060,
+    "PCB.PRIMITIVE.display": 4
+  },
+  "extended": 1231,
+  "detached": 71,
+  "matched": 25,
+  "conflicts": 46,
+  "parts": 23,
+  "after": {
+    "error": 0,
+    "warning": 0,
+    "info": 1
+  },
+  "restored": "e47544b077b21ad635c944e6b789b20350e874ba97d23535e7a56133caf82e74",
+  "drc": [1063, 1063],
+  "ratlines": [0, 0],
+  "layers": 10,
+  "vias": 6645,
+  "flashes": 66450,
+  "components": 1060,
+  "pads": 6529,
+  "nets": 160,
+  "tracks": 30508,
+  "pours": 111,
+  "link": {
+    "sha256": "203685381395e14619bb64dd5ca4a1a333e93108ba4e71ac9b0a56a636d4fd13",
+    "pages": 34,
+    "components": 1060,
+    "pins": 6529,
+    "pads": 4800,
+    "nc": 794,
+    "shared": 0,
+    "channels": 2,
+    "issues": 2415,
+    "pinErrors": 1755
+  },
+  "cam": {
+    "files": 25,
+    "gerbers": 20,
+    "rawChanges": 23,
+    "afterTimestamp": 19,
+    "unused": [19, 19],
+    "matching": 25,
+    "effectiveSha256": "3f203289bef6b385372c6781e2a505ba37c2f339659911f1c55c87b50bbf6d96"
+  }
+}

@@ -34,7 +34,9 @@ export function alignSlots(tracks,slot,r){
   previous=c[1]
   const before=point([b[0]+(y-c[1])*u[1],y])
   const corner=point([x,y])
-  const after=point(horizontal(d,e)?[x+y-d[1],d[1]]:[d[0],y+x-d[0]])
+  // Keep the unchanged coordinate bit-for-bit. Rounding a fixed axis
+  // can turn a horizontal/vertical leg into a tiny unintended diagonal.
+  const after=horizontal(d,e)?[+(x+y-d[1]).toFixed(4),d[1]]:[d[0],+(y+x-d[0]).toFixed(4)]
   check(same(dir(a,before),u)&&before[0]<cutX&&same(dir(corner,after),[1,-1])&&same(dir(after,e),v),
     '并行通道移动超出原折角 '+net)
   const path=p.slice()

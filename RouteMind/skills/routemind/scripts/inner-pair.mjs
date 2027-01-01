@@ -17,6 +17,7 @@ export function requestTable(request){
   check(p?.action==='route-inner-bank'&&p.sha256===source&&p.sheets===sheets&&p.confirmFixedEndpoints===true&&
    p.acknowledgeTiming===true&&(i===0||p.reviewedPlane===undefined)&&eq(p.avoid,p.targets?.corridors?.avoid??[]),
    '双通道请求的图纸、端点、时序确认或约束不符')
+  check(!p.targets?.corridors?.autoSlot,'请先预览并确认具体的窄口分流方案')
   return channelTable(p.targets,source,groups)
  })
  check(channels[0].entries[0].group!==channels[1].entries[0].group,'双通道请求中不能出现相同通道')

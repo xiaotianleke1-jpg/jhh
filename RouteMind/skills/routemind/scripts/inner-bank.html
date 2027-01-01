@@ -116,7 +116,7 @@ const innerTicket=/*TICKET*/
 const anchors=job.map(t=>({net:t.net,ends:[t.path[0],t.path.at(-1)]}))
 const blocked=()=>blockedAnchors(anchors,zones,d.widthMil)
 const $=id=>document.getElementById(id),put=(id,t)=>$(id).textContent=t
-const fmt=n=>n.toFixed(3),palette=['#fba98f','#95dfff','#91ebbf','#fbd67c','#ed98e9','#63e1ed','#b8b1fb','#b9df7d']
+const fmt=n=>n.toFixed(d.targets?.precisionMil&&Math.abs(n)<.01?6:3),palette=['#fba98f','#95dfff','#91ebbf','#fbd67c','#ed98e9','#63e1ed','#b8b1fb','#b9df7d']
 const groups=d.groups||[d],groupOf=j=>groups.find(g=>!g.nets||g.nets.includes(j.net))
 const colors=job.map((j,i)=>d.groups?'hsl('+((groups.indexOf(groupOf(j))*147+groupOf(j).nets.indexOf(j.net)*27+15)%360)+' 85% 73%)':palette[i])
 let active=d.groups?groups[0]:null,boundary=null,zoneIndex=-1
@@ -188,7 +188,7 @@ for(const [key,val] of [['内层 ID / 线宽',(routeLayers.length?routeLayers.ma
 }
 put('bounds','窗口范围　X '+d.box[0]+' 至 '+d.box[2]+'，Y '+d.box[1]+' 至 '+d.box[3]+' mil')
 put('warning',(d.risk.channel?'器件存在通道标识差异。':'')+(d.risk.reversedStrobe?'选通对正负标志与网名后缀相反，保留原设置。':'')+(d.risk.locked?'原有锁定图元均保留。':'')+'须核实引脚对应、信号回流、耦合、阻抗和时序。此副本不能直接投产。')
-put('basis',groups.map(g=>d.targets?g.group+' 指定平面目标 '+fmt(g.timing.targetMil)+' mil，选通对平均 '+fmt(g.timing.strobeMil)+' mil，组内极差 '+fmt(g.spreadMil)+' mil。':g.group+' 以 '+g.strobe.name+' 的平均平面长度 '+fmt(g.timing.strobeMil)+' mil 为参考。同通道 '+g.timing.peers.length+' 组数据线相对选通的长度差中位数为 '+fmt(g.timing.offsetMil)+' mil，目标 '+fmt(g.timing.targetMil)+' mil，组内极差 '+fmt(g.spreadMil)+' mil。').join('\n')+'\n各组独立计算，试算容差 ±'+d.toleranceMil+' mil。未计入过孔、封装或介质传播延时。')
+put('basis',groups.map(g=>d.targets?g.group+' 指定平面目标 '+fmt(g.timing.targetMil)+' mil，选通对平均 '+fmt(g.timing.strobeMil)+' mil，组内极差 '+fmt(g.spreadMil)+' mil。':g.group+' 以 '+g.strobe.name+' 的平均平面长度 '+fmt(g.timing.strobeMil)+' mil 为参考。同通道 '+g.timing.peers.length+' 组数据线相对选通的长度差中位数为 '+fmt(g.timing.offsetMil)+' mil，目标 '+fmt(g.timing.targetMil)+' mil，组内极差 '+fmt(g.spreadMil)+' mil。').join('\n')+'\n各组独立计算，试算容差 ±'+(d.targets?.precisionMil??d.toleranceMil)+' mil。未计入过孔、封装或介质传播延时。')
 if(guided)$('basis').append('\n'+$('guideReview').textContent+' 分组单独试算后，按铜层联合检查。相同平面长度不能保证各层传播延时一致。')
 if(d.reference){
  const q=d.reference
@@ -197,6 +197,10 @@ if(d.reference){
 if(preserved.length)$('basis').append('\n'+preserved.join('。')+'。按宿主统计所有平面线段，保留这些记录。存在多条连接路径时，此数值无法表示唯一传播路径的长度。')
 if(d.viaPads?.length)$('basis').append('\n原工程已有 '+d.viaPads.length+' 个盘中孔，保留原孔位。请核对填孔工艺与装配要求。'+d.viaPads.map(t=>t.net+' / '+t.pin).join('、'))
 if(d.partial)$('basis').append('\n本次仅补 '+job.length+' 条。组内极差包括原有走线，保留线的长度不作调整。请结合器件资料复核整组偏差。')
+if(d.decision){
+ const q=d.decision
+ $('basis').append('\n窄口需要 '+q.demand+' 根线，按 '+q.pitchMil+' mil 节距只能通过 '+q.capacity+' 根。已为 '+q.net+' 试算备用内层 ID '+q.layer+'，请核对分层。')
+}
 put('evidence',(job.length>1?'新线之间最小净距 '+fmt(d.gaps.betweenMil)+' mil。':'仅补一条，无新线间距比较。')+'至已建模的原有走线、孔和异网焊盘最小净距 '+fmt(d.gaps.toExistingMil)+' mil。'+(verified?'核对 '+d.netsChecked+' 条内存网络，另外 '+d.unchanged+' 条原生长度未变。':'仍须通过原生间距检查。'))
 put('planes',verified?'只重铺对照与输入相比，有 '+d.controlChanged.length+' 层的铺铜输出改变。试布与对照相比，铺铜变化层号为 '+(d.routeChanged.join('、')||'无')+'。已比对 '+d.files+' 份制版文件。重铺前有 '+d.stale+' 项新线与旧铜区冲突，复检时已消失。':'程序将生成只重铺和布线后重铺两份副本，分别核对飞线、原有问题及制版输出。')
 $('manual').hidden=readOnly

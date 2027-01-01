@@ -34,7 +34,7 @@ const fields={
  alternate:['layer','search','compact']
 }
 export function checkCorridors(guide,links){
- known(guide,['version','layer','widthMil','steps','slots','avoid','minimumMil'])
+ known(guide,['version','layer','widthMil','steps','slots','avoid','minimumMil','autoSlot'])
  if(guide.minimumMil!==undefined)check(finite(guide.minimumMil,4.001,4.3)&&
   +guide.minimumMil.toFixed(4)===guide.minimumMil,'额外净距应为 4.001 至 4.3 mil，最多四位小数')
  if(guide.avoid!==undefined){
@@ -103,6 +103,9 @@ export function checkCorridors(guide,links){
     [v.cutX,v.firstY,v.pitchMil,v.startX,v.riseMil].every(n=>finite(n)),'并行通道分组或位置不符')
   for(const net of v.nets)taken.add(net)
  }
+ if(guide.autoSlot!==undefined)check(guide.autoSlot===true&&guide.minimumMil!==undefined&&
+   guide.slots.length===0&&!prior.has('relief')&&guide.steps.length<72&&alternate.size>0&&alternate.size<4,
+   '自动窄口需要明确的额外净距、已指定的备用层和未分配的并行截面')
  return alternate
 }
 
@@ -110,6 +113,7 @@ export function checkCorridors(guide,links){
 // generated job list. No nearest-neighbour test may compare two layers.
 export function checkLayerRecord(report){
  const guide=report.targets?.corridors
+ check(!guide?.autoSlot,'复检记录必须使用已展开的窄口分配')
  const map=guide?checkCorridors(guide,report.jobs):new Map()
  const rows=report.routingLayers
  if(guide)check(report.layer===guide.layer&&report.widthMil===guide.widthMil&&

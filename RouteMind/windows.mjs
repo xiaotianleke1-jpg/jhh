@@ -87,6 +87,7 @@ export function build(exe,packages,replay){
  assert.equal(demos.length,1)
  execute(process.execPath,['solver/demo.mjs',binary,'demo'],{cwd:root,env})
  execute(process.execPath,['examples/ten-results.mjs','--html','demo/ten-review.html'],{cwd:root,env})
+ execute(process.execPath,['examples/ten-comparison.mjs','--html','demo/ten-joint.html'],{cwd:root,env})
  write(join(root,'demo','acceptance.html'),readFileSync(join(report,'index.html')))
  write(join(root,'demo','memory.html'),readFileSync(join(report,'memory.html')))
  for(const name of ['pair.html','repair.html'])write(join(root,'demo',name),readFileSync(join(sandbox,demos[0],name)))

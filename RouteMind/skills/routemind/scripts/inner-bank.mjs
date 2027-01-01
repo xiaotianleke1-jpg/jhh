@@ -8,6 +8,7 @@ import {boardRules} from './terminals.mjs'
 import {schematicCheck} from './schematic.mjs'
 import {channelGrid} from './bus-grid.mjs'
 import {guidedBundle} from './inner-corridors.mjs'
+import {trimLengths} from './inner-trim.mjs'
 import {checkCorridors} from './inner-directions.mjs'
 import {launchBand,byteBarrier,descendingByte} from './inner-channel.mjs'
 import {guidePlane,verifyPlaneGuide} from './reference-guide.mjs'
@@ -881,6 +882,23 @@ function solveSet(plans,sch,avoid,table,referenceLayer){
   }
   throw e
  }
+ if(result.automatic){
+  // Re-solve with the explicit assignment. Only this second pass can
+  // supply a preview, a ticket or copper. Recovery needs no heuristic.
+  const {guide,decision}=result.automatic
+  check(table?.corridors?.autoSlot&&!guide.autoSlot,'窄口分流未能展开为明确约束')
+  const review=solveSet(plans,sch,avoid,{...table,corridors:guide},referenceLayer)
+  return {...review,decision}
+ }
+ if(table?.precisionMil!==undefined){
+  const corrected=new Map()
+  for(const [id,window] of view.windows){
+   const members=result.tracks.filter(t=>(view.assigned?.get(t.net)??layer)===id)
+   const out=trimLengths(members,{...r,layer:id,targets},window,table.precisionMil,innerClearance)
+   for(const t of out)corrected.set(t.net,t)
+  }
+  result={...result,tracks:result.tracks.map(t=>corrected.get(t.net))}
+ }
  const {shiftMil}=result
  const tuned=referenceLayer===undefined?result:
   guidePlane(result.tracks,{...r,targets},scope,s,referenceLayer,innerClearance)
@@ -981,10 +999,12 @@ export function innerPairPlan(src,data,sch,table,reference,log=()=>{}){
   log('同一份断线板图 · 求解通道 '+set[0].lane.channel)
   const current=i?overlay(set,blocks[0].report):set
   const t=table.channels[i],layer=i?undefined:reference
-  const {report,context,review}=solveSet(current,sch,t.corridors?.avoid??[],t,layer)
-  blocks.push({report,context,review})
+  const {report,context,review,decision}=solveSet(current,sch,t.corridors?.avoid??[],t,layer)
+  if(decision)log('窄口需 '+decision.demand+' 条线，只能容纳 '+decision.capacity+' 条。建议将 '+decision.net+' 分流至 ID '+decision.layer)
+  blocks.push({report,context,review,...(decision?{decision}:{})})
  }
- const {report,candidate}=combineSets(b,sch,table,blocks.map(v=>v.report))
+ const resolved=blocks.some(v=>v.decision)?{...table,channels:blocks.map(v=>v.report.targets)}:table
+ const {report,candidate}=combineSets(b,sch,resolved,blocks.map(v=>v.report))
  return {report,candidate,blocks}
 }
 export function innerPairTicket(v){
@@ -1123,6 +1143,8 @@ export function restoreInnerTracks(plans,v){
    t.viaDiameter===link.drill.r*2&&t.padDiameter===link.pad.r*2&&eq(t.fanout,link.path)&&eq(t.fork,link.fork),
    '原有扇出、引脚或过孔不符 '+t.net)
   const track={...t,link}
+  if(v.targets?.precisionMil!==undefined)check(Math.abs(total(track)-targets.get(t.net))<=v.targets.precisionMil,
+   '坐标复算超出指定精调偏差 '+t.net)
   check(t.beforeMil===round(leadLength(link))&&t.lengthMil===round(total(track))&&
    t.added.length===t.path.length-1,'原有扇出或补线长度不符 '+t.net)
   return track
@@ -1220,6 +1242,12 @@ function verifyBoard(src,data,sch,{report:v,candidate},control,rebuild,z,{s:a,ma
    check(near(measured.get(name),job?job.lengthMil:v0,1.1e-6),'原生内存线长不符 '+name)
   }
  }
+ for(const bank of v.banks??[v])if(bank.targets?.precisionMil!==undefined){
+  const native=new Map(last.bus.value.lengths.map(t=>[t.net,t.length]))
+  for(const g of bank.groups)for(const n of g.nets){
+   check(round(Math.abs(native.get(n)-g.timing.targetMil))<=bank.targets.precisionMil,'原生平面长度超出精调目标 '+n)
+  }
+ }
  const only=compareRoutePlots(a,ref,ref.b,[],v.layer,false)
  const plotLayers=paired||v.routingLayers?new Map(jobs.flatMap(j=>j.added.map(id=>[id,j.layer??v.layer]))):v.layer
  const pair=compareRoutePlots(ref,z,z.b,add,plotLayers,true)
@@ -1287,8 +1315,8 @@ const viewer=lengthTemplate(readFileSync(new URL('./inner-bank.html',import.meta
   .replace('/*BOX*/',()=>readInnerBox.toString()).replace('/*DIM*/',()=>innerDimension.toString())
   .replace('/*NEAREST*/',()=>nearestBoxPoint.toString()).replace('/*IMPACT*/',()=>zoneImpact.toString())
   .replace('/*TICKET*/',()=>innerTicket.toString())
-export function innerPage(report,context,review){
- const value=JSON.stringify({...report,context,review}).replaceAll('<','\\u003c')
+export function innerPage(report,context,review,decision){
+ const value=JSON.stringify({...report,context,review,decision}).replaceAll('<','\\u003c')
  const summary=report.type==='route-inner-bank'?innerLengths(report):null
  const fields=[...viewer.matchAll(/\/\*([A-Z_]+)\*\//g)].map(m=>m[1]).sort()
  check(eq(fields,['DATA','LENGTHS']),'内存布线页面与程序版本不符，请用同一版本重新生成报告')

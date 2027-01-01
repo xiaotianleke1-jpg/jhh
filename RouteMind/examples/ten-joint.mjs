@@ -18,21 +18,27 @@ import {buildFixture,memorySource,memorySheets} from './ten-fixtures.mjs'
 import {hostWires} from './ten-dual-run.mjs'
 import {strobeExercise} from './ten-board.mjs'
 import {dualEvidence} from './ten-dual-metrics.mjs'
-import {dualCorridors,marginCorridors} from './ten-dual-guides.mjs'
+import {dualCorridors,marginCorridors,automaticCorridors} from './ten-dual-guides.mjs'
 import {interruptBoth,fixedDrawing} from './ten-open.mjs'
 
 const sample='97d4b26e65cde6f987771cb2f1a869dde8b28f47c48393023d44721184d07914'
 const marginGeometry='a1781cfc5349be684b286dfdec9dfed1c6c6d2187a487d734e1caeb6cdbcf923'
+const fineGeometry=[
+ '41a2335626f92e1cf5f99a9bda3b026e8c28f1035a93a114c84badf6e2ce0f11',
+ '7e372d477853ceaff58e440911cd677ed7795ddf9f98c59b1bd28983349c6b83'
+]
 const geometry=v=>sha(JSON.stringify(v.jobs.map(j=>[j.net,j.layer??v.layer,j.via,j.path,v.widthMil])))
 const order=[1,15,16,17,18,19,20,21,22,2]
 export function pairTargets(source,margin=false){
  assert.match(source,/^[a-f\d]{64}$/)
+ assert.ok([false,true,'fine','auto'].includes(margin),'未知的联合补线方案')
  // Only the sixteen scalar strobe means are shared with the earlier
  // sequential experiment. Check these against the actual host, twice.
  const channels=dualEvidence().channels.map((t,i)=>({
   source,unit:'mil',basis:'specified-planar',
+  ...(margin==='fine'||margin==='auto'?{precisionMil:.001}:{}),
   entries:t.groups.map(({group,targetMil})=>({group,targetMil})),
-  ...(i?{corridors:margin?marginCorridors():dualCorridors()}:{})
+  ...(i?{corridors:margin==='auto'?automaticCorridors():margin?marginCorridors():dualCorridors()}:{})
  }))
  return {source,channels}
 }
@@ -56,8 +62,8 @@ function verifyPlan(v,source,margin){
   assert.equal(t.widthMil,series[i].widthMil)
   assert.deepEqual(t.targets,v.targets.channels[i])
   assert.ok(Math.min(t.gaps.betweenMil,t.gaps.toExistingMil)>=(margin?4.05:4))
-  assert.ok(innerLengths(t).maxDeviationMil<=5)
-  assert.equal(geometry(t),i&&margin?marginGeometry:series[i].geometry)
+  assert.ok(innerLengths(t).maxDeviationMil<=(t.targets.precisionMil??5))
+  assert.equal(geometry(t),margin==='fine'?fineGeometry[i]:i&&margin?marginGeometry:series[i].geometry)
  }
 }
 function strobeTargets(v,src,data){
@@ -66,7 +72,8 @@ function strobeTargets(v,src,data){
  }
 }
 export function jointSummary({report:v,board,output}){
- const margin=v.targets?.channels?.[1]?.corridors?.minimumMil!==undefined
+ const margin=v.targets?.channels?.[0]?.precisionMil!==undefined?'fine':
+  v.targets?.channels?.[1]?.corridors?.minimumMil!==undefined
  assert.equal(fixedDrawing(board.rows.join('\n')),sample)
  verifyPlan(v,board.digest,margin)
  const done=parseBoard(output.src)
@@ -90,7 +97,7 @@ export function jointSummary({report:v,board,output}){
   assert.deepEqual([row.existing,row.added],[count-added,added])
   return {layer,physical:k+1,tracks:count,added}
  })
- return {mode:margin?'margin':'joint',status:v.status,source:v.source,hash:v.hash,final:v.isolatedSha256,
+ return {mode:margin==='fine'?'fine':margin?'margin':'joint',status:v.status,source:v.source,hash:v.hash,final:v.isolatedSha256,
   ratlines:v.ratlines,drc:v.drc,formatErrors:v.formatErrors,routed,plots,spacing:v.spacing,
   tracks:done.inventory.LINE,vias:v.viasBefore,unchanged:v.unchanged,pours:v.rebuilt,files:v.files,
   banks:v.banks.map(t=>({channel:t.group[0],geometry:geometry(t),gaps:t.gaps,tracks:t.lines,
@@ -131,7 +138,9 @@ export function runJoint(path,out,margin=false,log=console.log){
  const {src,meta,schematic}=f
  const {data}=inspectCopy(join(root,'open'),meta,src,laneNets(laneMap(src)),undefined,true,schematic)
  const {report:v}=innerPairPlan(src,data,schematic,table,21,log)
- verifyPlan(v,f.b.digest,margin)
+ // The exercise accepts auto allocation only when the concrete solution
+ // matches the independently reviewed constrained variant exactly.
+ verifyPlan(v,f.b.digest,margin==='auto'?'fine':margin)
  strobeTargets(v,src,data)
  f.unchanged()
  const dir=join(root,'verified')
@@ -150,13 +159,14 @@ export function main(args){
   return
  }
  if(!['--prepare','--run'].includes(mode)||![3,4].includes(args.length)||args.slice(1,3).some(t=>!t||t.startsWith('--'))||
-  option!==undefined&&option!=='--margin')
-  throw Error('用法  node examples/ten-joint.mjs --prepare|--run 公开H610工程或现有A断线输入 全新目录 [--margin] | --replay 已复检目录')
+  ![undefined,'--margin','--fine','--auto'].includes(option))
+  throw Error('用法  node examples/ten-joint.mjs --prepare|--run 公开H610工程或现有A断线输入 全新目录 [--margin|--fine|--auto] | --replay 已复检目录')
+ const selection=option==='--auto'?'auto':option==='--fine'?'fine':!!option
  if(mode==='--prepare'){
-  const p=prepareJoint(path,out,!!option)
+  const p=prepareJoint(path,out,selection)
   console.log('仅生成 128 条断线输入和两套长度目标。未执行布线。 '+p.input)
  }else{
-  const result=runJoint(path,out,!!option)
+  const result=runJoint(path,out,selection)
   console.log('HOLD · 飞线 '+result.ratlines.join(' → ')+'，PCB 报错 '+result.drc.join(' → ')+'。仅供复核。')
  }
 }

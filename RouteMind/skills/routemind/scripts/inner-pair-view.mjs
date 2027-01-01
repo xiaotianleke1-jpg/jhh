@@ -13,7 +13,7 @@ export function pairPresentation(v){
  const channels=v.banks.map((bank,i)=>{
   const m=innerLengths(bank),byName=new Map(bank.jobs.map(t=>[t.net,t]))
   return {channel:bank.group[0],layer:bank.layer,widthMil:bank.widthMil,tracks:bank.lines,viaPads:bank.viaPads?.length??0,
-   forks:bank.forks?.length??0,tails:bank.tails?.length??0,gaps:bank.gaps,
+   forks:bank.forks?.length??0,tails:bank.tails?.length??0,gaps:bank.gaps,toleranceMil:m.toleranceMil,
    spreadMil:m.spreadMil,maxDeviationMil:m.maxDeviationMil,
    groups:m.groups.map(g=>({group:g.group,targetMil:g.targetMil,spreadMil:g.spreadMil,
     items:g.items.map(t=>{
@@ -30,6 +30,7 @@ export function pairPresentation(v){
 export function pairPages(v,blocks,page,order){
  const view=pairPresentation(v),done=view.mode==='verified'
  view.order=order
+ view.decisions=blocks.flatMap(t=>t.decision?[t.decision]:[])
  const shared=done?Object.fromEntries(['ratlines','drc','formatErrors','netsChecked','unchanged','files','routeChanged',
   'controlChanged','stale','isolatedSha256'].map(k=>[k,v[k]])):{}
  for(const [i,t] of view.channels.entries()){

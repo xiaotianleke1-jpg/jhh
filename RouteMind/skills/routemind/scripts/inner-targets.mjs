@@ -16,6 +16,12 @@ export function channelTable(table,source,groups){
   return {group,targetMil}
  })
  const canonical={source,unit:'mil',basis:'specified-planar',entries}
+ if(table?.precisionMil!==undefined){
+  const p=table.precisionMil
+  check(Number.isFinite(p)&&p>=.001&&p<5&&+p.toFixed(3)===p,
+   '精调偏差须为 0.001 至小于 5 mil，最多三位小数')
+  canonical.precisionMil=p
+ }
  if(table?.corridors!==undefined){
   checkCorridors(table.corridors)
   canonical.corridors=structuredClone(table.corridors)

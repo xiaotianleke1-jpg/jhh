@@ -804,7 +804,7 @@ function runStep(input,{out,trial=false,request,inspect=inspectCopy,repour=false
    }
    if(request)checkInnerTicket(request,next.report);
    const v=next.report;
-   page('inner-bank.html',v.partial?'查看同组保留线、补线路径与长度':'查看内存整组路径、补长和避让区',innerPage(v,next.context,next.review));
+   page('inner-bank.html',v.partial?'查看同组保留线、补线路径与长度':'查看内存整组路径、补长和避让区',innerPage(v,next.context,next.review,next.decision));
    report.inner={group:v.group,layer:v.layer,count:v.jobs.length,lines:v.lines,spread:v.spreadMil,
     ...(v.partial?{retained:v.partial.retained.length}:{})};
    return next;

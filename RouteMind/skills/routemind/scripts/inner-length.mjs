@@ -53,11 +53,13 @@ export function innerLengths(v,paths=v.jobs){
   const ordered=items.toSorted((a,b)=>a.lengthMil-b.lengthMil)
   const shortest=ordered[0],longest=ordered.at(-1),spreadMil=round(longest.lengthMil-shortest.lengthMil)
   check(maxDeviationMil<=v.toleranceMil&&spreadMil===g.spreadMil,'新线偏差超限或整组极差不符 '+g.group)
+  if(v.targets?.precisionMil!==undefined)check(maxDeviationMil<=v.targets.precisionMil,
+   '精调后偏差超出指定目标 '+g.group)
   return {group:g.group,targetMil,strobeMil,offsetMil,peers:ref.length,items,maxDeviationMil,
    shortest:shortest.net,longest:longest.net,spreadMil}
  })
  check(Math.max(...rows.map(g=>g.spreadMil))===v.spreadMil,'各组最大极差不符')
  const maxDeviationMil=Math.max(...rows.map(g=>g.maxDeviationMil))
  if(v.maxDeviationMil!==undefined)check(v.maxDeviationMil===maxDeviationMil,'各组最大偏差不符')
- return {groups:rows,toleranceMil:v.toleranceMil,maxDeviationMil,spreadMil:v.spreadMil}
+ return {groups:rows,toleranceMil:v.targets?.precisionMil??v.toleranceMil,maxDeviationMil,spreadMil:v.spreadMil}
 }
