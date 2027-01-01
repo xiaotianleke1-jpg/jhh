@@ -29,10 +29,10 @@ const index=([x,y])=>x+y*W
 const xy=i=>[i%W,Math.floor(i/W)]
 const steps=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]]
 const offsets=steps.map(index)
-export function parts(){
+export function parts(memoryY=36){
  return [
   ['U1','AM3358 ZCZ','ABCDEFGHJKLMNPRTUV',seq(18,i=>i+1),[82,34],1],
-  ['U2','MT41K256M16TW','ABCDEFGHJKLMNPRT',[1,2,3,7,8,9],[23,36],-1]
+  ['U2','MT41K256M16TW','ABCDEFGHJKLMNPRT',[1,2,3,7,8,9],[23,memoryY],-1]
  ].map(([ref,model,rows,cols,center,dir],i)=>{
   const pads=[...rows].flatMap((row,r)=>cols.map(c=>{
    const num=row+c,name=pinout.find(p=>p[i+1]===num)?.[0]
@@ -112,11 +112,11 @@ function simplify(path){
  return path.filter((p,i)=>!i||i===path.length-1||path[i-1]+path[i+1]!==2*p).map(xy)
 }
 export const length=points=>points.slice(1).reduce((s,[x,y],i)=>s+.4*Math.hypot(x-points[i][0],y-points[i][1]),0)
-function equalize(routes,holes){
+function equalize(routes,holes,groups=pairs){
  // Add a 45 degree trapezoid to the shorter trace in the open channel.
  // Test the continuous geometry, including the portions between grid nodes.
  const segments=p=>p.slice(1).map((b,i)=>[p[i],b])
- for(const names of pairs){
+ for(const names of groups){
   const [short,long]=routes.filter(t=>names.includes(t.name)).sort((a,b)=>a.mm-b.mm)
   assert.equal(short.physical,long.physical)
   const delta=long.mm-short.mm
@@ -153,9 +153,14 @@ function equalize(routes,holes){
   assert.ok(Math.abs(short.mm-long.mm)<1e-6)
  }
 }
-export function route(tune=true){
- const devices=parts(),holes=new Set(devices.flatMap(d=>d.pads.filter(p=>p.net).map(p=>index(p.via))))
+export function route(tune=true,supply){
+ const devices=parts(supply?38:36),holes=new Set(devices.flatMap(d=>d.pads.filter(p=>p.net).map(p=>index(p.via))))
  assert.equal(holes.size,98)
+ const feeds=supply?supply(devices):[]
+ for(const p of feeds){
+  assert.ok(!holes.has(index(p.via)))
+  holes.add(index(p.via))
+ }
  const pool=[3,5,6,8,10].map(physical=>({physical,busy:new Set(),cross:new Set(),count:0}))
  const tasks=pinout.map(([name,u,m])=>{
   const [left,right]=[devices[1].pads.find(p=>p.num===m),devices[0].pads.find(p=>p.num===u)]
@@ -163,6 +168,12 @@ export function route(tune=true){
  })
  const order=pairs.flatMap((p,i)=>i===2?[...p].reverse():p).map(n=>tasks.find(t=>t.name===n))
  order.push(...tasks.filter(t=>!order.includes(t)).sort((a,b)=>(b.to[0]-b.from[0])-(a.to[0]-a.from[0])))
+ if(supply){
+  // Frozen reproducible search ordering (trial 253). No cached routes.
+  let seed=12598
+  const rank=new Map(order.map(t=>[t,t.to[0]-t.from[0]+(/^D/.test(t.name)?13:0)+(seed=seed*16807%2147483647)%17]))
+  order.splice(6,order.length-6,...order.slice(6).sort((a,b)=>rank.get(b)-rank.get(a)))
+ }
  const routes=[]
  for(const t of order){
   const pair=pairs.find(p=>p.includes(t.name))
@@ -171,7 +182,7 @@ export function route(tune=true){
   for(const L of pool){
    const result=search(L,holes,t.from,t.to)
    if(!result)continue
-   const score=result.cost+L.count*780+(mate&&mate.physical!==L.physical?50000:0)
+   const score=result.cost+L.count*(supply?120:780)+(mate&&mate.physical!==L.physical?50000:0)
    if(!best||score<best.score)best={score,L,path:result.path}
   }
   assert.ok(best,'无法布线 '+t.name)
@@ -181,14 +192,16 @@ export function route(tune=true){
   routes.push({...t,physical:L.physical,points,mm:length(points)+.8*Math.SQRT2})
  }
  for(const t of routes)t.before=t.mm
- if(tune)equalize(routes,holes)
- return {W,H,devices,routes}
+ if(tune)equalize(routes,holes,supply?[pairs[0]]:pairs)
+ return {W,H,devices,routes,...(supply?{feeds}:{})}
 }
 
-const id=x=>sha('jhh/D10/a/'+x).slice(0,16)
 export function render(plan,stage='routed',profile='bga'){
  assert.ok(['bga','default'].includes(profile))
  assert.ok(['blank','placed','routed'].includes(stage))
+ const variant=plan.variant??''
+ assert.ok(['','B','P'].includes(variant))
+ const id=x=>sha('jhh/D10/'+(variant||'a')+'/'+x).slice(0,16)
  const pcb=id('pcb'),board=id('board'),W=mil(plan.W),H=mil(plan.H)
  const rows=[]
  let serial=0,order=0
@@ -215,17 +228,17 @@ export function render(plan,stage='routed',profile='bga'){
   for(const {local,num} of d.pads){
    const [centerX,centerY]=pos(local)
    put('PAD','e'+num,{...common(1),netName:'',num,centerX,centerY,padAngle:0,
-   hole:null,defaultPad:{padType:'ELLIPSE',width:16,height:16},specialPad:[],padOffsetX:0,padOffsetY:0,
+   hole:null,defaultPad:d.size?{padType:'RECT',width:d.size[0],height:d.size[1],radius:0}:{padType:'ELLIPSE',width:16,height:16},specialPad:[],padOffsetX:0,padOffsetY:0,
    relativeAngle:null,plated:true,padType:'NORMAL',topSolderExpansion:1.5,bottomSolderExpansion:null,
    topPasteExpansion:null,bottomPasteExpansion:null,connectMode:null,spokeSpace:null,spokeWidth:null,
    spokeAngle:null,unusedInnerLayers:[],padLen:0,propagationDelay:0,attrsMap:{},refs:[]})
   }
   doc('DEVICE',device,{title:d.model+' signal study',source:'',tags:[],images:[],attributes:{
-   Footprint:fp,Designator:'U?','Add into BOM':'no','Convert to PCB':'yes'}})
+   Footprint:fp,Designator:d.ref[0]+'?','Add into BOM':'no','Convert to PCB':'yes'}})
  }
- doc('PCB',pcb,{title:'JHH-D10',parent:'',source:'',board,zIndex:1})
+ doc('PCB',pcb,{title:'JHH-D10'+variant,parent:'',source:'',board,zIndex:1})
  put('CANVAS','CANVAS',canvas)
- layers(put,n=>[2,4,7,9].includes(n)?'RESERVED':n===1?'ESCAPE':'DDR')
+ layers(put,n=>plan.planes?.[n]??([2,4,7,9].includes(n)?'RESERVED':n===1?'ESCAPE':'DDR'))
  put('POLY',id('outline'),{...common(11),netName:'',width:8,path:['R',0,0,W,H,0,0],polyType:'BOARD_OUTLINE'})
  if(profile==='bga'){
   // 13-object triangular spacing matrix. Only trace-to-via (5,0)
@@ -241,13 +254,17 @@ export function render(plan,stage='routed',profile='bga'){
  put('NET',['NET',''],net)
 
  if(stage!=='blank'){
-  silk(W/2,-56,'jhh   /   D10      DDR3L     SIGNAL STUDY',42)
-  silk(W/2,-H+46,'NO POWER   /   NOT FOR FAB',32)
+  if(plan.planes)for(const name of ['VDDS_DDR','GND'])put('NET',['NET',name],net)
+  silk(W/2,-56,'jhh   /   D10'+variant+'      DDR3L     SIGNAL STUDY',42)
+  silk(plan.planes?mil(85):W/2,-H+46,'NO POWER   /   NOT FOR FAB',32)
   for(const d of plan.devices){
    const {ref,model}=d,key=id(ref),[x,y]=pos(d.center)
    const [ax,ay]=pos(d.pads[0].at)
-   silk(x,-161,ref+'   '+model,30)
-   silk(ax+(ref==='U1'?-66:66),ay,'A1',26)
+   if(!d.size){
+    if(!plan.planes||ref==='U2')silk(x,-161,ref+'   '+model,30)
+    else silk(mil(99),-134,ref,32)
+    silk(ax+(ref==='U1'?-66:66),ay,'A1',26)
+   }
    put('COMPONENT',key,{...common(1),x,y,angle:0,attrs:{'Unique ID':id('logical-'+ref)},footprintPrimitives:true})
    for(const p of d.pads)put('PAD_NET',['PAD_NET',key,p.num,'e'+p.num],
      {partitionId:'',padNet:p.net,padLen:0,propagationDelay:0,attrsMap:{}})
@@ -271,10 +288,24 @@ export function render(plan,stage='routed',profile='bga'){
    for(let j=1;j<points.length;j++)segment(stack[physical-1],points[j-1],points[j])
   }
  }
- const title='jhh-D10'
+ if(plan.planes&&stage==='routed'){
+  for(const {ref,pin,at,via,net:netName} of plan.feeds){
+   const [startX,startY]=pos(at),[centerX,centerY]=pos(via),key=ref+'-'+pin
+   put('LINE',id('feed'+key),{...common(1),netName,startX,startY,endX:centerX,endY:centerY,width:8})
+   put('VIA',id('supply'+key),{partitionId:'',groupId:0,locked:false,zIndex:++order,
+    netName,ruleName:'',centerX,centerY,holeDiameter:8,viaDiameter:16,viaType:'NORMAL',
+    topSolderExpansion:null,bottomSolderExpansion:null,unusedInnerLayers:[],propagationDelay:0})
+  }
+  for(const [n,netName] of Object.entries(plan.planes)){
+   put('POUR',id('plane'+n),{...common(stack[+n-1]),netName,width:5,name:'L'+n+' '+netName,order:+n,
+    path:[['R',25,-25,+(W-50).toFixed(6),+(H-50).toFixed(6),0,0]],
+    pourType:{pourType:'SOLID',fineness:5},keepIsland:false})
+  }
+ }
+ const title='jhh-D10'+variant
  const manifest={name:title,format:'folder',ticket:serial,g_ticket:serial,boards:[],config:{settings:{}},
   profile:{boards:{[board]:{uuid:board,title,zIndex:1}},schematics:{},sheets:{},pcbs:{
-   [pcb]:{uuid:pcb,title:'JHH-D10',board,parent_uuid:'',source:'',version,updateTime:now}},
+   [pcb]:{uuid:pcb,title:'JHH-D10'+variant,board,parent_uuid:'',source:'',version,updateTime:now}},
    panels:{},blockSymbols:{},simSchematics:{},simulations:{}}}
  return {manifest,src:rows.join('\n')+'\n'}
 }
@@ -286,8 +317,8 @@ export function create(out,plan=route()){
  for(const stage of ['blank','placed','routed']){
   const folder=join(root,stage),{manifest,src}=render(plan,stage)
   mkdirSync(folder);mkdirSync(join(folder,'pcb'))
-  write(join(folder,'jhh-D10.eprj3'),manifest)
-  write(join(folder,'pcb','JHH-D10.epcb2'),src)
+  write(join(folder,manifest.name+'.eprj3'),manifest)
+  write(join(folder,'pcb',manifest.name.toUpperCase()+'.epcb2'),src)
  }
  return root
 }

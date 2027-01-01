@@ -57,6 +57,15 @@ export function workspace(out){
 export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true,sch){
  return sessionCopy(root,meta,src,nets,run,cam,false,sch);
 }
+// Only the synthetic D10P fixture may begin with disconnected supply vias.
+// Rebuilding must close every ratline before saving the isolated copy.
+export function pourD10Copy(root,meta,src,run=execFileSync){
+ const board=parseBoard(src)
+ check(board.inventory.POUR===4&&!board.inventory.POURED&&board.inventory.COMPONENT===38&&
+  board.inventory.VIA===254&&board.nets.has('VDDS_DDR')&&board.nets.has('GND')&&
+  JSON.parse(meta).name==='jhh-D10P','非 D10P 独立样板')
+ return sessionCopy(root,meta,src,undefined,run,false,true,undefined,undefined,{d10:true})
+}
 export function repourCopy(root,meta,src,run=execFileSync,sch){
  return sessionCopy(root,meta,src,undefined,run,false,true,sch);
 }
@@ -168,7 +177,10 @@ function sessionCopy(root,meta,src,nets,run,cam,repour,sch,blank,control){
     v.target.parentProjectUuid===tab.parentProjectUuid&&v.pours?.outlines>0&&v.pours.rebuilt===v.pours.outlines,'重铺会话或轮廓数不符');
    for(const before of [v.before,v.after]){
     const stage=inspected({ok:true,value:{action:'inspect',target:v.target,before}},tab);
-    if(control)check(control.array?sameOpenArray(stage.rats,control.array):sameInnerControl(stage.rats,control.rats,control.byGroup),'未布对照组的飞线改变');
+    if(control?.d10){
+     check(v.pours.rebuilt===4&&(before===v.before?stage.rats.every(t=>['VDDS_DDR','GND'].includes(t.net)):!stage.rats.length),
+      'D10P 铺铜前存在信号飞线或重铺后仍有飞线 '+stage.rats.length+' '+stage.rats.slice(0,5).map(t=>t.net))
+    }else if(control)check(control.array?sameOpenArray(stage.rats,control.array):sameInnerControl(stage.rats,control.rats,control.byGroup),'未布对照组的飞线改变');
     else if(stage.rats.length){
      const r=stage.rats[0],at=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?[p.x,p.y].join(', '):'?';
      throw Error((before===v.before?'重铺前':'重铺后')+'仍有 '+stage.rats.length+' 条飞线 · '+r.net+

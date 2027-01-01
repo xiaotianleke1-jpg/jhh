@@ -72,6 +72,12 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <!--package--><a class="cta" href="{{accept}}">查看五个验收案例 ↗</a><!--end--></div>
 </div></header>
 <main>
+<section class="panel" aria-label="DDR3L 数据和局部电源">
+<div class="row"><h2>D10P · 数据等长与参考铜</h2><a class="cta" href="{{power}}">对照三版与定位待查段 ↗</a></div>
+<p>两字节组的平面长度差都降到 0.001 mm 以下。四个平面重铺后 154 条电源与地飞线清零。默认规则报错 698 项，试验规则 0 项。光绘另有 33 条信号、43 个中途区间待核实。仅 DDR 局部供电，禁止上电或投产。</p>
+<!--local--><div class="links"><a href="projects/jhh-D10P/D10P/jhh-D10P.eprj3">嘉立创工程</a><a href="projects/jhh-D10P/review.csv">43 段坐标</a><a href="packages/jhh-D10P.zip">两版工程包</a></div><!--end-->
+<!--package--><div class="links"><a href="DDR-POWER.md">复现步骤</a><a href="evidence/ten-power.json">验证摘要</a></div><!--end-->
+</section>
 <section class="panel" aria-label="双 BGA 互连">
 <div class="row"><h2>D10 · 十层板 DDR3L 信号试布</h2><a class="cta" href="{{ddr}}">查看 49 条信号 ↗</a></div>
 <p>从空板生成两颗 BGA 的焊盘和 49 条信号。飞线清零。同一布线在默认规则下有 424 项报错，在试验规则下为 0 项。322 个焊盘尚未分配，4 个参考层尚未铺铜。禁止投产或上电。</p>

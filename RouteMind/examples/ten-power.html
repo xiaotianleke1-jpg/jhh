@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>jhh · D10P 参考铜检查台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f4;color:#12323c;font:15px/1.55 "Microsoft YaHei",sans-serif}
+main{width:min(1370px,94%);margin:22px auto}header,.bar,nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,.bar{justify-content:space-between}
+header{padding-bottom:12px;border-bottom:1px solid #cddbd9}header b{color:#006b61;font-size:25px;margin-right:18px}header span{font-size:13px;color:#8d4716;background:#fff2da;padding:5px 12px;border-radius:14px}h1{font-size:clamp(23px,2.35vw,34px);margin:18px 0 3px}p{margin:6px 0 14px;color:#475e69}button,select{cursor:pointer;font:inherit;font-size:14px;background:white;color:inherit;border:1px solid #b9cfcb;border-radius:7px;padding:7px 11px}button:hover,select:hover,button:focus-visible{border-color:#00826d}
+button.active{background:#006458;color:#fff;border-color:#006458}article{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;margin-top:12px}section,aside{background:white;border:1px solid #dce5e3;border-radius:14px;padding:18px;min-width:0}section{background:#0e2935;color:white}svg{width:100%;display:block;margin:12px 0;touch-action:manipulation}section p,section small{color:#c3d8dd}h2{font-size:18px;margin:0 0 10px}nav{gap:5px}nav button{color:#103b40;flex:1;padding:5px 6px;min-width:48px;line-height:1.45}nav small{display:block;color:inherit;font-size:11px;opacity:.85}nav button.active{background:#b5f5da;color:#003d3f}select{width:100%;margin:8px 0}aside strong{font-size:21px}hr{height:1px;border:0;background:#d6e2df;margin:17px 0}.row{justify-content:space-between;padding:6px 0}.callout{background:#f0f6f5;border-radius:9px;padding:11px;margin-top:10px}footer{font-size:14px;padding:18px 3px}svg text{fill:#deefee;font:2.2px monospace}svg polyline{stroke-linejoin:round;stroke-linecap:round;cursor:pointer}svg polyline:hover{opacity:1;stroke:white}.caption{font-size:13px}.row b{font-family:Consolas,monospace}
+@media(max-width:960px){article{grid-template-columns:1fr}section,aside{padding:13px}nav button{padding:4px;min-width:40px}main{margin:10px auto}.bar{margin:8px 0}svg text{font-size:2.5px}}
+
+section{align-self:start}.tag{font-size:13px;border-radius:4px;padding:3px 6px;background:#fff2db;color:#8d4716}
+#detail{font-size:14px}.row{padding:4px 0}h2{font-size:17px}#modes button{font-size:13px;padding:6px 9px}
+.headline{color:#006458;font-size:23px;font-weight:bold}.legend{letter-spacing:.25px;font-size:13px}#go{background:#ffe5ae;color:#593400}hr{margin:13px 0}
+</style></head><body><main>
+<header><div><b>jhh</b> RouteMind　/　D10 系列</div><span>DDR 局部试验 · 禁止上电和投产</span></header>
+<div class="bar"><h1>DDR3L 字节组与参考铜</h1><div class="bar" id="versions"></div></div>
+<p id="subtitle"></p>
+<article><section><div class="bar"><b id="title"></b><small id="count"></small></div>
+<svg viewBox="-1 -1 116 70" aria-label="信号、去耦与待查点俯视图" id="board"></svg>
+<nav id="layers"></nav><p class="caption" id="note"></p>
+<div class="legend">金色 · 信号焊盘　<span style="color:#ff9984">橙红 · DDR 电源</span>　<span style="color:#69d6ce">青色 · 地</span>　灰色 · 待分配</div>
+</section>
+<aside>
+<h2>组内最长与最短线长差</h2><div id="diff"></div>
+<div class="bar" id="modes"></div><select id="net" aria-label="选择信号"></select>
+<div id="detail" aria-live="polite"></div>
+<hr><div class="bar"><h2>参考铜复核 · D10P</h2><span class="tag">待核实</span></div>
+<div class="row"><span>33 条信号　43 段</span><button id="go">定位最长段 ↗</button></div>
+<select id="gap" aria-label="待核实区间"></select>
+<div class="caption" id="where"></div>
+<hr><div id="status"></div>
+</aside></article>
+<footer>线长只统计水平投影路径，含顶层扇出，不计过孔或封装延迟。参考铜检查仅覆盖主走线的一个相邻层，不含顶层短引线。待查点表示无法确认整条线宽都在铜区上方。尚未完成阻抗、时序和实物验证。</footer>
+<script>
+const {plans,report}={{DATA}},r=report.result,$=id=>document.getElementById(id)
+const gaps=[...r.gaps].sort((a,b)=>b.spanMil-a.spanMil)
+const labels=['D10 原始','D10B 等长','D10P 加电源层']
+let version=2,layer=0,group=-1,net='',gap=-1
+const colors=['','#eac977','','#3ce8cd','','#ff9884','#c8a7ff','','#b2e770','','#7dc3ff']
+const row=(k,v)=>'<div class="row">'+k+'<b>'+v+'</b></div>'
+function controls(id,options,value,action){
+ const g=$(id);g.replaceChildren()
+ options.forEach((v,i)=>{const b=document.createElement('button');b.innerHTML=v;b.className=value===i?'active':'';b.setAttribute('aria-pressed',String(value===i));b.onclick=()=>action(i);g.append(b)})
+}
+function show(v,l=0,g=-1,n='',j=-1){version=v;layer=l;group=g;net=n;gap=j;draw()}
+function byte(t){
+ if(/^D\d+$/.test(t.name))return Math.floor(+t.name.slice(1)/8)
+ return /^DQ/.test(t.name)?+t.name.slice(-1):-1
+}
+function jump(i){
+ if(i<0)return show(2)
+ const t=gaps[i];show(2,t.layer,-1,t.net,i)
+}
+$('go').onclick=()=>jump(0)
+$('gap').add(new Option('查看 43 个区间（按长度排序）','-1'))
+gaps.forEach((t,i)=>$('gap').add(new Option((i+1)+' · '+t.net+' / '+(t.spanMil*.0254).toFixed(3)+' mm',i)))
+$('gap').onchange=e=>jump(+e.target.value)
+$('net').add(new Option('点选信号查看球位和长度',''))
+for(const t of plans[0].routes)$('net').add(new Option(t.net+'　U1.'+t.u+' ↔ U2.'+t.m,t.net))
+$('net').onchange=e=>show(version,0,-1,e.target.value)
+function draw(){
+ const p=plans[version],power=version===2,h=p.planes?.[layer],hidden=layer&&!power&&[2,4,7,9].includes(layer)
+ const active=t=>net?t.net===net:group<0||byte(t)===group
+ const selection=p.routes.filter(active)
+ controls('versions',labels,version,i=>show(i,0,group,net))
+ controls('modes',['全部','字节组 0','字节组 1'],net?-1:group+1,i=>show(version,0,i-1))
+ controls('layers',['全层',...Array.from({length:10},(_,i)=>'L'+(i+1)+'<small>'+([2,4,7,9].includes(i+1)?power?i===6?'电源':'地':'预留':i?'信号':'扇出')+'</small>')],layer,i=>show(version,i))
+ $('net').value=net;$('gap').value=String(gap)
+ $('subtitle').textContent='AM3358 ZCZ  ×  MT41K256M16TW　·　45.6 × 27.2 mm　·　'+(power?'3 个地平面 / 1 个 DDR 电源平面 / 36 颗电容':'双 BGA 信号对照版，参考层预留')
+ $('title').textContent=labels[version]+'　/　'+(layer?'L'+layer:'全层叠加')
+ $('count').textContent=power?'890 段走线 · 254 个通孔':(version?710:348)+' 段走线 · 98 个通孔'
+ let svg='<rect width="114" height="68" fill="#10383d" stroke="#87b7b0" stroke-width=".18"/>'
+ const tone=n=>n==='GND'?'#62d4c7':n==='VDDS_DDR'?'#ff987b':n?'#ffda92':'#66818a'
+ function dot([x,y],radius,c,stroke='none',w=.15){svg+='<circle cx="'+x+'" cy="'+y+'" r="'+radius+'" fill="'+c+'" stroke="'+stroke+'" stroke-width="'+w+'"/>'}
+ if(h)svg+='<rect x="1.6" y="1.6" width="110.8" height="64.8" fill="'+tone(h)+'" opacity=".3"/>'
+ if(!layer||layer===1)for(const d of p.devices){
+  if(d.size){
+   const [x,y]=d.center;svg+='<rect x="'+(x-d.size[0]/15.7-1)+'" y="'+(y-.85)+'" width="'+(d.size[0]/7.85+2)+'" height="1.7" fill="#43636a"><title>'+d.ref+' · '+d.model+'</title></rect>'
+  }
+  for(const q of d.pads){
+   if(!d.size)dot(q.at,.51,tone(q.net))
+   else{
+    const [w,h]=d.size.map(n=>n*.0635)
+    svg+='<rect x="'+(q.at[0]-w/2)+'" y="'+(q.at[1]-h/2)+'" width="'+w+'" height="'+h+'" fill="'+tone(q.net)+'"><title>'+d.ref+' · '+d.model+'</title></rect>'
+   }
+  }
+ }
+ if(!layer){svg+='<text x="4" y="5">U2   /   DDR3L</text><text x="64" y="4">U1   /   AM3358</text>'}
+ function wire(points,c,width,opacity,n){
+  svg+='<polyline data-net="'+n+'" points="'+points.join(' ')+'" fill="none" stroke="'+c+'" stroke-width="'+width+'" opacity="'+opacity+'"><title>'+n+'</title></polyline>'
+ }
+ for(const t of [...p.routes].sort((a,b)=>Number(active(a))-Number(active(b)))){
+  const a=active(t),color=net&&a?'#fff689':colors[t.physical],opacity=a?1:.13,w=net&&a?.52:.318
+  if(!layer||layer===t.physical)wire(t.points,color,w,opacity,t.net)
+  if(!layer||layer===1)for(const [i,q] of t.ends.entries())wire([q,i?t.to:t.from],color,w,opacity,t.net)
+  for(const v of [t.from,t.to])dot(v,.42,'#102735',a?'#f3ce8d':'#55817d')
+ }
+ for(const t of p.feeds||[]){
+  if(!layer||layer===1)wire([t.at,t.via],tone(t.net),.5,.72,t.net)
+  dot(t.via,.39,'#0e2b35',h&&t.net!==h?'#618388':tone(t.net))
+ }
+ if(gap>=0){
+  const q=gaps[gap],pt=[q.at[0]*.0635,-q.at[1]*.0635]
+  const points=selection[0].points,path=[]
+  let d=0
+  for(let i=1;i<points.length;i++){
+   const [x,y]=points[i-1],[a,b]=points[i],len=Math.hypot(a-x,b-y)/.0635
+   const start=Math.max(0,(q.startMil-d)/len),end=Math.min(1,(q.endMil-d)/len)
+   if(start<end)for(const k of [start,end])path.push([x+k*(a-x),y+k*(b-y)])
+   d+=len
+  }
+  wire(path,'#ffae42',.68,1,q.net)
+  dot(pt,1.7,'none','#ffb456',.42);dot(pt,.5,'#ffb456')
+ }
+ $('board').innerHTML=svg
+ $('note').textContent=h?'平面孔位示意，底色不表示实际覆铜边界。请在嘉立创查看重铺铜区。':hidden?'该层只预留空间。':gap>=0?'橙线为待查段，橙圈标记中点。区间距离从内存侧主走线起算。':'点击走线或选择字节组。切换三个版本可对照同一信号。'
+ const stats=version===1?report.control.groups:r.groups
+ $('diff').innerHTML=[0,1].map(i=>row('组 '+i+' · 11 条',r.original[i].spread.toFixed(3)+' mm'+(version?' → &lt;0.001 mm':''))).join('')
+ $('diff').innerHTML+='<p class="caption">'+(version?'匹配目标　'+stats.map(t=>t.target+' mm').join('　/　'):'本版仅对三个差分对做了长度补偿。')+'</p>'
+ $('detail').innerHTML=net?'<div class="callout"><b>'+net+'</b>　L'+selection[0].physical+'　'+selection[0].mm.toFixed(3)+' mm<br>U1.'+selection[0].u+' ↔ U2.'+selection[0].m+'</div>':'已选 '+selection.length+' 条信号'
+ $('where').textContent=gap<0?'选择区间可定位走线和相邻参考层。':'L'+gaps[gap].layer+' → 参考 L'+gaps[gap].ref+'　中点 '+gaps[gap].at.map(x=>x.toFixed(2)).join(', ')+' mil'
+ $('status').innerHTML=row('默认规则报错',power?r.baseline.errors:424)+row('试验规则报错 / 飞线','0 / 0')+row('未分配 BGA 焊盘',power?238:322)
+}
+$('board').onclick=e=>{const n=e.target.dataset.net;if(n?.startsWith('DDR_'))show(version,0,-1,n)}
+draw()
+</script></main></body></html>
