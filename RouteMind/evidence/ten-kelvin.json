@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "status": "HOLD",
+  "blank": "a00d203c492a0d24446607de971d708bb05da070271ec16fbef2c22d13d84a66",
+  "placed": {
+    "board": "ff7e3d75210be8cf69d16f1a4b8ee5b132a5fa53939de9e7a8ea1046871e3afa",
+    "parts": 40,
+    "lines": 0,
+    "vias": 0,
+    "ratlines": 60,
+    "errors": 80,
+    "format": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  "routed": {
+    "board": "d2a2fbc60d2833e79feee64929279c4be5e4e371d6e891efb5c9679a36c16bba",
+    "parts": 40,
+    "lines": 252,
+    "vias": 72,
+    "ratlines": 0,
+    "errors": 0,
+    "format": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "artwork": {
+      "layers": [
+        {
+          "physical": 1,
+          "layer": 1,
+          "tracks": 90,
+          "flashes": 152
+        },
+        {
+          "physical": 2,
+          "layer": 15,
+          "tracks": 18,
+          "flashes": 72
+        },
+        {
+          "physical": 3,
+          "layer": 16,
+          "tracks": 18,
+          "flashes": 72
+        },
+        {
+          "physical": 4,
+          "layer": 17,
+          "tracks": 18,
+          "flashes": 72
+        },
+        {
+          "physical": 5,
+          "layer": 18,
+          "tracks": 18,
+          "flashes": 72
+        },
+        {
+          "physical": 6,
+          "layer": 19,
+          "tracks": 18,
+          "flashes": 72
+        },
+        {
+          "physical": 7,
+          "layer": 20,
+          "tracks": 18,
+          "flashes": 72
+        },
+        {
+          "physical": 8,
+          "layer": 21,
+          "tracks": 18,
+          "flashes": 72
+        },
+        {
+          "physical": 9,
+          "layer": 22,
+          "tracks": 18,
+          "flashes": 72
+        },
+        {
+          "physical": 10,
+          "layer": 2,
+          "tracks": 18,
+          "flashes": 72
+        }
+      ],
+      "files": 21,
+      "drills": 72,
+      "pins": 80,
+      "clearance": 34,
+      "pasteOpenings": 80
+    }
+  },
+  "negative": {
+    "board": "2b42ce3feb78641fd86ba5e8230e7e6a58af98b5c1297b1a6dfdb9f7857e3c80",
+    "broken": "K10_W16",
+    "thin": "K04_W08",
+    "rule": "trackWidth",
+    "errors": 3
+  }
+}

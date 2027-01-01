@@ -72,6 +72,12 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <!--package--><a class="cta" href="{{accept}}">查看五个验收案例 ↗</a><!--end--></div>
 </div></header>
 <main>
+<section class="panel" aria-label="从空板生成 K10">
+<div class="row"><h2>从空板开始 · K10</h2><a class="cta" href="{{kelvin}}">逐层查看四线测试板 ↗</a></div>
+<p>从零生成十层板框、测试点和布线。每层各有一条 8 mil 和一条 16 mil 的测试段。切换布局和布线，查看 60 条飞线如何接通。嘉立创 PCB 检查为 0 项报错，断线与线宽故障对照均检出。仅验证这款无源板，尚未打样。</p>
+<!--local--><div class="links"><a href="projects/jhh-K10/routed/jhh-K10.eprj3">嘉立创工程</a><a href="projects/jhh-K10/probes.csv">探针表</a><a href="packages/jhh-K10.zip">完整工程包</a></div><!--end-->
+<!--package--><div class="links"><a href="KELVIN.md">复现步骤</a><a href="evidence/ten-kelvin.json">验证摘要</a></div><!--end-->
+</section>
 <section class="panel" aria-label="十层板实测">
 <div class="row"><h2>十层板实测</h2><a class="cta" href="{{tenJoint}}">对照 128 条内存线的四次试布 ↗</a></div>
 <p>H610 十层练习板同时缺少 128 条内存线。程序在预设出口与备用层中识别窄口，自动选中 B37。重开后全部接通，新线最小净距 4.05 mil。112 条线等长平移后，L8 全线宽中途待查长度缩短 26.4%。仍有 120 条网络涉及 638 个待查区间。继续在副本处理格式并移动 11 个未锁定过孔后，格式错误清零，仍有 1,056 项 PCB 报错。</p>

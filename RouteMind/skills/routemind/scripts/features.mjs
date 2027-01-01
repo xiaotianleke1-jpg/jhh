@@ -36,7 +36,10 @@ export function padGeometry(v,center,angle){
   const {padType,width:w,height:h,radius}=v.defaultPad||{};
   requireData(valid(w)&&valid(h)&&w>0&&h>0,'无效焊盘尺寸');
   requireData(!v.specialPad?.length&&!v.unusedInnerLayers?.length,'分层焊盘');
-  requireData(!v.padType||v.padType==='NORMAL','特殊焊盘');
+  // A round, hole-free top probe is a solid disk. Keep all other special pads out.
+  const probe=v.padType==='TEST'&&v.layerId===1&&padType==='ELLIPSE'&&h===w&&
+    v.hole===null&&v.padOffsetX===0&&v.padOffsetY===0;
+  requireData(!v.padType||v.padType==='NORMAL'||probe,'特殊焊盘');
   // Offset holes or slots may extend outside the pad. Do not silently shrink the exclusion area.
   if(v.hole){
     const hole=v.hole;

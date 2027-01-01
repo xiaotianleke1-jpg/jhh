@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>jhh K10 · 十层四线测试板</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#152e36;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1230px;margin:auto;padding:0 26px 26px}header,.bar,.between{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{height:60px;border-bottom:1px solid #d5dfde;font-weight:600;color:#52676e}
+header b{font:800 25px/1 Arial;color:#076355;margin-right:18px}.flag{color:#825111;border:1px solid #ead3a5;padding:3px 12px;background:#fff8e9;border-radius:20px;font-size:12px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,33px);letter-spacing:-.04em;line-height:1.35}h2{font-size:18px}h3{font-size:15px}
+.bar{margin:22px 0 16px}.bar p,small,.note{font-size:13px;color:#536970;margin-top:5px}
+button{border:1px solid #ccdad9;border-radius:7px;background:white;color:#28464a;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer}
+button:hover{border-color:#087566}button:focus-visible{outline:3px solid #f29a42;outline-offset:2px}button[aria-pressed=true]{background:#075d53;border-color:#075d53;color:white}
+.tabs{display:flex;gap:5px;flex-wrap:wrap}
+.layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(410px,1fr);gap:17px}
+.viewer{border-radius:15px;background:#102c35;color:white;padding:16px 18px 13px;display:flex;flex-direction:column;justify-content:space-between}
+.viewer small{color:#b6d6d7;margin:0}.viewer .between{gap:6px}
+.viewer button{padding:4px 10px;font-size:13px;border-color:#4c6b70;color:white;background:#213f48}
+.viewer button[aria-pressed=true]{background:#e6f9f1;color:#133e3a}
+#board{width:100%;height:clamp(510px,68vh,730px);display:block;margin:8px 0;background:radial-gradient(#2c4850 .9px,transparent 1px);background-size:16px 16px;touch-action:manipulation}
+#board g[data-i]{cursor:pointer}#board g[data-i]:hover .hit{fill:#ffffff14}
+.legend{display:flex;gap:16px;font-size:12px;flex-wrap:wrap;color:#cce2e1}.dot:before{display:inline-block;content:"";height:9px;width:9px;border-radius:50%;background:#efc573;margin-right:5px}.dot.hole:before{background:#091b21;outline:1px solid #83ada9}.dot.row:before{border-radius:1px;background:#67e6cd}
+aside{display:flex;flex-direction:column;gap:12px}.card,footer{padding:17px 20px;border:1px solid #dce5e3;border-radius:13px;background:#fff}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.stats div+div{border-left:1px solid #e0e9e8;padding-left:16px}
+.stats strong{display:block;font-size:27px;line-height:1.28;color:#064f49}.stats small{font-size:12px}
+.layers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:12px}.layers button{padding:6px 0;display:grid;justify-items:center;line-height:1.45}.layers b{display:flex;align-items:center;gap:6px}.layers i{width:8px;height:8px;border-radius:2px;background:var(--c)}.layers span{font-size:12px;font-weight:400;opacity:.82}
+#laneTitle{font:700 21px/1.3 Consolas,monospace;color:#006756}.route .tabs button{padding:4px 11px}
+#detail{display:block;width:100%;background:#11323c;border-radius:9px;margin:12px 0 8px}
+.read{margin-top:8px;display:flex;justify-content:space-between;gap:8px;color:#425f65;flex-wrap:wrap}.read b{color:#122f37}
+#stageDescription{min-height:42px}.native{flex-grow:1}.native dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:10px 0}
+.native dt{color:#526970}.native dd{text-align:right;font-weight:600;margin:0}
+footer{margin-top:14px;line-height:1.8}footer p{color:#455f66;font-size:13px}footer b{color:#88521a}
+@media(max-width:900px){main{padding:0 14px 20px}.layout{grid-template-columns:1fr}.bar{margin-top:15px}#board{height:min(102vw,640px)}.viewer{padding:12px}.card{padding:15px}header b{font-size:21px;margin-right:8px}}
+@media(max-width:500px){.brand{font-size:12px}.flag{font-size:11px;padding:2px 5px}.tabs button{font-size:12px;padding:6px 9px}.layers{gap:4px}.layers b{font-size:13px}.stats div+div{padding-left:9px}#laneTitle{font-size:18px}.legend{gap:9px}.native dl{font-size:13px}}
+</style>
+</head>
+<body><main>
+<header><div class="brand"><b>jhh</b> RouteMind　/　K10</div><span class="flag">工程样板 · 未打样</span></header>
+<div class="bar"><div><h1>十层四线电阻测试板</h1><p>87.376 × 108.712 mm　·　每层两条 50.8 mm 测试线　·　无源</p></div>
+<div class="tabs" id="stages"><button>01　空板</button><button>02　布局</button><button>03　布线</button></div></div>
+<div class="layout">
+<section class="viewer">
+<div class="between"><b id="caption"></b><div class="tabs"><button id="all">全层</button><button id="single">只看所选层</button></div></div>
+<svg id="board" viewBox="-110 -90 3660 4460" role="img" aria-label="从板图几何生成的十层走线俯视图"></svg>
+<div class="between"><div class="legend"><span class="dot">测试焊盘</span><span class="dot hole">通孔</span><span class="dot row">选中行</span></div><small>俯视 · 各层同向</small></div>
+</section>
+<aside>
+<section class="card">
+<div class="stats"><div><small>走线段数</small><strong id="segments"></strong></div><div><small>过孔数</small><strong id="vias"></strong></div><div><small>原生飞线数</small><strong id="rats"></strong></div></div>
+<p class="note" id="stageDescription" aria-live="polite"></p>
+</section>
+<section class="card">
+<div class="between"><h2>按物理层查看</h2><small id="layerInfo"></small></div>
+<div class="layers" id="layers"></div>
+<p class="note">L01 还承担其余九层的 72 段探针引线。每个通孔贯穿十层。</p>
+</section>
+<section class="card route">
+<div class="between"><b id="laneTitle"></b><div class="tabs" id="widths"><button>8 mil</button><button>16 mil</button></div></div>
+<svg id="detail" viewBox="0 0 480 120" role="img" aria-label="四线接法示意图"></svg>
+<div id="probe" class="read"></div><p class="note">四线接法示意，非等比例。两侧 1 脚接电流端 I，2 脚接电压端 V。支路分别在测试段端点汇合。</p>
+</section>
+<section class="card native">
+<h2>完成板 · 嘉立创独立复核</h2>
+<dl><dt>原生 PCB 规则报错</dt><dd>80 → 0 项</dd><dt>制板光绘</dt><dd>10 层逐段相符</dd><dt>飞针点位 / 钻孔</dt><dd>80 / 72 个</dd><dt>故障对照副本</dt><dd>L04 过窄、L10 断线均检出</dd></dl>
+<p class="note">图形来自生成器的坐标与线宽。颜色用于区分铜层，屏幕显示省略了部分丝印。未使用已有 PCB 的布局或走线。</p>
+</section>
+</aside></div>
+<footer><b>仅供复核</b><p>无装配元件。导出的锡膏层仍有测试焊盘开口，此样板无需钢网。叠层和铜厚是设计假设，未获板厂确认。未验证实板阻值、温升或测量精度。</p></footer>
+</main>
+<script>
+'use strict'
+const {plan,record}={{DATA}}
+const el=id=>document.getElementById(id),buttons=id=>Array.from(el(id).querySelectorAll('button'))
+const colors=['#ffac75','#68dacc','#96b7ff','#cfabff','#e69fbb','#f3d271','#7bd69b','#9cdefd','#cbceeb','#fe9383']
+const on=(b,value)=>b.setAttribute('aria-pressed',String(value))
+const code=i=>'L'+String(i+1).padStart(2,'0')
+const txt=(x,y,t,size=42,c='#e1f5f2')=>'<text x="'+x+'" y="'+y+'" fill="'+c+'" font-size="'+size+'" font-family="Consolas,monospace" text-anchor="middle" dominant-baseline="middle">'+t+'</text>'
+const line=(a,b,w,c)=>'<line x1="'+a[0]+'" y1="'+-a[1]+'" x2="'+b[0]+'" y2="'+-b[1]+'" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round"/>'
+const dot=(a,r,c)=>'<circle cx="'+a[0]+'" cy="'+-a[1]+'" r="'+r+'" fill="'+c+'"/>'
+let index=6,variant=0,stage=2,solo=false
+const layers=record.routed.artwork.layers
+el('layers').innerHTML=layers.map((t,i)=>'<button><b><i style="--c:'+colors[i]+'"></i>'+code(i)+'</b><span>'+t.tracks+' 段</span></button>').join('')
+function show(){
+ const choice=plan.lanes[index*2+variant],level=layers[index],W=plan.width,H=plan.height
+ buttons('stages').forEach((t,i)=>on(t,i===stage))
+ buttons('layers').forEach((t,i)=>on(t,i===index))
+ buttons('widths').forEach((t,i)=>on(t,i===variant))
+ on(el('all'),!solo);on(el('single'),solo)
+ el('caption').textContent=['板框与叠层','探针布局','走线与过孔'][stage]+'　/　'+(solo?code(index):'全部十层')
+ el('layerInfo').textContent='完成板 · '+code(index)+' 对应 ID '+level.layer
+ const phase=[{lines:0,vias:0,ratlines:'—'},record.placed,record.routed][stage]
+ for(const [id,k] of [['segments','lines'],['vias','vias'],['rats','ratlines']])el(id).textContent=phase[k]
+ el('stageDescription').textContent=['仅确定板框和十层结构。还没有测试点或网络。','放置 40 组双焊盘测试点。每行的四个焊盘属于同一个网络，尚未连通。','20 个独立网络已接通。点选板上的一行，或切换铜层和线宽，查看对应的探针编号。'][stage]
+ let body='<rect width="'+W+'" height="'+H+'" rx="5" fill="#103d3d" stroke="#9bc6b9" stroke-width="7"/>'
+ if(stage){
+  body+=txt(W/2,121,'jhh   /   K10     KELVIN     10 LAYERS',94)+txt(W/2,248,'4-WIRE    /    2000 mil    /    8 + 16 mil',53)
+  body+=txt(420,312,'I+ / V+',43)+txt(W-420,312,'I- / V-',43)+txt(W/2,H-75,'PASSIVE TEST COUPON    /    REV 1',45)
+  for(const lane of plan.lanes){
+   const i=lane.physical-1,c=colors[i],y=-lane.y,selected=choice===lane
+   body+='<g data-i="'+lane.row+'"><rect class="hit" x="14" y="'+(y-87)+'" width="'+(W-28)+'" height="174" fill="'+(selected?'#205d55':'transparent')+'" stroke="'+(selected?'#67e6cd':'none')+'" stroke-width="6"/>'
+   for(const x of [180,W-180])body+=txt(x,y,code(i)+'-'+String(lane.line.w).padStart(2,'0'),55,c)
+   if(stage===2&&(!solo||index===i))body+=line(lane.line.a,lane.line.b,lane.line.w,c)
+   for(const [k,end] of lane.ends.entries()){
+    const dir=k?-1:1
+    for(const p of end.probes){
+     if(stage===2)for(const l of p.legs)if(!solo||l.layer===level.layer)body+=line(l.a,l.b,l.w,l.layer===1?colors[0]:c)
+     if(!solo||!index)body+=dot(p.pad,28,'#f8cd75')
+     body+=txt(p.pad[0]-dir*68,-p.pad[1],p.pin===1?'I':'V',35)
+     if(stage===2&&p.via)body+=dot(p.via,13,'#e3b970')+dot(p.via,6,'#08181b')
+    }
+   }
+   body+='</g>'
+  }
+ }
+ el('board').innerHTML=body
+ el('laneTitle').textContent=choice.net
+ const [left,right]=choice.ends.map(e=>e.ref)
+ el('probe').innerHTML='<b>'+left+'　＋</b><span>50.8 mm × '+choice.line.w+' mil</span><b>－　'+right+'</b>'
+ const c=colors[index]
+ let diagram=txt(240,32,code(index)+'   /   '+choice.line.w+' mil',14,c)
+ for(const [x,stop,sign] of [[62,125,'+'],[418,355,'-']]){
+  for(const [y,letter] of [[30,'I'],[90,'V']]){
+   diagram+=line([x,-y],[stop,-60],2,'#d8e6e7')+dot([x,-y],6,'#f3c670')+txt(x+(sign==='+'?-25:25),y,letter+sign,16)
+  }
+  diagram+=dot([stop,-60],5,c)
+ }
+ el('detail').innerHTML=diagram+line([125,-60],[355,-60],variant?8:4,c)+txt(240,90,'50.8 mm',14)
+}
+buttons('stages').forEach((t,i)=>t.onclick=()=>{stage=i;solo=false;show()})
+buttons('layers').forEach((t,i)=>t.onclick=()=>{index=i;solo=true;stage=2;show()})
+buttons('widths').forEach((t,i)=>t.onclick=()=>{variant=i;show()})
+el('all').onclick=()=>{solo=false;show()}
+el('single').onclick=()=>{solo=true;show()}
+el('board').onclick=e=>{
+ const g=e.target.closest('g[data-i]');if(!g)return
+ const n=+g.dataset.i;index=Math.floor(n/2);variant=n%2;show()
+}
+show()
+</script></body></html>
