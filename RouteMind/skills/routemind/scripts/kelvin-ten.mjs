@@ -38,14 +38,14 @@ export function design({length=2000,widths=[8,16],pitch=180}={}){
  return {length,width,height,pitch,widths,lanes}
 }
 
-function layers(put){
+export function layers(put,label=()=> 'TEST'){
  const types='TOP BOTTOM TOP_SILK BOT_SILK TOP_SOLDER_MASK BOT_SOLDER_MASK TOP_PASTE_MASK BOT_PASTE_MASK TOP_ASSEMBLY BOT_ASSEMBLY OUTLINE MULTI DOCUMENT MECHANICAL'.split(' ')
  const colors=['#de3f41','#f48239','#50ac7a','#4980cf','#9a73d0','#b66d99','#47bfbf','#c6ae38','#989ca4','#2268ce']
  for(const layerId of [...Array.from({length:46},(_,i)=>i+1),...stack.slice(1,-1).map((_,i)=>361+i),369]){
   const n=stack.indexOf(layerId)
   const layerType=types[layerId-1]??(layerId>360?'SUBSTRATE':'SIGNAL')
   const use=layerId<=14||n>=0||layerId>360
-  const layerName=n>=0?'L'+pair(n+1)+' TEST':(types[layerId-1]??layerType+' '+layerId)
+  const layerName=n>=0?'L'+pair(n+1)+' '+label(n+1):(types[layerId-1]??layerType+' '+layerId)
   put('LAYER',['LAYER',layerId],{layerId,layerType,layerName,use,show:use,locked:false,
    activeColor:colors[n]??(layerId===11?'#fa56ec':'#dbdbdb'),activateTransparency:1,
    inactiveColor:'#62656d',inactiveTransparency:.5})

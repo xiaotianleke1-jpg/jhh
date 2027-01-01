@@ -151,7 +151,7 @@ const reports={
  diffDense:'compare-local-29-30/index.html',
  pick:'selection-badge-visible/guide/index.html',vias:'selection-h610-precise/guide/index.html'
 }
-const demos={accept:'acceptance.html',memory:'memory.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',eight:'8-layers.html',ten:'10-layers.html',tenReport:'ten-review.html',tenJoint:'ten-joint.html',kelvin:'ten-kelvin.html',gaps:'trace-gaps.html'}
+const demos={accept:'acceptance.html',memory:'memory.html',pair:'pair.html',repair:'repair.html',four:'4-layers.html',six:'6-layers.html',eight:'8-layers.html',ten:'10-layers.html',tenReport:'ten-review.html',tenJoint:'ten-joint.html',kelvin:'ten-kelvin.html',ddr:'ten-ddr.html',gaps:'trace-gaps.html'}
 export function overview(commit,local=false){
  assert.match(commit,/^[a-f0-9]{40}$/)
  const build=commit.slice(0,10),label='jhh-windows-x64-'+build

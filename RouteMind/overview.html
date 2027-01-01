@@ -72,6 +72,12 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 <!--package--><a class="cta" href="{{accept}}">查看五个验收案例 ↗</a><!--end--></div>
 </div></header>
 <main>
+<section class="panel" aria-label="双 BGA 互连">
+<div class="row"><h2>D10 · 十层板 DDR3L 信号试布</h2><a class="cta" href="{{ddr}}">查看 49 条信号 ↗</a></div>
+<p>从空板生成两颗 BGA 的焊盘和 49 条信号。飞线清零。同一布线在默认规则下有 424 项报错，在试验规则下为 0 项。322 个焊盘尚未分配，4 个参考层尚未铺铜。禁止投产或上电。</p>
+<!--local--><div class="links"><a href="projects/jhh-D10/routed/jhh-D10.eprj3">嘉立创工程</a><a href="projects/jhh-D10/signals.csv">信号表</a><a href="packages/jhh-D10.zip">试验工程包</a></div><!--end-->
+<!--package--><div class="links"><a href="DDR-TEN.md">复现步骤</a><a href="evidence/ten-ddr.json">验证摘要</a></div><!--end-->
+</section>
 <section class="panel" aria-label="从空板生成 K10">
 <div class="row"><h2>从空板开始 · K10</h2><a class="cta" href="{{kelvin}}">逐层查看四线测试板 ↗</a></div>
 <p>从零生成十层板框、测试点和布线。每层各有一条 8 mil 和一条 16 mil 的测试段。切换布局和布线，查看 60 条飞线如何接通。嘉立创 PCB 检查为 0 项报错，断线与线宽故障对照均检出。仅验证这款无源板，尚未打样。</p>

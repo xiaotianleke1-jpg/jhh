@@ -1,0 +1,409 @@
+{
+  "version": 1,
+  "status": "HOLD",
+  "scope": "DDR3L_SIGNALS_ONLY",
+  "blank": "94a781e253c7220318a26490038c5711fd652c0f073a76fcb5f5c4321e164568",
+  "default": {
+    "board": "921529e0bbde97156afa78251bc92485505b969fc8ff0a031c813e133be80374",
+    "format": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "errors": 424,
+    "ratlines": 0,
+    "spacing": 326,
+    "viaSize": 98
+  },
+  "placed": {
+    "board": "d3af2ff2baa63a8c9fea7139a7098da883eefebff9365da05cf29f176e998bb3",
+    "format": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "errors": 98,
+    "ratlines": 49
+  },
+  "routed": {
+    "board": "5be3189fa98a027e6d1e01ebccc838da309e9747db83767717b538cfc8237208",
+    "format": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "errors": 0,
+    "ratlines": 0,
+    "gaps": {
+      "pad-pad": 15.496062,
+      "line-pad": 11.771079,
+      "pad-via": 6.271079,
+      "line-line": 6.13554,
+      "line-via": 5.248031,
+      "via-via": 15.496063
+    },
+    "matched": [
+      {
+        "names": [
+          "CK",
+          "CKn"
+        ],
+        "physical": 3,
+        "skewMil": 0.000001
+      },
+      {
+        "names": [
+          "DQS0",
+          "DQSn0"
+        ],
+        "physical": 5,
+        "skewMil": 0.000002
+      },
+      {
+        "names": [
+          "DQS1",
+          "DQSn1"
+        ],
+        "physical": 6,
+        "skewMil": 0
+      }
+    ],
+    "measures": [
+      {
+        "net": "DDR_D0",
+        "physical": 3,
+        "mil": 858.035929,
+        "mm": 21.794113
+      },
+      {
+        "net": "DDR_D1",
+        "physical": 3,
+        "mil": 844.989832,
+        "mm": 21.462742
+      },
+      {
+        "net": "DDR_D2",
+        "physical": 10,
+        "mil": 579.975231,
+        "mm": 14.731371
+      },
+      {
+        "net": "DDR_D3",
+        "physical": 10,
+        "mil": 813.493768,
+        "mm": 20.662742
+      },
+      {
+        "net": "DDR_D4",
+        "physical": 5,
+        "mil": 700.555613,
+        "mm": 17.794113
+      },
+      {
+        "net": "DDR_D5",
+        "physical": 10,
+        "mil": 889.531991,
+        "mm": 22.594113
+      },
+      {
+        "net": "DDR_D6",
+        "physical": 10,
+        "mil": 826.539866,
+        "mm": 20.994113
+      },
+      {
+        "net": "DDR_D7",
+        "physical": 5,
+        "mil": 884.12812,
+        "mm": 22.456854
+      },
+      {
+        "net": "DDR_D8",
+        "physical": 8,
+        "mil": 815.732125,
+        "mm": 20.719596
+      },
+      {
+        "net": "DDR_D9",
+        "physical": 10,
+        "mil": 1010.112372,
+        "mm": 25.656854
+      },
+      {
+        "net": "DDR_D10",
+        "physical": 8,
+        "mil": 878.724251,
+        "mm": 22.319596
+      },
+      {
+        "net": "DDR_D11",
+        "physical": 3,
+        "mil": 915.624183,
+        "mm": 23.256854
+      },
+      {
+        "net": "DDR_D12",
+        "physical": 6,
+        "mil": 1060.058403,
+        "mm": 26.925483
+      },
+      {
+        "net": "DDR_D13",
+        "physical": 8,
+        "mil": 891.770348,
+        "mm": 22.650967
+      },
+      {
+        "net": "DDR_D14",
+        "physical": 8,
+        "mil": 941.716377,
+        "mm": 23.919596
+      },
+      {
+        "net": "DDR_D15",
+        "physical": 6,
+        "mil": 689.747873,
+        "mm": 17.519596
+      },
+      {
+        "net": "DDR_DQM0",
+        "physical": 3,
+        "mil": 858.035929,
+        "mm": 21.794113
+      },
+      {
+        "net": "DDR_DQM1",
+        "physical": 5,
+        "mil": 970.974083,
+        "mm": 24.662742
+      },
+      {
+        "net": "DDR_DQS0",
+        "physical": 5,
+        "mil": 669.059552,
+        "mm": 16.994113
+      },
+      {
+        "net": "DDR_DQS1",
+        "physical": 6,
+        "mil": 847.228188,
+        "mm": 21.519596
+      },
+      {
+        "net": "DDR_DQSn0",
+        "physical": 5,
+        "mil": 669.05955,
+        "mm": 16.994113
+      },
+      {
+        "net": "DDR_DQSn1",
+        "physical": 6,
+        "mil": 847.228188,
+        "mm": 21.519596
+      },
+      {
+        "net": "DDR_A0",
+        "physical": 6,
+        "mil": 687.509517,
+        "mm": 17.462742
+      },
+      {
+        "net": "DDR_A1",
+        "physical": 6,
+        "mil": 789.639931,
+        "mm": 20.056854
+      },
+      {
+        "net": "DDR_A2",
+        "physical": 10,
+        "mil": 719.00558,
+        "mm": 18.262742
+      },
+      {
+        "net": "DDR_A3",
+        "physical": 5,
+        "mil": 858.035929,
+        "mm": 21.794113
+      },
+      {
+        "net": "DDR_A4",
+        "physical": 3,
+        "mil": 826.539865,
+        "mm": 20.994113
+      },
+      {
+        "net": "DDR_A5",
+        "physical": 6,
+        "mil": 763.547739,
+        "mm": 19.394113
+      },
+      {
+        "net": "DDR_A6",
+        "physical": 8,
+        "mil": 907.981958,
+        "mm": 23.062742
+      },
+      {
+        "net": "DDR_A7",
+        "physical": 6,
+        "mil": 624.517391,
+        "mm": 15.862742
+      },
+      {
+        "net": "DDR_A8",
+        "physical": 10,
+        "mil": 876.485895,
+        "mm": 22.262742
+      },
+      {
+        "net": "DDR_A9",
+        "physical": 6,
+        "mil": 624.517391,
+        "mm": 15.862742
+      },
+      {
+        "net": "DDR_A10",
+        "physical": 8,
+        "mil": 871.082025,
+        "mm": 22.125483
+      },
+      {
+        "net": "DDR_A11",
+        "physical": 5,
+        "mil": 808.089898,
+        "mm": 20.525483
+      },
+      {
+        "net": "DDR_A12",
+        "physical": 10,
+        "mil": 813.493769,
+        "mm": 20.662742
+      },
+      {
+        "net": "DDR_A13",
+        "physical": 5,
+        "mil": 884.128121,
+        "mm": 22.456854
+      },
+      {
+        "net": "DDR_A14",
+        "physical": 6,
+        "mil": 897.174217,
+        "mm": 22.788225
+      },
+      {
+        "net": "DDR_BA0",
+        "physical": 10,
+        "mil": 826.539865,
+        "mm": 20.994113
+      },
+      {
+        "net": "DDR_BA1",
+        "physical": 8,
+        "mil": 795.043803,
+        "mm": 20.194113
+      },
+      {
+        "net": "DDR_BA2",
+        "physical": 8,
+        "mil": 934.07415,
+        "mm": 23.725483
+      },
+      {
+        "net": "DDR_CK",
+        "physical": 3,
+        "mil": 847.228188,
+        "mm": 21.519596
+      },
+      {
+        "net": "DDR_CKn",
+        "physical": 3,
+        "mil": 847.228189,
+        "mm": 21.519596
+      },
+      {
+        "net": "DDR_CKE",
+        "physical": 5,
+        "mil": 889.531991,
+        "mm": 22.594113
+      },
+      {
+        "net": "DDR_CSn0",
+        "physical": 8,
+        "mil": 624.517391,
+        "mm": 15.862742
+      },
+      {
+        "net": "DDR_RASn",
+        "physical": 3,
+        "mil": 745.097773,
+        "mm": 18.925483
+      },
+      {
+        "net": "DDR_CASn",
+        "physical": 3,
+        "mil": 650.609584,
+        "mm": 16.525483
+      },
+      {
+        "net": "DDR_WEn",
+        "physical": 10,
+        "mil": 997.066276,
+        "mm": 25.325483
+      },
+      {
+        "net": "DDR_ODT",
+        "physical": 3,
+        "mil": 574.571361,
+        "mm": 14.594113
+      },
+      {
+        "net": "DDR_RESETn",
+        "physical": 3,
+        "mil": 934.074151,
+        "mm": 23.725483
+      }
+    ],
+    "lines": 348,
+    "cam": {
+      "layers": [
+        98,
+        0,
+        68,
+        0,
+        49,
+        44,
+        0,
+        42,
+        0,
+        47
+      ],
+      "drills": 98,
+      "pins": 420
+    }
+  },
+  "fault": {
+    "board": "901b6270b11dfb5d38434b1f4d6cfdc8c980f5e20a0bfa6dbc09bbeb9106bd84",
+    "format": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "errors": 7,
+    "ratlines": 1,
+    "spacing": 4,
+    "viaSize": 1
+  }
+}
