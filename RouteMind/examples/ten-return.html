@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>jhh · 参考铜复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f1;color:#132f39;font:15px/1.6 "Microsoft YaHei",sans-serif}main{max-width:1240px;margin:auto;padding:30px 4%}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}header{font:bold 14px monospace;letter-spacing:1px}strong{color:#9f461b;background:#ffead0;padding:6px 12px;border-radius:8px}
+h1{font-size:clamp(24px,4vw,36px);margin:24px 0 6px}h2{margin:0;font-size:21px}p{margin:8px 0 16px;color:#4e6770}
+button,select{background:white;color:inherit;font:inherit;padding:8px 14px;border:1px solid #b4c8c8;border-radius:8px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#075e5e;border-color:#075e5e}
+nav{justify-content:start}#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin:14px 0}
+section,article{background:white;padding:16px;border:1px solid #d9e4e1;border-radius:12px}article{color:#536a71;font-size:14px}b{font:600 24px/1.5 Consolas,monospace;display:block;color:#0a5759}
+svg{width:100%;height:clamp(202px,31vh,370px);background:#0c2630;border-radius:9px;margin:12px 0 0}polyline,circle{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+small{font-size:13px;color:#546b70}.table{overflow:auto;max-height:330px}table{border-collapse:collapse;width:100%;font:14px/1.6 Consolas,monospace;white-space:nowrap}
+td,th{text-align:right;padding:7px 12px;border-bottom:1px solid #e1ebe9}th{background:#eef4f3;position:sticky;top:0}td:first-child,th:first-child{text-align:left}td button{padding:3px 8px}tr.active{background:#daf3f0}tr:hover{background:#edf9f5}#hint{font-variant-numeric:tabular-nums}select{max-width:100%}
+.split{display:grid;grid-template-columns:2fr 1fr;gap:10px}#neighbors{font-size:14px;margin:6px 0;color:#1a5b5c}@media(max-width:690px){.split{grid-template-columns:1fr}section{padding:10px}}
+</style>
+<main>
+<header>jhh &nbsp; / &nbsp; ROUTEMIND <strong>HOLD · 待复核</strong></header>
+<h1>参考铜复核</h1>
+<p id="intro"></p>
+<nav id="steps" aria-label="对照版本"></nav>
+<div id="stats"></div>
+<section>
+<div class="row"><h2 id="name"></h2><select aria-label="切换走线" id="pick"></select></div>
+<div class="split"><svg role="img" aria-label="走线投影及未确认区间" id="plot"></svg>
+<svg role="img" aria-label="参考铜区和过孔局部放大" id="detail"></svg></div>
+<div id="neighbors"></div>
+<small>青色为已确认投影，橙色为中段待查，紫色为连到端点的待查段。虚线为原版路径。全线图线宽为示意。局部图中深绿为参考铜多边形，金色为信号，白圈标出位置。悬停孔环查看网名。局部图省略铺铜描边，距离仅供定位。</small>
+<p id="hint" aria-live="polite"></p>
+<div class="table"><table><thead><tr><th>点选中段</th><th>信号 / 参考</th><th>长度 mm</th><th>起点 mil</th><th>终点 mil</th><th>中心 X mil</th><th>中心 Y mil</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<p id="caution"></p>
+<p>仅检查指定相邻层中的正片参考铜，按走线全宽并外加 0.025 mil 余量。未确认的投影需要人工复核，不等同于断线。坐标相对 PCB 原点，向右及向上为正。只做几何筛查，未验证阻抗、回流、时序或实物功能。</p>
+</main>
+<script>
+'use strict'
+const report={{DATA}},el=id=>document.getElementById(id),mm=n=>(n*.0254).toFixed(3)
+const put=(p,tag,s)=>{const e=document.createElement(tag);e.textContent=s;p.append(e);return e}
+let selected,version
+el('intro').textContent=report.base?'D10P / 十层 DDR3L · 固定 49 条主走线的端点、层别和长度。切换版本对照同一条线，或点击表中的区间定位。':'工程副本 / L'+report.end.layer+' → L'+report.end.ref+' · '+report.end.net+' · 同网孔见证 '+report.end.witnesses
+const versions=report.base?[['base','原版细度 5 mil'],['mid','重铺细度 4 mil'],['end','重铺 + 等长移线']]:[['end','单层复核']]
+function detail(t,focus){
+ const svg=el('detail'),[x,y]=focus?.at||t.path[0]
+ svg.replaceChildren()
+ const w=Math.max(132,(focus?.spanMil||0)*1.4)
+ svg.setAttribute('viewBox',[x-w/2,-y-w/2,w,w].join(' '))
+ function shape(tag,attrs,label){
+  const e=document.createElementNS(svg.namespaceURI,tag)
+  for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v)
+  if(label){
+   const title=document.createElementNS(svg.namespaceURI,'title')
+   title.textContent=label;e.append(title)
+  }
+  svg.append(e)
+ }
+ const region=report.contours[report[version].layers[t.ref]]
+ shape('polygon',{points:region.map(([a,b])=>a/100+','+(-b/100)).join(' '),fill:'#256965','fill-rule':'evenodd'})
+ shape('path',{d:'M'+t.path.map(([a,b])=>[a,-b].join(',')).join('L'),stroke:'#ffbe67','stroke-width':t.width,fill:'none','stroke-linejoin':'round'})
+ const near=[]
+ for(const [a,b,r,hole,name] of report.drills){
+  const d=Math.hypot(a-x,b-y)
+  if(d>w+r)continue
+  near.push({name,d})
+  const color=name===t.net?'#ffbe67':'#aac9cd'
+  shape('circle',{cx:a,cy:-b,r,stroke:color,'stroke-width':1.5},name)
+  shape('circle',{cx:a,cy:-b,r:hole,style:'fill:#06151a',stroke:color,'stroke-width':.6},name)
+ }
+ shape('circle',{cx:x,cy:-y,r:7,stroke:'white','stroke-width':1.5})
+ const names=near.sort((a,b)=>a.d-b.d).slice(0,3).map(t=>(t.name||'未命名')+' '+mm(t.d)+' mm')
+ el('neighbors').textContent=(focus?'待查段中心':'走线起点')+'附近的孔中心　'+(names.join('　')||'当前范围内无通孔')
+}
+function draw(net,focus){
+ detail(report[version].traces.find(v=>v.net===net),focus)
+ selected=net;el('pick').value=net
+ const t=report[version].traces.find(v=>v.net===net),base=report.base?.traces.find(v=>v.net===net)
+ const svg=el('plot'),points=t.path.concat(base?.path||[])
+ svg.replaceChildren()
+ const [x,y]=[0,1].map(i=>points.map(p=>i?-p[1]:p[0])),left=Math.min(...x),top=Math.min(...y)
+ svg.setAttribute('viewBox',[left-40,top-40,Math.max(...x)-left+80,Math.max(...y)-top+80].join(' '))
+ function line(path,color,w,dash){
+  const p=document.createElementNS(svg.namespaceURI,'polyline')
+  p.setAttribute('points',path.map(([a,b])=>[a,-b].join(',')).join(' '));p.setAttribute('stroke',color);p.setAttribute('stroke-width',w)
+  if(dash)p.setAttribute('stroke-dasharray','4 5')
+  svg.append(p)
+ }
+ function dot([x,y],r,color){
+  const p=document.createElementNS(svg.namespaceURI,'circle')
+  for(const [k,v] of Object.entries({cx:x,cy:-y,r,stroke:color,'stroke-width':2}))p.setAttribute(k,v)
+  svg.append(p)
+ }
+ line(t.path,'#48d4c3',5)
+ for(const r of t.ranges){
+  let len=0
+  t.path.slice(1).forEach((b,i)=>{
+   const a=t.path[i],d=Math.hypot(a[0]-b[0],a[1]-b[1])
+   const pos=s=>a.map((v,k)=>v+(b[k]-v)*(s-len)/d)
+   const start=Math.max(len,r.startMil),end=Math.min(len+d,r.endMil)
+   if(end>start)line([pos(start),pos(end)],r.terminal?'#c6a8ff':'#ffa245',6)
+   len+=d
+  })
+ }
+ if(base&&version==='end'&&String(base.path)!==String(t.path))line(base.path,'white',1.6,true)
+ dot(t.path[0],10,'white');dot(t.path.at(-1),6,'white')
+ if(focus)dot(focus.at,17,'#ffe495')
+ el('name').textContent=net+' · L'+t.layer+' → L'+t.ref
+ el('hint').textContent='主走线 '+mm(t.lengthMil)+' mm　中段待查 '+mm(t.interiorMil)+' mm　端部待查 '+mm(t.terminalMil)+' mm'+(base?'　原版中段 '+mm(base.interiorMil)+' mm':'')+(focus?'　选中区间中心 '+focus.at.map(n=>n.toFixed(2)).join(', ')+' mil':'')
+ for(const row of el('rows').children)row.classList.toggle('active',row.dataset.net===net)
+}
+function show(k){
+ version=k
+ const v=report[k],s=v.summary
+ for(const b of el('steps').children)b.setAttribute('aria-pressed',String(b.dataset.k===k))
+ el('stats').replaceChildren();el('rows').replaceChildren();el('pick').replaceChildren()
+ for(const [label,value] of [['中段待查 mm',s.interior.toFixed(3)],['最长中段 mm',s.worst.toFixed(3)],['端部待查 mm',s.terminal.toFixed(3)],['待查中段数',s.gaps],['涉及 / 已查网络',s.affected+' / '+s.nets]]){
+  put(put(el('stats'),'article',label),'b',value)
+ }
+ for(const t of v.traces.slice().sort((a,b)=>a.net.localeCompare(b.net)))put(el('pick'),'option',t.net).value=t.net
+ const gaps=v.traces.flatMap(t=>t.ranges.filter(r=>!r.terminal).map(r=>({t,r}))).sort((a,b)=>b.r.spanMil-a.r.spanMil)
+ for(const {t,r} of gaps){
+  const tr=put(el('rows'),'tr','');tr.dataset.net=t.net
+  put(put(tr,'td',''),'button',t.net).onclick=()=>draw(t.net,r)
+  for(const n of ['L'+t.layer+' / L'+t.ref,mm(r.spanMil),...[r.startMil,r.endMil,...r.at].map(n=>n.toFixed(3))])put(tr,'td',n)
+ }
+ if(!gaps.length)put(put(el('rows'),'tr',''),'td','未发现中段待查区间').colSpan=7
+ const net=selected||gaps[0]?.t.net||v.traces[0].net
+ draw(net,gaps.find(g=>g.t.net===net)?.r)
+ el('caution').textContent=report.base?'原版与移线版均为试验规则 0 报错、0 飞线。默认规则 '+report.base.proof.baseline.errors+' → '+report.end.proof.baseline.errors+' 项。238 个焊盘未分配，禁止投产或上电。':'工程检查 '+v.errors+' 项，飞线 '+v.ratlines+' 条。跳过 '+v.skipped.length+' 组非单链、无网名或变宽走线。'+v.skipped.map(t=>t.net||'未命名').join('、')
+}
+for(const [k,n] of versions){const b=put(el('steps'),'button',n);b.dataset.k=k;b.onclick=()=>show(k)}
+el('pick').onchange=e=>draw(e.target.value)
+show('end')
+</script>
+</html>

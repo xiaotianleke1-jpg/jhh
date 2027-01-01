@@ -12,14 +12,14 @@ import {sha} from '../skills/routemind/scripts/copper.mjs'
 const names=['fmt','net','pads','drc','lines','lengths','bus','cam']
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
 const dropRules=src=>src.split('\n').filter(t=>!t.startsWith('{"type":"RULE"')).join('\n')
-function sample(root,stage){
+export function sample(root,stage){
  const dir=join(root,stage+'-read'),f=project(dir)
  const data=Object.fromEntries(names.map(n=>[n,json(join(dir,'host-'+n+'.json'))]))
  assert.equal(data.lines.value.source,f.b.digest)
  f.unchanged()
  return {...f,data}
 }
-function collect(root,stage,plan,meta,src){
+export function collect(root,stage,plan,meta,src){
  const dir=join(root,stage+'-read')
  const {data,missing}=inspectCopy(dir,meta,src,plan.routes.map(t=>t.net),undefined,true)
  assert.deepEqual(missing,{})

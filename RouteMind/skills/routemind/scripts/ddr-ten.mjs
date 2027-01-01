@@ -299,7 +299,7 @@ export function render(plan,stage='routed',profile='bga'){
   for(const [n,netName] of Object.entries(plan.planes)){
    put('POUR',id('plane'+n),{...common(stack[+n-1]),netName,width:5,name:'L'+n+' '+netName,order:+n,
     path:[['R',25,-25,+(W-50).toFixed(6),+(H-50).toFixed(6),0,0]],
-    pourType:{pourType:'SOLID',fineness:5},keepIsland:false})
+    pourType:{pourType:'SOLID',fineness:plan.fineness??5},keepIsland:false})
   }
  }
  const title='jhh-D10'+variant

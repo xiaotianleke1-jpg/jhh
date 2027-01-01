@@ -45,7 +45,7 @@ function plots(data){
  const files=readArchive(data.cam,data.net.value.target)
  return {files,keys:Array.from({length:10},(_,i)=>plotKey(layer(files,i+1)))}
 }
-export function projectTraces(plan,files,b){
+export function planeIndex(plan,files,b){
  const vias=b.shapes.filter(t=>t.via)
  const bores=vias.map(v=>({xy:v.a,r:v.value.holeDiameter/2}))
  const area={},planes=[]
@@ -58,10 +58,15 @@ export function projectTraces(plan,files,b){
   planes.push({layer:+n,net,witnesses:hits.length})
   area[n]=referenceIndex(regions,bores,strokes)
  }
+ return {planes,area}
+}
+export const adjacent={3:2,5:4,6:7,8:9,10:9}
+export function projectTraces(plan,files,b){
+ const {planes,area}=planeIndex(plan,files,b)
  const traces=plan.routes.map(t=>{
   // One adjacent reference per layer. Include the full width of the
   // main route, not the short top-layer dogbones or via barrels.
-  const ref=({3:2,5:4,6:7,8:9,10:9})[t.physical]
+  const ref=adjacent[t.physical]
   const projection=area[ref].trace(t.points.map(pos),5)
   return {net:t.net,layer:t.physical,ref,...projection}
  })
