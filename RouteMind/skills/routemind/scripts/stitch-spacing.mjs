@@ -563,7 +563,48 @@ export function fieldLabels(b,rows,changes){
  check([...required].every(id=>labels.has(id)),'缺少移动过孔的原始显示编号')
  return labels
 }
-export function beforeRepour(b,pre,remaining,changes,knownLayers,labels){
+// A host presentation number can differ from the persistent object ID
+// after an earlier removal. Learn it only from the prior independent
+// hole-to-hole report. Nothing in the candidate may supply the mapping.
+export function originalViaLabels(b,rows,changes){
+ const affected=new Set(changes.map(c=>c.id))
+ const hasAlias=rows.some(row=>row.errorObjType==='Hole to Hole'&&row.objs.some(id=>affected.has(id))&&
+  row.objs.some((id,i)=>{
+   const k='obj'+(i+1),item=b.items.get(id)
+   const suffix='('+item?.net+'): '+id
+   return item?.via&&(row[k]?.suffix!==suffix||row.explanation?.errData?.[k+'Suffix']!==suffix)
+  }))
+ if(!hasAlias)return null
+ check(changes.every(c=>b.items.get(c.id)?.value?.locked===false),'普通移孔不能使用锁定对象')
+ return fieldLabels(b,rows,changes)
+}
+
+// With serial labels, also require the exact original fill block, layer
+// and net. A new hole clearance or a wrong object is never temporary here.
+function originalPourBlocks(b){
+ const owners=new Map(),blocks=new Map()
+ for(const line of b.rows){
+  if(!line.startsWith('{"type":"POUR",')&&!line.startsWith('{"type":"POURED",'))continue
+  const h=JSON.parse(line.slice(0,line.indexOf('||')))
+  if(h.type==='POUR'){
+   const {layerId,netName}=body(line)
+   check(h.id&&!owners.has(h.id),'重复铺铜图元')
+   owners.set(h.id,{layerId,netName})
+   continue
+  }
+  const ref=JSON.parse(h.id)
+  check(Array.isArray(ref)&&ref.length===2&&ref[0]==='POURED','铺铜与填充标识不匹配')
+  for(const {id} of body(line).pourFill){
+   check(id&&!blocks.has(id),'填充块不唯一')
+   blocks.set(id,ref[1])
+  }
+ }
+ return id=>owners.get(blocks.get(id))
+}
+
+export function beforeRepour(b,pre,remaining,changes,knownLayers,labels,ordinaryAlias=false){
+ const lookup=ordinaryAlias&&originalPourBlocks(b)
+ if(ordinaryAlias)check(labels&&knownLayers,'缺少移孔前的显示编号或铜层')
  const fills=new Set(b.rows.filter(l=>l.startsWith('{"type":"POURED"')).flatMap(l=>
   body(l)?.pourFill?.map(f=>f.id).filter(Boolean)??[]))
  const old=new Set(stableFindings(remaining)),seen=new Set()
@@ -580,6 +621,13 @@ export function beforeRepour(b,pre,remaining,changes,knownLayers,labels){
     r.obj2Suffix==='('+b.items.get(change.id)?.net+'): '+change.id)&&r.errorType==='Safe Spacing'&&
    Number.isFinite(r.minDistance)&&Number.isFinite(r.clearance)&&r.minDistance>=0&&r.minDistance<r.clearance&&
    !seen.has(key),'旧铺铜与移动过孔以外的额外变化')
+  if(lookup){
+   const owner=lookup(r.obj1)
+   check(!hole&&owner&&r.layerIds[0]===owner.layerId&&e.obj1?.suffix===r.obj1Suffix&&
+    typeof owner.netName==='string'&&owner.netName&&r.obj1Suffix?.startsWith('('+owner.netName+'): ')&&
+    e.obj2?.typeName==='Via'&&e.obj1?.typeName===r.obj1Type&&e.ruleTypeName===r.errorType&&
+    e.ruleName===r.name&&r.isInSameComponent===false,'旧铺铜的原始层、网络或规则不一致')
+  }
   seen.add(key);return false
  })
  check(!pre.rats.length&&eq(stableFindings(keep),stableFindings(remaining)),'重铺前原有问题与选定修复不符')
@@ -690,12 +738,14 @@ function checkHoleCopy(src,data,sch,plan,jobs,left,isolated,last,extraCheck,repo
  const nested=jobs.length>0&&jobs.every(j=>j.kind==='nested')
  const previous=nested?fieldLabels(left.b,left.rows,drop):undefined
  const normalize=rows=>viaSerialRows(rows,left.b,drop,previous)
- const labels=jobs.some(j=>j.method==='field')?fieldLabels(left.b,left.rows,changes):null
+ const original=repour&&!extraCheck&&!drop.length?originalViaLabels(left.b,left.rows,changes):null
+ const labels=jobs.some(j=>j.method==='field')?fieldLabels(left.b,left.rows,changes):original
  const stages=[right]
  let transient=0
  if(repour){
   const pre=stage(repour.target,repour.before)
-  transient=beforeRepour(left.b,{...pre,rows:normalize(pre.rows)},remaining,changes,extraCheck&&left.layers,labels)
+  transient=beforeRepour(left.b,{...pre,rows:normalize(pre.rows)},remaining,changes,
+   (extraCheck||original)&&left.layers,labels,!!original)
   stages.push(stage(repour.target,repour.after))
  }
  for(const s of stages){
@@ -746,6 +796,7 @@ function checkHoleCopy(src,data,sch,plan,jobs,left,isolated,last,extraCheck,repo
   maxTravelMil:r4(Math.max(0,...changes.map(t=>dist(t.from,t.to)))),overlaps:plan.overlaps.length,
   fixed:plan.locked,other:plan.other,layers:keys.length,drills:count,viaFlashes:count*keys.length,links,
   transient,pours:repour?.outlines??0,formatErrors:fmt.filter(p=>p.severity==='error').length,
+  ...(original?{verifiedAliases:changes.filter(t=>original.get(t.id)!=='('+left.b.items.get(t.id).net+'): '+t.id).length}:{}),
   warning:'只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。',...additional}
 }
 

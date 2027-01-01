@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "status": "HOLD",
+  "fine": "e47544b077b21ad635c944e6b789b20350e874ba97d23535e7a56133caf82e74",
+  "compat": "d880bd28d8ec9ba4ff8c42b1943465f8913296aa831232f23e113090bcdb87aa",
+  "first": "a399956fde3d40c0eeb25107733e83109b8b4cbdba4cf326f230ed4a134ada98",
+  "repeat": {
+    "type": "space-stitches",
+    "status": "HOLD",
+    "source": "d880bd28d8ec9ba4ff8c42b1943465f8913296aa831232f23e113090bcdb87aa",
+    "hash": "f85d652b90c32aff85f9099f2e27583534df7aeb29898443e37a5bfbf7f7eacd",
+    "items": [
+      "e6732/e7365",
+      "e1959/e43271",
+      "e44631/e44632",
+      "e44879/e44880/e44881",
+      "e44883/e44884/e44885"
+    ],
+    "changed": 11,
+    "holes": [997, 990],
+    "drc": [1063, 1056],
+    "ratlines": [0, 0],
+    "minimumMil": 11.9999,
+    "ruleMil": 11.8,
+    "maxTravelMil": 2.7604,
+    "overlaps": 8,
+    "fixed": 974,
+    "other": 7,
+    "layers": 10,
+    "drills": 6645,
+    "viaFlashes": 66450,
+    "links": 49,
+    "transient": 41,
+    "pours": 111,
+    "formatErrors": 0,
+    "verifiedAliases": 8,
+    "warning": "只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。"
+  },
+  "proof": {
+    "drc": {
+      "SMD Pad to Track": 17,
+      "Hole to Hole": 990,
+      "SMD Pad to SMD Pad": 48,
+      "Netlist Error": 1
+    },
+    "measured": 160,
+    "segments": 6489,
+    "nets": 128,
+    "tracks": 30508,
+    "components": 1060,
+    "pads": 6529,
+    "matchingProjection": true,
+    "unchangedLengths": true,
+    "centerMil": 6407.37655,
+    "fullMil": 31208.220622
+  },
+  "changedRows": 111,
+  "changedFillIds": 12624,
+  "cam": {
+    "files": 25,
+    "gerbers": 20,
+    "rawChanges": 23,
+    "afterTimestamp": 19,
+    "unused": [19, 19],
+    "matching": 25,
+    "effectiveSha256": "13d40850373760dc408c5dc49ae567ae804ecc01a58fcfa87c20d5fc0a1a56c6"
+  }
+}
