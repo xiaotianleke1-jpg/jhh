@@ -47,6 +47,21 @@ test('一处断点、长度、锚点、锁定或网络异常会拦下整个双�
  }
  assert.equal(sameJointControl(rats,rats,[roster[0],roster[0]]),false)
 })
+test('全宽复核必须同时绑定两通道、同一参考层和实际平移请求',()=>{
+ const v=pair()
+ for(const b of v.banks){
+  b.targets.referencePolicy='full-width'
+  b.reference={layer:21,changed:8}
+ }
+ const order=innerPairTicket(v)
+ assert.deepEqual(requestTable(order).channels,v.banks.map(b=>b.targets))
+ for(const edit of [x=>x[1].reviewedPlane.layer=20,x=>delete x[0].reviewedPlane,
+  x=>x[1].reviewedPlane.changed=0,x=>delete x[1].targets.referencePolicy,
+  x=>x[1].targets.referencePolicy='skip',x=>x[1].reviewedPlane.candidate='']){
+  const bad=structuredClone(order);edit(bad.plans)
+  assert.throws(()=>requestTable(bad))
+ }
+})
 test('联合请求独立保存，两张表、共同候选和分层确认缺一不可',()=>{
  const v=pair(),ticket=innerPairTicket(v)
  assert.deepEqual(requestTable(ticket),input)

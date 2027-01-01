@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "status": "HOLD",
+  "compat": {
+    "version": 1,
+    "status": "HOLD",
+    "source": "776f9bef5d1824877b979e61ae04f8f0648dd34122ebe704d3212dfb4111327e",
+    "candidate": "494a65a6143a281493b1f276faafd91b44aac5e11973d1e8a19f024b9848cb0c",
+    "before": {
+      "error": 1384,
+      "warning": 0,
+      "info": 1
+    },
+    "fields": {
+      "FOOTPRINT.CANVAS.layerBrightness": 130,
+      "FOOTPRINT.CANVAS.snapXSize": 41,
+      "FOOTPRINT.CANVAS.snapYSize": 41,
+      "FOOTPRINT.PREFERENCE.preferenceConfig": 35,
+      "PCB.CANVAS.layerBrightness": 1,
+      "PCB.META.source": 1,
+      "PCB.COMPONENT.footprintPrimitives": 1060,
+      "PCB.PRIMITIVE.display": 4
+    },
+    "extended": 1231,
+    "detached": 71,
+    "matched": 25,
+    "conflicts": 46,
+    "parts": 23,
+    "after": {
+      "error": 0,
+      "warning": 0,
+      "info": 1
+    },
+    "restored": "776f9bef5d1824877b979e61ae04f8f0648dd34122ebe704d3212dfb4111327e",
+    "drc": [1063, 1063],
+    "ratlines": [0, 0],
+    "layers": 10,
+    "vias": 6645,
+    "flashes": 66450,
+    "components": 1060,
+    "pads": 6529,
+    "nets": 160,
+    "tracks": 30508,
+    "pours": 111,
+    "link": {
+      "sha256": "203685381395e14619bb64dd5ca4a1a333e93108ba4e71ac9b0a56a636d4fd13",
+      "pages": 34,
+      "components": 1060,
+      "pins": 6529,
+      "pads": 4800,
+      "nc": 794,
+      "shared": 0,
+      "channels": 2,
+      "issues": 2415,
+      "pinErrors": 1755
+    },
+    "cam": {
+      "files": 25,
+      "gerbers": 20,
+      "rawChanges": 23,
+      "afterTimestamp": 19,
+      "unused": [19, 19],
+      "matching": 25,
+      "effectiveSha256": "215c7127d3555207871f4f65757981920303304630204b292710ddfa2542d2aa"
+    }
+  },
+  "spacing": {
+    "type": "space-stitches",
+    "status": "HOLD",
+    "source": "494a65a6143a281493b1f276faafd91b44aac5e11973d1e8a19f024b9848cb0c",
+    "hash": "fa7a5c41f33b14021e872e09bbcaa6b979ad05eedced1476fc883cfa209c2f47",
+    "items": [
+      "e6732/e7365",
+      "e1959/e43271",
+      "e44631/e44632",
+      "e44879/e44880/e44881",
+      "e44883/e44884/e44885"
+    ],
+    "changed": 11,
+    "holes": [997, 990],
+    "drc": [1063, 1056],
+    "ratlines": [0, 0],
+    "minimumMil": 11.9999,
+    "ruleMil": 11.8,
+    "maxTravelMil": 2.7604,
+    "overlaps": 8,
+    "fixed": 974,
+    "other": 7,
+    "layers": 10,
+    "drills": 6645,
+    "viaFlashes": 66450,
+    "links": 49,
+    "transient": 41,
+    "pours": 111,
+    "formatErrors": 0,
+    "verifiedAliases": 8,
+    "warning": "只复核指定孔距、制版文件和连接。保留原板其余问题，载流、回流、散热与实物尚未验证。"
+  },
+  "proof": {
+    "drc": {
+      "SMD Pad to Track": 17,
+      "Hole to Hole": 990,
+      "SMD Pad to SMD Pad": 48,
+      "Netlist Error": 1
+    },
+    "measured": 160,
+    "segments": 6489,
+    "nets": 128,
+    "tracks": 30508,
+    "components": 1060,
+    "pads": 6529,
+    "matchingProjection": true,
+    "unchangedLengths": true,
+    "centerMil": 3082.443262,
+    "fullMil": 22963.093332
+  },
+  "intervalsCompared": true
+}

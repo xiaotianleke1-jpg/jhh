@@ -73,11 +73,11 @@ footer{font-size:14px;padding:17px 0 32px;border-top:1px solid var(--rule);color
 </div></header>
 <main>
 <section class="panel" aria-label="十层板实测">
-<div class="row"><h2>十层板实测</h2><a class="cta" href="{{tenJoint}}">对照 128 条内存线的三次试布 ↗</a></div>
-<p>H610 十层练习板同时缺少 128 条内存线。程序在预设出口与备用层中识别窄口，自动选中 B37。重开后全部接通，精调方案新增走线最小净距 4.05 mil。格式兼容试验另将 1,384 项格式错误降至 0。仍有 1,063 项 PCB 报错和 120 条网络的参考铜需要核实。</p>
+<div class="row"><h2>十层板实测</h2><a class="cta" href="{{tenJoint}}">对照 128 条内存线的四次试布 ↗</a></div>
+<p>H610 十层练习板同时缺少 128 条内存线。程序在预设出口与备用层中识别窄口，自动选中 B37。重开后全部接通，新线最小净距 4.05 mil。112 条线等长平移后，L8 全线宽中途待查长度缩短 26.4%。仍有 120 条网络涉及 638 个待查区间。继续在副本处理格式并移动 11 个未锁定过孔后，格式错误清零，仍有 1,056 项 PCB 报错。</p>
 <div class="links"><a href="{{tenReport}}">另看十层整板与 64 条线长</a></div>
-<!--local--><div class="links"><a href="replay/ten-layer/joint-auto-1/inner-bank.html">自动分流预览</a><a href="replay/ten-layer/joint-fine-1/inner-checked.html">128 条逐线复核</a><a href="replay/ten-layer/joint-fine-1/reference.html">L8 铺铜待查区间</a><a href="replay/ten-layer/joint-compat-2/result.json">格式兼容记录</a></div><!--end-->
-<!--package--><div class="links"><a href="TEN-JOINT.md">联合复现步骤</a><a href="evidence/ten-comparison.json">128 条逐网实测</a><a href="evidence/ten-compat.json">格式兼容复核</a></div><!--end-->
+<!--local--><div class="links"><a href="replay/ten-layer/joint-width-3/inner-checked.html">全宽试布结果</a><a href="replay/ten-layer/joint-width-overlay-1.html">叠加调整前后的路径</a><a href="replay/ten-layer/joint-width-spacing-1/stitch-checked.html">移孔结果</a><a href="replay/ten-layer/joint-review-1.csv">128 条复核表</a><a href="replay/ten-layer/joint-auto-1/inner-bank.html">自动分流预览</a><a href="replay/ten-layer/joint-fine-1/inner-checked.html">128 条逐线复核</a><a href="replay/ten-layer/joint-fine-1/reference.html">L8 铺铜待查区间</a><a href="replay/ten-layer/joint-compat-2/result.json">格式兼容记录</a></div><!--end-->
+<!--package--><div class="links"><a href="TEN-JOINT.md">联合复现步骤</a><a href="evidence/ten-comparison.json">128 条逐网实测</a><a href="evidence/ten-width-continuation.json">连续复核</a><a href="evidence/ten-width.json">全线宽逐段数据</a><a href="evidence/ten-compat.json">格式兼容复核</a></div><!--end-->
 <p>嘉立创改层练习中，整板从 621 条飞线降到 0。另一块板重新接通八组 64 条内存线，保留 1,064 项原有 PCB 报错。原生十层 KiCad HDI 板完成 32 处局部补线。均为测试副本，未做电气签核。</p>
 <!--local--><div class="links"><a href="replay/ten-layer/matrix-release-1/verified/matrix-board-checked.html">十层整板</a><a href="replay/ten-layer/guided-restored-1/inner-checked.html">八组补线</a><a href="replay/ten-layer/guided-restored-1/reference.html">相邻层铺铜复核</a><a href="replay/ten-layer/median-release-1/verified/inner-checked.html">中位长度对照</a><a href="replay/ten-layer/hdi-release-1/metrics.json">原生十层 HDI 数据</a></div><!--end-->
 <!--package--><div class="links"><a href="TEN-LAYERS.md">嘉立创复现步骤</a><a href="TEN-HDI.md">原生十层复现步骤</a><a href="evidence/ten-jlc.json">嘉立创实测数据</a><a href="evidence/ten-hdi.json">HDI 实测数据</a></div><!--end-->

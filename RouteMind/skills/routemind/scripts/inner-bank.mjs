@@ -11,7 +11,7 @@ import {guidedBundle} from './inner-corridors.mjs'
 import {trimLengths} from './inner-trim.mjs'
 import {checkCorridors} from './inner-directions.mjs'
 import {launchBand,byteBarrier,descendingByte} from './inner-channel.mjs'
-import {guidePlane,verifyPlaneGuide} from './reference-guide.mjs'
+import {guidePlane,verifyPlaneGuide,guideWidth,verifyWidth} from './reference-guide.mjs'
 import {channelTable,groupName,specifiedTiming} from './inner-targets.mjs'
 import {turnProfile,turnPartition,turnSeeds,partialTurnSeeds,escapeSeeds,pilotEscape,reserveNeighbour,denseTurnGuides} from './inner-turn.mjs'
 import {partialMembers,partialSpread,partialSeeds} from './inner-subset.mjs'
@@ -35,6 +35,7 @@ import {inspected,stableFindings,formatData} from './legacy.mjs'
 import {isolatePours,isolateOpenByte,sameInnerControl,isolateOpenArray} from './pair-pours.mjs'
 import {crossSpacing,jointGroups,sameJointControl} from './inner-pair.mjs'
 import {planeChoice} from './reference-layer.mjs'
+import {recheckCoverage} from './reference-control.mjs'
 import {routingStack} from './layer-stack.mjs'
 import {sha,parseBoard,lineDistance} from './copper.mjs'
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
@@ -782,11 +783,12 @@ function innerScope(plans,avoid){
 function guidedWindows(plans,scope,r,avoid,table,reference){
  const guide=table?.corridors
  const windows=new Map([[r.layer,scope]])
+ if(table?.referencePolicy==='full-width')check(reference!==undefined,'全宽试算需要指定共同相邻的参考铜层')
  if(!guide)return {windows}
  const links=plans.flatMap(t=>t.links),s=plans[0].s
  const assigned=checkCorridors(guide,links)
  check(guide.layer===r.layer&&guide.widthMil===r.widthMil,'走廊起始层或线宽与原板不符')
- check(!assigned.size||reference===undefined,'跨层通道需逐层检查参考铜，不能套用单层投影')
+ check(!assigned.size||reference===undefined||table.referencePolicy==='full-width','跨层通道需逐层检查参考铜，不能套用单层投影')
  const open=(plan,local)=>{
   const layer=local.layer
   check(s.b.layers.get(layer)==='SIGNAL'&&s.b.layerUse.get(layer)===true&&!s.b.lockedLayers.has(layer)&&
@@ -828,9 +830,8 @@ export function innerPlan(src,data,sch,avoid,table,referenceLayer){
  return solveSet(study(src,data,sch,table),sch,avoid,table,referenceLayer)
 }
 function solveSet(plans,sch,avoid,table,referenceLayer){
- const plan=plans[0]
- const {s,lane,rules,from,to,layer}=plan
- const {r,scope,all,multi,partial}=innerScope(plans,avoid),[x,y,X,Y]=scope.box
+ const {s,layer}=plans[0]
+ const {r,scope,multi,partial}=innerScope(plans,avoid)
  const ordered=plans.toSorted((a,b)=>mid(a.links.map(t=>t.pad.center[1]))-mid(b.links.map(t=>t.pad.center[1])))
  const targets=new Map()
  const regions=ordered.map((t,i)=>{
@@ -900,8 +901,14 @@ function solveSet(plans,sch,avoid,table,referenceLayer){
   result={...result,tracks:result.tracks.map(t=>corrected.get(t.net))}
  }
  const {shiftMil}=result
- const tuned=referenceLayer===undefined?result:
+ const tuned=table?.referencePolicy==='full-width'?
+  guideWidth(result.tracks,{...r,targets},view,s,referenceLayer,innerClearance):
+  referenceLayer===undefined?result:
   guidePlane(result.tracks,{...r,targets},scope,s,referenceLayer,innerClearance)
+ return finishSet(plans,sch,avoid,table,{r,scope,multi,partial,view,tuned,targets,shiftMil,baseline})
+}
+function finishSet(plans,sch,avoid,table,{r,scope,multi,partial,view,tuned,targets,shiftMil,baseline}){
+ const plan=plans[0],{s,from,to,layer}=plan,[x,y,X,Y]=scope.box
  const {tracks,reference}=tuned
  const measured=boardClearance(tracks,{...r,targets},view),{gaps}=measured
  const {candidate,jobs,hash}=insert(s.b,{...r,assigned:view.assigned},tracks)
@@ -949,7 +956,7 @@ function solveSet(plans,sch,avoid,table,referenceLayer){
   .map(q=>[...q.a,...q.b,2*q.r,plans.some(t=>t.lane.strobe.includes(q.net)),
    ...(partial?.retained.some(t=>t.net===q.net)?[q.net]:[])])
  let review
- if(avoid.length&&!table?.corridors)review=baseline()?zoneReview(jobs,base.tracks,avoid,r.widthMil):{unavailable:true}
+ if(avoid.length&&!table?.corridors)review=baseline?.()?zoneReview(jobs,baseline().tracks,avoid,r.widthMil):{unavailable:true}
  innerLengths(report)
  return {report,candidate,context,review}
 }
@@ -991,10 +998,52 @@ function combineSets(b,sch,table,banks){
   targets:structuredClone(table),lines:a.lines+z.lines,spacing,vias:0}
  return {report,candidate,jobs}
 }
+// First finish both channels, including the alternate exits. Only then
+// improve the common projection, holding the opposite bank out of every
+// swept candidate. Otherwise a local change on A can close an exit on B.
+function improveBoth(sets,sch,table,reference,log,base){
+ const b=sets[0][0].s.b
+ const channels=base.report.targets.channels.map(t=>({...t,referencePolicy:'full-width'}))
+ const blocks=[],gap=base.report.spacing.gapMil
+ for(const [i,set] of sets.entries()){
+  const other=i?blocks[0].report:base.report.banks[1]
+  const current=i?overlay(set,other):set
+  const entry=base.blocks[i],prior=entry.report,request=channels[i]
+  log('按相邻层全宽投影复核通道 '+prior.group[0]+'，保留另一通道的路径和净距')
+  const {tracks,targets}=restoreInnerTracks(current,prior)
+  const {r,scope,multi,partial}=innerScope(current,prior.avoid)
+  const view=guidedWindows(current,scope,r,prior.avoid,request,reference)
+  const reserved=gap===null?[]:overlay(set,other)[0].s.planned
+  const tuned=guideWidth(tracks,{...r,targets,reserved,crossGap:gap},view,current[0].s,reference,innerClearance)
+  const {report,context,review}=finishSet(current,sch,prior.avoid,request,
+   {r,scope,multi,partial,view,tuned,targets,shiftMil:prior.shiftMil})
+  check(report.lines===prior.lines&&report.jobs.every(j=>{
+   const before=prior.jobs.find(t=>t.net===j.net)
+   // New segment IDs are derived from their coordinates. They must
+   // change precisely where one of the two endpoints was shifted.
+   return before&&before.layer===j.layer&&before.lengthMil===j.lengthMil&&before.added.length===j.added.length&&
+    j.added.every((id,i)=>(before.added[i]===id)===(eq(before.path[i],j.path[i])&&eq(before.path[i+1],j.path[i+1])))
+  }),'投影试调的层、长度、段数或线段编号与移动位置不符')
+  blocks.push({report,context,review,...(entry.decision?{decision:entry.decision}:{})})
+ }
+ const result=combineSets(b,sch,{source:table.source,channels},blocks.map(t=>t.report))
+ check(gap===null?result.report.spacing.gapMil===null:result.report.spacing.gapMil>=gap,
+  '投影优化降低了跨通道最小净距')
+ return {report:result.report,candidate:result.candidate,blocks}
+}
 export function innerPairPlan(src,data,sch,table,reference,log=()=>{}){
- const sets=studySets(src,data,sch,table,true),b=sets[0][0].s.b
+ const sets=studySets(src,data,sch,table,true)
  check(reference===undefined||Number.isInteger(reference),'联合试算的参考层不符')
- const blocks=[]
+ if(table.channels[0].referencePolicy==='full-width'){
+  check(Number.isInteger(reference)&&table.channels.every(t=>t.referencePolicy==='full-width'),'全宽试算需要同一相邻铜层')
+  const basis={source:table.source,channels:table.channels.map(({referencePolicy,...t})=>t)}
+  const base=routeChannels(sets,sch,basis,reference,log)
+  return improveBoth(sets,sch,table,reference,log,base)
+ }
+ return routeChannels(sets,sch,table,reference,log)
+}
+function routeChannels(sets,sch,table,reference,log){
+ const b=sets[0][0].s.b,blocks=[]
  for(const [i,set] of sets.entries()){
   log('同一份断线板图 · 求解通道 '+set[0].lane.channel)
   const current=i?overlay(set,blocks[0].report):set
@@ -1167,7 +1216,8 @@ function checkSet(plans,v,z){
  check(eq(v.boundaries,v.groups?innerBoundaries(v.groups,v.jobs,r.widthMil):undefined),'组间边界与复检走线不符')
  const emitted=insert(b,{layer:v.layer,widthMil:v.widthMil,assigned:view.assigned},v.jobs)
  check(emitted.hash===v.hash&&eq(emitted.jobs,v.jobs.map(({net,added,path,layer})=>({net,added,path,...(layer===undefined?{}:{layer})}))),'候选与原板间出现规划外改动')
- if(v.reference)verifyPlaneGuide(v.reference,tracks,{...r,targets},scope,z,innerClearance)
+ if(v.targets?.referencePolicy==='full-width')verifyWidth(v.reference,tracks,{...r,targets},view,plans[0].s,innerClearance)
+ else if(v.reference)verifyPlaneGuide(v.reference,tracks,{...r,targets},scope,z,innerClearance)
  return emitted.candidate
 }
 
@@ -1181,7 +1231,8 @@ export function verifyInner(src,data,sch,plan,control,rebuild){
 
 export function verifyInnerPair(src,data,sch,plan,control,rebuild){
  const {report:v,candidate}=plan
- check(v?.type==='route-inner-pair'&&v.banks?.length===2&&!v.banks[1].reference,'双通道复检需要完整联合方案')
+ check(v?.type==='route-inner-pair'&&v.banks?.length===2&&(v.banks[1].targets?.referencePolicy==='full-width'?
+  v.banks[0].reference?.layer===v.banks[1].reference?.layer:!v.banks[1].reference),'双通道复检需要完整联合方案')
  const [first,next]=studySets(src,data,sch,v.targets,true),a=first[0]
  const z=verifiedCopperSnapshot(parseBoard(rebuild.isolated),rebuild.last)
  checkSet(first,v.banks[0],z)
@@ -1251,7 +1302,12 @@ function verifyBoard(src,data,sch,{report:v,candidate},control,rebuild,z,{s:a,ma
  const only=compareRoutePlots(a,ref,ref.b,[],v.layer,false)
  const plotLayers=paired||v.routingLayers?new Map(jobs.flatMap(j=>j.added.map(id=>[id,j.layer??v.layer]))):v.layer
  const pair=compareRoutePlots(ref,z,z.b,add,plotLayers,true)
- return {...v,isolatedSha256:z.b.digest,controlSha256:ref.b.digest,ratlines:[a.rats.length,pre.rats.length,post.rats.length,z.rats.length],
+ let reviewed=v
+ if((v.banks??[v]).some(bank=>bank.targets?.referencePolicy==='full-width')){
+  const banks=recheckCoverage(v.banks??[v],a,ref,z)
+  reviewed=paired?{...v,banks}:banks[0]
+ }
+ return {...reviewed,isolatedSha256:z.b.digest,controlSha256:ref.b.digest,ratlines:[a.rats.length,pre.rats.length,post.rats.length,z.rats.length],
   drc:[a.rows.length,pre.rows.length,post.rows.length,z.rows.length],formatErrors:base.filter(t=>t.severity==='error').length,
   rebuilt:final.report.outlines,controlChanged:only.changed,routeChanged:pair.changed,plots:pair.counts,
   stale:pre.rows.filter(stale).length,tracksBefore:b.inventory.LINE,viasBefore:a.vias.length,pads:a.pads.length,

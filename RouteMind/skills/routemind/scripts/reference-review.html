@@ -39,6 +39,11 @@ button,input{font:inherit;color:inherit}button{border:1px solid #c9d7d1;padding:
 <div><span>最长一段</span><b id="longest" class="warning"></b><small>mil</small></div>
 </div>
 <p id="gain" hidden aria-live="polite"></p>
+<div class="bar" id="compareBar" style="display:none;margin:0 0 14px">
+ <button id="largestChange">定位当前线平移最大处</button>
+ <label><input id="priorLine" type="checkbox" checked> 叠加平移前路径</label>
+ <span id="delta" class="sub" aria-live="polite"></span>
+</div>
 <div class="grid">
 <section>
 <div class="cap"><h2 id="net"></h2><div class="buttons"><button id="all">全局</button><button id="wire">整条线</button><button id="spot">查看局部</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button></div></div>
@@ -47,12 +52,12 @@ button,input{font:inherit;color:inherit}button{border:1px solid #c9d7d1;padding:
 <div class="below"><div aria-live="polite"><h3 id="which"></h3><p id="point"></p><p class="sub" id="wireTotal"></p></div>
 <div class="buttons"><button id="prev">上一处</button><button id="next">下一处</button></div></div>
 </section>
-<aside><div class="side"><div class="cap" style="padding:0;min-height:0"><h3>按最长待查段排序</h3><small>mil</small></div><input id="search" type="search" placeholder="筛选网名，如 A29" aria-label="筛选网名"><small id="num"></small></div>
+<aside><div class="side"><div class="cap" style="padding:0;min-height:0"><h3 id="sortTitle">按最长待查段排序</h3><small>mil</small></div><button id="sortGain" aria-pressed="false" hidden style="margin-top:6px">按改善量排序</button><input id="search" type="search" placeholder="筛选网名，如 A29" aria-label="筛选网名"><small id="num"></small></div>
 <div id="nets"></div><p id="empty" hidden>没有匹配的网络。</p></aside>
 </div>
 <details open><summary>如何解读这些位置</summary>
 <p>橙色表示在相邻铜层的光绘数据里无法确认投影覆盖。请回到嘉立创核对该处的铺铜边界、焊盘开窗和孔位。焊盘与过孔附近的首尾区间单列，不计入中途待查统计。整段都无法确认的线会另行提示。</p>
-<p id="methodNote"></p>
+<p id="methodNote"></p><p id="refresh" hidden></p>
 <p>计算只包含本次新增的内层线段。钻孔按外接圆避让，圆弧折线化后留有余量。光绘中的独立图形、转角和铜区拼接可能导致保守提示。此页不判断电气连通性、回流质量、阻抗或时序。</p>
 <p id="origin"></p>
 </details>
@@ -83,6 +88,19 @@ for(const [width,...points] of pic.paths){
 const holes=new Path2D()
 for(const [x,y,r] of pic.holes){holes.moveTo(x+r,y);holes.arc(x,y,r,0,Math.PI*2)}
 for(const t of data.rows)t.line=line(t.path)
+const before=new Map((data.comparison?.prior??[]).map(t=>[t.net,{...t,line:line(t.path)}]))
+const improvement=t=>before.has(t.net)?before.get(t.net)[mode]-t[mode].interiorMil:0
+let byGain=false
+if(before.size){
+ $('compareBar').style.display='flex'
+ $('sortGain').hidden=false
+ const witnessed=data.comparison.terminals.filter(t=>t.measure==='full')
+ if(witnessed.length){
+  $('refresh').hidden=false
+  put('refresh','单独重铺对照也出现以下端点缩短，已从优化收益中分离。'+
+   witnessed.map(t=>t.net+' '+fmt(t.from,6)+' → '+fmt(t.to,6)+' mil').join('，')+'。')
+ }
+}
 function paint(){
  const W=c.clientWidth,H=c.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1)
  if(!W||!H||!view)return
@@ -104,6 +122,15 @@ function paint(){
  }
  ctx.fillStyle='#07191f';ctx.fill(holes)
  if($('other').checked)for(const t of data.rows)if(t!==selected&&t.layer===selected.layer)draw(t.line,'#b5e3dd66',Math.max(.7/scale,width(t)))
+ const prior=before.get(selected.net)
+ if(prior&&$('priorLine').checked){
+  ctx.save()
+  // Rounded stroke ends would close the dash gaps at high magnification.
+  ctx.lineCap='butt'
+  ctx.setLineDash([9/scale,5/scale])
+  draw(prior.line,'#ff8fcd',Math.max(3/scale,width(selected)*.8))
+  ctx.restore()
+ }
  draw(selected.line,'#091f29c9',Math.max(5/scale,width(selected)+2/scale))
  draw(selected.line,'#78dcff',Math.max(2.5/scale,width(selected)))
  for(const q of selected[mode].ranges){
@@ -158,14 +185,18 @@ function move(i){
 function choose(t){
  selected=t
  put('net',label(t)+(m.widthsMil?' · '+width(t)+' mil':''))
- const s=t[mode]
+ const s=t[mode],earlier=before.get(t.net)
+ if(before.size){
+  $('largestChange').disabled=$('priorLine').disabled=!earlier
+  put('delta',earlier?'粉色虚线为原路径。中途待查 '+fmt(earlier[mode],3)+' → '+fmt(s.interiorMil,3)+' mil，缩短 '+fmt(improvement(t),3)+' mil。':'这条线保留原路径。')
+ }
  put('wireTotal','新线 '+fmt(s.lengthMil)+' mil　中途待查 '+fmt(s.interiorMil)+' mil　两端待查 '+fmt(s.terminalMil)+' mil')
  gaps=s.ranges.filter(q=>!q.terminal).sort((a,b)=>b.spanMil-a.spanMil)
  for(const b of $('nets').children)b.setAttribute('aria-pressed',String(b.dataset.net===t.net))
  move(0)
 }
 function sorted(){
- return data.rows.toSorted((a,b)=>b[mode].longestInteriorMil-a[mode].longestInteriorMil||a.net.localeCompare(b.net,'en',{numeric:true}))
+ return data.rows.toSorted((a,b)=>(byGain?improvement(b)-improvement(a):0)||b[mode].longestInteriorMil-a[mode].longestInteriorMil||a.net.localeCompare(b.net,'en',{numeric:true}))
 }
 function list(){
  const src=$('search').value.trim().toLowerCase()
@@ -176,7 +207,7 @@ function list(){
   const b=document.createElement('button'),v=document.createElement('span')
   b.type='button';b.textContent=label(t);b.dataset.net=t.net
   b.setAttribute('aria-pressed',String(selected===t))
-  v.textContent=t[mode].interiorMil>0?fmt(t[mode].longestInteriorMil,3):'—'
+  v.textContent=byGain?fmt(improvement(t),3):t[mode].interiorMil>0?fmt(t[mode].longestInteriorMil,3):'—'
   b.append(v);b.onclick=()=>choose(t)
   $('nets').append(b)
  }
@@ -194,9 +225,8 @@ function change(id){
  put('affected',stats.affected);put('total','/ '+m.nets+' 条')
  put('count',stats.interiorCount);put('sum',fmt(stats.interiorMil,2));put('longest',fmt(stats.largest?.mil??0,3))
  put('methodNote','本模式累计检查 '+fmt(stats.lengthMil)+' mil，其中投影可确认 '+fmt(stats.confirmedMil)+' mil。接触两端的待查区间合计 '+fmt(stats.terminalMil)+' mil。原始光绘中有 '+m.regions+' 个填充区，'+m.groundRegions+' 个区域内合计核实 '+m.witnesses+' 个 GND 过孔位置。已消除 '+m.retraced+' 对往返描绘的重合边。')
- $('search').value=''
  list()
- choose(sorted()[0])
+ choose(selected??sorted()[0])
  $('nets').scrollTop=0
 }
 function zoom(r){
@@ -209,14 +239,39 @@ for(const i of ['center','full'])$(i).onclick=()=>change(i)
 for(const i of ['all','wire','spot'])$(i).onclick=()=>focus(i)
 $('plus').onclick=()=>zoom(.64);$('minus').onclick=()=>zoom(1.6)
 $('prev').onclick=()=>move(pos-1);$('next').onclick=()=>move(pos+1)
-$('other').onchange=$('plane').onchange=paint
+$('other').onchange=$('plane').onchange=$('priorLine').onchange=paint
+$('sortGain').onclick=()=>{
+ byGain=!byGain
+ $('sortGain').setAttribute('aria-pressed',String(byGain))
+ put('sortTitle',byGain?'按待查长度缩短量排序':'按最长待查段排序')
+ put('sortGain',byGain?'按最长段排序':'按改善量排序')
+ list()
+ $('nets').firstElementChild?.click()
+ $('nets').scrollTop=0
+}
+$('largestChange').onclick=()=>{
+ const t=before.get(selected.net)
+ if(!t)return
+ const shifts=t.changed.map(i=>{
+  const a=t.path[i],b=selected.path[i]
+  return {a,b,dist:Math.hypot(a[0]-b[0],a[1]-b[1])}
+ })
+ const {a,b,dist}=shifts.toSorted((x,y)=>y.dist-x.dist)[0]
+ const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,r=Math.max(100,dist*1.6)
+ view=[x-r,y-r,x+r,y+r]
+ for(const id of ['all','wire','spot'])$(id).setAttribute('aria-pressed','false')
+ $('priorLine').checked=true
+ put('which','最大折点位移 '+fmt(dist,3)+' mil')
+ put('point','原坐标 ('+fmt(a[0],3)+', '+fmt(a[1],3)+') → ('+fmt(b[0],3)+', '+fmt(b[1],3)+') mil')
+ paint()
+}
 $('search').oninput=list
 $('search').onkeydown=e=>{if(e.key==='Enter')$('nets').firstElementChild?.click()}
 c.onpointermove=e=>put('xy','X '+((e.offsetX-cx)/scale).toFixed(2)+'  Y '+((cy-e.offsetY)/scale).toFixed(2))
 put('title',routes.map(t=>'L'+t.physical).join('、')+' 走线与 L'+m.physical.reference+' 铺铜')
 put('meta','独立重开后的 '+m.layers+' 层板　·　'+m.nets+' 条内存数据线　·　'+m.tracks+' 段新增走线')
 put('origin',routes.map(t=>'L'+t.physical+'（ID '+t.layer+'）有 '+t.nets+' 条线，共 '+t.tracks+' 段').join('，')+'。参考铜层 L'+m.physical.reference+'（ID '+m.reference+'）。重开板图 SHA-256  '+m.board+'　相邻层光绘 SHA-256  '+m.plot)
-change('center')
+change(before.size?'full':'center')
 new ResizeObserver(paint).observe(c)
 </script>
 </body>

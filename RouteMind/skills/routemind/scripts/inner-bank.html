@@ -192,6 +192,7 @@ put('basis',groups.map(g=>d.targets?g.group+' 指定平面目标 '+fmt(g.timing.
 if(guided)$('basis').append('\n'+$('guideReview').textContent+' 分组单独试算后，按铜层联合检查。相同平面长度不能保证各层传播延时一致。')
 if(d.reference){
  const q=d.reference
+ if(q.strategy==='full-width')$('basis').append('\n已按 L'+q.physical.reference+' 的实际光绘分层检查。整线宽中途待查长度 '+fmt(q.before.full.interiorMil)+' → '+fmt(q.after.full.interiorMil)+' mil。')
  $('basis').append('\n按相邻 L'+q.physical.reference+' 铺铜位置，对 '+q.changed+' 条线做了 '+q.steps.length+' 次等长平移。中心线中途待查总长从 '+fmt(q.before.center.interiorMil)+' 降至 '+fmt(q.after.center.interiorMil)+' mil。此图只绘制走线，需在复检后查看相邻层投影。')
 }
 if(preserved.length)$('basis').append('\n'+preserved.join('。')+'。按宿主统计所有平面线段，保留这些记录。存在多条连接路径时，此数值无法表示唯一传播路径的长度。')

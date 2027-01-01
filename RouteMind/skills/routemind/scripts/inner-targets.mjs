@@ -22,6 +22,10 @@ export function channelTable(table,source,groups){
    '精调偏差须为 0.001 至小于 5 mil，最多三位小数')
   canonical.precisionMil=p
  }
+ if(table?.referencePolicy!==undefined){
+  check(table.referencePolicy==='full-width','只支持两面相邻的全线宽投影检查')
+  canonical.referencePolicy=table.referencePolicy
+ }
  if(table?.corridors!==undefined){
   checkCorridors(table.corridors)
   canonical.corridors=structuredClone(table.corridors)

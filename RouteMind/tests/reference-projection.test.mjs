@@ -107,7 +107,7 @@ test('the local reference viewer does not inject filenames or net names as marku
  assert.doesNotThrow(()=>new Function(h.split('<script>').at(-1).split('</script>')[0]))
 })
 
-import {guidePlane,originalTracks,verifyPlaneGuide} from '../skills/routemind/scripts/reference-guide.mjs'
+import {guidePlane,originalTracks,verifyPlaneGuide,guideWidth,verifyWidth} from '../skills/routemind/scripts/reference-guide.mjs'
 import {innerClearance,innerTicket,checkInnerTicket} from '../skills/routemind/scripts/inner-bank.mjs'
 import {runAgent} from '../skills/routemind/scripts/agent.mjs'
 import {length} from '../skills/routemind/scripts/bus-length.mjs'
@@ -123,6 +123,30 @@ function exercise(){
  const rules={layer:18,widthMil:4,targets:new Map(tracks.map(t=>[t.net,length(t.path)])),toleranceMil:5}
  return {s,scope,tracks,rules}
 }
+test('two signal layers share one plane without inventing coplanar collisions or losing width-only gaps',()=>{
+ const {s,scope,tracks,rules}=exercise(),a=tracks[0]
+ const path=[[10,35],[56,35],[86,65],[95,65]]
+ const b={net:'D2',link:{at:path[0],path:[path[0]],pad:{center:path.at(-1)}},path}
+ rules.targets.set(b.net,length(path))
+ const all=[a,b],view={windows:new Map([[18,scope],[16,scope]]),assigned:new Map([['D2',16]])}
+ const {tracks:out,reference:r}=guideWidth(all,rules,view,s,17,innerClearance)
+ assert.deepEqual(r.layers.map(t=>[t.layer,t.changed]),[[18,1],[16,1]])
+ assert.equal(r.before.center.interiorCount,1)
+ assert.equal(r.before.full.interiorCount,2)
+ assert.equal(r.after.full.interiorCount,0)
+ assert.equal(r.after.full.lengthMil,r.before.full.lengthMil)
+ assert.equal(r.changed,2)
+ assert.deepEqual(originalTracks(out,r.steps,4,true),all)
+ verifyWidth(r,out,rules,view,s,innerClearance)
+ for(const mod of [v=>v.layer=16,v=>v.layers.reverse(),v=>v.steps.pop(),v=>v.steps[0].layer=16,
+   v=>v.steps[0].net='D2',v=>v.before.full.affected=1,v=>v.layers[1].physical=5,v=>v.strategy='other']){
+  const v=structuredClone(r);mod(v)
+  assert.throws(()=>verifyWidth(v,out,rules,view,s,innerClearance))
+ }
+ const bad={windows:new Map([[18,scope],[15,scope]]),assigned:new Map([['D2',15]])}
+ assert.throws(()=>guideWidth(all,rules,bad,s,17,innerClearance),/相邻/)
+ assert.throws(()=>guideWidth(all,rules,view,s,15,innerClearance),/相邻/)
+})
 test('a physical copper cutout can be avoided without changing total length, endpoints, or the spacing floor',()=>{
  const {s,scope,tracks,rules}=exercise(),base=structuredClone(tracks)
  const out=guidePlane(tracks,rules,scope,s,17,innerClearance),v=out.reference

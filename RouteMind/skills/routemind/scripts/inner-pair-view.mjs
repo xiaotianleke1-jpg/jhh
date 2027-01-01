@@ -3,6 +3,7 @@
 import {readFileSync} from 'node:fs'
 import {innerPage,innerPairTicket} from './inner-bank.mjs'
 import {innerLengths} from './inner-length.mjs'
+import {combinedWidth} from './reference-layer.mjs'
 
 export function pairPrint(value){
  return readFileSync(new URL('inner-pair.html',import.meta.url),'utf8')
@@ -24,6 +25,8 @@ export function pairPresentation(v){
  })
  return {mode:verified?'verified':'preview',status:'HOLD',channels,spacing:v.spacing,source:v.source,
   routed:{nets:128,tracks:v.lines},hash:v.isolatedSha256??v.hash,
+  ...(v.banks.some(t=>t.reference?.strategy==='full-width')?{coverage:{...combinedWidth(v.banks),
+   refresh:v.banks.flatMap(t=>t.reference.refresh?.terminals??[]).filter(t=>t.measure==='full')}}:{}),
   ...(verified?{ratlines:v.ratlines,drc:v.drc,vias:v.viasBefore,files:v.files,formatErrors:v.formatErrors,
    unchanged:v.unchanged,reference:!!v.banks[0].reference}:{ticket:innerPairTicket(v)})}
 }

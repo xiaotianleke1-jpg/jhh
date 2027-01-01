@@ -4,8 +4,9 @@ import {readFileSync} from 'node:fs'
 import {isDeepStrictEqual as same} from 'node:util'
 import {parseBoard,sha} from './copper.mjs'
 import {verifiedCopperSnapshot} from './stitch-spacing.mjs'
+import {originalTracks} from './reference-guide.mjs'
 import {checkLayerRecord} from './inner-directions.mjs'
-import {preparePlane,planeChoice,projectionSummary as summary} from './reference-layer.mjs'
+import {preparePlane,planeChoice,combinedWidth,projectionSummary as summary} from './reference-layer.mjs'
 export {planeEvidence,planeChoice} from './reference-layer.mjs'
 const check=(v,m)=>{if(!v)throw Error(m)}
 const round=n=>+n.toFixed(6)
@@ -76,6 +77,37 @@ export function projectionRoster(b,reports,order,layer){
  check(jobs.length&&box.every(Number.isFinite),'投影范围缺失')
  return {jobs,box,tracks:lines.size,routes:[...routes.values()].sort((a,b)=>a.physical-b.physical)}
 }
+
+// Replay only the reversible moves bound to this final layer roster.
+// Validate the old traces against the same final CAM before showing a
+// comparison. Keep these coordinates confined to the local viewer.
+export function projectionHistory(reports,area,ink,expected){
+ const before=[],prior=[],terminals=[]
+ for(const t of reports){
+  const q=t.reference
+  check(q?.strategy==='full-width'&&Array.isArray(q.refresh?.terminals),'缺少重开后的全线宽实测记录')
+  terminals.push(...q.refresh.terminals)
+  const old=originalTracks(t.jobs,q.steps,t.widthMil,true)
+  const selected=new Set(q.steps.map(step=>step.net))
+  for(const [i,x] of old.entries()){
+   const {net,path}=x,j=t.jobs[i]
+   const full=area.trace(path,t.widthMil),center=ink.trace(path,0)
+   before.push({net,full,center})
+   if(!selected.has(net)){
+    check(same(j.path,path),'未指定的旧走线有变动')
+    continue
+   }
+   const changed=path.flatMap((p,n)=>same(p,j.path[n])?[]:[n])
+   check(changed.length&&changed.every(n=>n>0&&n<path.length-1),'平移端点位置不符')
+   prior.push({net,path,changed,center:center.interiorMil,full:full.interiorMil,
+    spans:full.ranges.filter(t=>!t.terminal).map(t=>t.spanMil)})
+  }
+ }
+ check(prior.length===expected.changed&&same({center:summary(before,'center'),full:summary(before,'full')},expected.before),
+  '原始路径重建的相邻层投影与复检不符')
+ return {prior,terminals}
+}
+
 export function referenceReport({report:v,output},layer,previous=[]){
  check(v.isolatedSha256===sha(output.src),'必须使用独立重开的原始输出')
  const b=parseBoard(output.src),s=verifiedCopperSnapshot(b,output.data)
@@ -100,11 +132,13 @@ export function referenceReport({report:v,output},layer,previous=[]){
   ...(widths.length>1?{widthsMil:widths}:{widthMil:widths[0]}),tracks,nets:jobs.length,
   marginMil:area.margin,witnesses,regions:regions.length,groundRegions:trusted.length,
   retraced:area.bridges,full:summary(rows,'full'),center:summary(rows,'center')}
- const compare=!previous.length&&v.reference?.layer===layer
- if(compare)check(same({center:metrics.center,full:metrics.full},v.reference.after),
+ const record=paired?combinedWidth(v.banks):v.reference
+ const compare=!previous.length&&record?.layer===layer
+ if(compare)check(same({center:metrics.center,full:metrics.full},record.after),
    '独立绘图的投影结果与等长平移记录不符')
- return {metrics,box,rows,...(compare?{comparison:{before:v.reference.before,
-   slides:v.reference.steps.length,changed:v.reference.changed}}:{}),picture:picture(strokes,regions,holes,box,trusted)}
+ return {metrics,box,rows,...(compare?{comparison:{before:record.before,
+   slides:record.slides??record.steps.length,changed:record.changed,
+   ...(reports[0].reference?.strategy==='full-width'?projectionHistory(reports,area,ink,record):{})}}:{}),picture:picture(strokes,regions,holes,box,trusted)}
 }
 export function referencePage(result){
  const template=readFileSync(new URL('reference-review.html',import.meta.url),'utf8')

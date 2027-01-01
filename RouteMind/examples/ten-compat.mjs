@@ -1,4 +1,4 @@
-// One locked fixture only. This never edits a user's folder, saves a live
+// Only the two verified layouts of one locked fixture. This never edits a user's folder, saves a live
 // document, reassigns a component, suppresses DRC, or approves manufacturing.
 import assert from 'node:assert/strict'
 import {isDeepStrictEqual as same} from 'node:util'
@@ -19,7 +19,10 @@ import {parseBoard,sha} from '../skills/routemind/scripts/copper.mjs'
 import {memorySheets} from './ten-fixtures.mjs'
 import {fixedDrawing} from './ten-open.mjs'
 
-const drawing='86962793d409b96ff756cc08ac90dc4c9044620099714d8101e8f9a78a0b43d3'
+const drawings=new Map([
+ ['86962793d409b96ff756cc08ac90dc4c9044620099714d8101e8f9a78a0b43d3','fine'],
+ ['2c4a82d2865ac4e771012ce85620ed247d218331ee2db212e87b107653781566','width']
+])
 const equal=(a,b,label)=>assert.ok(same(a,b),label+'不一致')
 const host=(dir,k)=>join(dir,'host-'+k+'.json')
 const read=dir=>Object.fromEntries(captures.map(k=>[k,json(host(dir,k))]))
@@ -36,7 +39,8 @@ function preparation(input){
  assert.equal(report.isolatedSha256,f.b.digest)
  assert.equal(info.proposal,report.hash)
  assert.equal(f.schematic?.digest,memorySheets)
- assert.equal(fixedDrawing(f.src),drawing,'只支持指定公开练习的精调复查副本')
+ const layout=report.targets?.channels?.every(c=>c.referencePolicy==='full-width')?'width':'fine'
+ assert.equal(drawings.get(fixedDrawing(f.src)),layout,'只支持指定公开练习的精调或全宽复查副本')
  const plan=compatibilityPlan(f.src,data.fmt,data.pads)
  equal(plan.report.before,{error:1384,warning:0,info:1},'起始格式问题')
  assert.ok(plan.report.extended===1231&&plan.report.detached===71&&plan.report.conflicts===46&&plan.report.parts===23)
@@ -130,7 +134,7 @@ export function restore(root,out){
  outside(root,out)
  const f=project(join(root,'verified')),journal=json(join(root,'rollback.json'))
  const text=restoreCompatibility(f.src,journal)
- assert.equal(fixedDrawing(text),drawing)
+ assert.ok(drawings.has(fixedDrawing(text)),'还原结果不是指定样板')
  f.unchanged()
  write(out,text)
  assert.equal(sha(readFileSync(out)),journal.source)
@@ -166,7 +170,7 @@ export function main(args){
  }
  const [mode,a,b]=args
  if(args.length!==3||![a,b].every(t=>t&&!t.startsWith('--'))||!['--trial','--replay','--restore'].includes(mode))
-  throw Error('用法  node examples/ten-compat.mjs --check | --trial 精调复检目录 新试验目录 | --replay 精调复检目录 已有试验目录 | --restore 已有试验目录 新文件.epcb2')
+  throw Error('用法  node examples/ten-compat.mjs --check | --trial 精调或全宽复检目录 新试验目录 | --replay 精调或全宽复检目录 已有试验目录 | --restore 已有试验目录 新文件.epcb2')
  if(mode==='--restore')assert.ok(/\.epcb2$/i.test(b))
  return mode==='--trial'?trial(a,b):mode==='--replay'?replay(a,b):restore(a,b)
 }

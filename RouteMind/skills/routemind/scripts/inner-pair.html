@@ -71,7 +71,7 @@ textarea{width:100%;margin-top:12px;padding:10px 12px;border:1px solid #98b3a8;r
 <div class="legend"><b>平面长度偏差绝对值</b><span class="s0">小于 2</span><span class="s1">2 至不足 4</span><span class="s2">4 至 5</span>单位 mil · 下划线表示备用层</div>
 <p class="note" id="unit">选择任意网名查看精确值。正数表示长于目标，负数表示短于目标。每一排为一个字节组。逐线偏差限值为 ±5 mil，同组极差单独计算。</p>
 <section id="warnings"><div class="spread"><h2>仍需复核</h2><a href="reference.html" id="plane" hidden>查看相邻铺铜层 ↗</a></div>
-<p id="space"></p><p id="risk"></p><p id="open"></p></section>
+<p id="space"></p><p id="projection" hidden></p><p id="risk"></p><p id="open"></p></section>
 <section id="confirm" hidden>
 <h2>确认两个通道的联合方案</h2>
 <p class="hint">只对原板副本执行。变更任何目标、避让区或指定层后，请重新生成完整预览。</p>
@@ -184,6 +184,13 @@ show(0)
 const at=d.spacing.nets.slice(0,6).map(t=>t.map(n=>n.replace('M_DATA_','')).join(' 与 ')).join('、')
 put('space',at?'同层跨通道最近 '+fmt(d.spacing.gapMil)+' mil，涉及 '+at+(d.spacing.nets.length>6?' 等':'')+'。':'两个通道的新线分布在不同铜层。')
 if(gap<=4.000001)$('space').append(' 最窄处达到 4 mil 规则下限，未留额外净距余量。')
+if(d.coverage){
+ const c=d.coverage,a=c.before.full,b=c.after.full
+ $('projection').hidden=false
+ put('projection',layer(c.layer)+' 逐层投影 · '+c.changed+' 条线共平移 '+c.slides+' 次，保留长度和端点。中途全宽待查 '+
+  fmt(a.interiorMil,3)+' → '+fmt(b.interiorMil,3)+' mil。仍有 '+b.affected+' 条线需核实。'+(preview?'尚未重开验证。':'已按重开后光绘复算。'))
+ if(c.refresh?.length)$('projection').append(' 仅重铺也使 '+c.refresh.map(t=>t.net).join('、')+' 的端点读数变小，未计入改善。')
+}
 for(const q of d.decisions??[]){
  $('space').append(' '+layer(q.from)+' 窄口中心可用跨度 '+fmt(q.spanMil,4)+' mil。最小节距 '+fmt(q.pitchMil,3)+' mil，'+q.demand+' 条线中此处只能通过 '+q.capacity+' 条。')
  const button=make('button',$('space'),'定位分流线 '+q.net+' → '+layer(q.layer))

@@ -15,11 +15,18 @@ export function requestTable(request){
  const channels=plans.map((p,i)=>{
   const groups=p?.group?.split(' + ')
   check(p?.action==='route-inner-bank'&&p.sha256===source&&p.sheets===sheets&&p.confirmFixedEndpoints===true&&
-   p.acknowledgeTiming===true&&(i===0||p.reviewedPlane===undefined)&&eq(p.avoid,p.targets?.corridors?.avoid??[]),
+   p.acknowledgeTiming===true&&(i===0||p.reviewedPlane===undefined||p.targets?.referencePolicy==='full-width')&&eq(p.avoid,p.targets?.corridors?.avoid??[]),
    '双通道请求的图纸、端点、时序确认或约束不符')
   check(!p.targets?.corridors?.autoSlot,'请先预览并确认具体的窄口分流方案')
   return channelTable(p.targets,source,groups)
  })
+ check(channels[0].referencePolicy===channels[1].referencePolicy,'两个通道必须使用相同的参考层策略')
+ if(channels[0].referencePolicy==='full-width'){
+  const layer=plans[0].reviewedPlane?.layer
+  check(Number.isInteger(layer)&&plans.every(p=>p.reviewedPlane?.layer===layer&&
+   digest(p.reviewedPlane.candidate)&&Number.isInteger(p.reviewedPlane.changed)&&p.reviewedPlane.changed>0),
+   '逐层复核需要同一参考层和两份已确认的候选')
+ }
  check(channels[0].entries[0].group!==channels[1].entries[0].group,'双通道请求中不能出现相同通道')
  return {source,channels}
 }
@@ -32,6 +39,7 @@ export function jointGroups(table,source,nets){
   channelTable(t,source,Array.from({length:8},(_,i)=>tag+'/'+i))
   return tag
  })
+ check(table.channels[0].referencePolicy===table.channels[1].referencePolicy,'联合规划需两个通道使用相同的参考层策略')
  const groups=banks.map(names)
  check(banks[0]!==banks[1]&&eq(groups.flat().sort(),nets.toSorted()),'联合试算要求两个通道同时断开，精确覆盖 128 条内存数据线')
  return groups

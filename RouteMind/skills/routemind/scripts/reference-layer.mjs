@@ -37,6 +37,28 @@ export function projectionSummary(rows,key){
   affected:new Set(gaps.map(t=>t.net)).size,largest}
 }
 
+// Add six-decimal, disjoint per-bank measurements. The separate roster
+// projection rechecks the aggregate on the native final artwork.
+export function combinedWidth(banks){
+ if(!banks.some(t=>t.reference?.strategy==='full-width'))return
+ const records=banks.map(t=>t.reference)
+ const layer=records[0]?.layer
+ check(records.length===2&&Number.isInteger(layer)&&records.every(t=>t?.strategy==='full-width'&&
+  t.layer===layer&&t.steps?.length&&t.changed>0),'双通道需要同一参考层的两份全宽核对')
+ const totals=(phase,key)=>{
+  const rows=records.map(t=>t[phase][key]),value={}
+  for(const k of ['lengthMil','confirmedMil','interiorMil','terminalMil','interiorCount','affected']){
+   value[k]=round(rows.reduce((n,t)=>n+t[k],0))
+   check(Number.isFinite(value[k])&&value[k]>=0,'投影汇总缺少 '+k)
+  }
+  value.largest=rows.map(t=>t.largest).filter(Boolean).sort((a,b)=>
+   b.mil-a.mil||a.net.localeCompare(b.net,'en',{numeric:true}))[0]??null
+  return value
+ }
+ const record=p=>({center:totals(p,'center'),full:totals(p,'full')})
+ return {layer,before:record('before'),after:record('after'),
+  changed:records.reduce((n,t)=>n+t.changed,0),slides:records.reduce((n,t)=>n+t.steps.length,0)}
+}
 export function preparePlane(s,route,layer){
  const {b}=s,{order}=routingStack(b),physical=planeChoice(order,route,layer)
  const text=s.layers.get(layer)
