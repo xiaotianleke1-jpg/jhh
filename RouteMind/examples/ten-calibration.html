@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>jhh · BGA 球位复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f3;color:#153440;font:15px/1.65 "Microsoft YaHei",sans-serif}
+main{max-width:1150px;margin:auto;padding:28px 4%}header,nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header,.row{justify-content:space-between}header{letter-spacing:1px;font:600 15px monospace}strong{color:#943908;background:#fce6d5;border-radius:6px;padding:5px 12px}
+h1{font-size:clamp(25px,4vw,35px);margin:24px 0 6px}h2{font-size:18px;margin:0}p{margin:6px 0 18px;color:#47636b}
+button,select{font:inherit;color:inherit;border-radius:7px;border:1px solid #c6d3d5;padding:7px 13px;background:white;cursor:pointer}
+button[aria-pressed=true]{background:#065951;color:white;border-color:#065951}
+section,aside{background:white;border:1px solid #dbe4e4;border-radius:12px;padding:18px}
+.split{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-top:16px}
+#map{display:grid;max-width:460px;align-items:center;text-align:center;gap:4px;margin:14px auto;font:13px monospace}
+#map button{padding:0;aspect-ratio:1;border:0;border-radius:50%;min-width:0}
+#map button.on{outline:2px solid #19283e;outline-offset:2px}
+.matched{background:#158879}.missing{background:#ffb447}.conflict{background:#df4e3d}.open{background:#c8d5d8}.nc,.reserved{background:#80789b}
+i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px}small{color:#516c77}
+#card{background:#eef5f4;padding:13px;border-radius:8px;margin:14px 0}b{display:block;font:600 19px/1.7 Consolas,monospace}
+#list{max-height:215px;overflow:auto}#list button{font:14px/1.8 Consolas,monospace;border:0;border-bottom:1px solid #e6edeb;text-align:left;width:100%}#list button:hover{background:#e9f3ee}
+footer{margin-top:17px}#status{font-weight:600;margin:14px 0;color:#275a60}
+@media(max-width:780px){.split{grid-template-columns:1fr}main{padding:18px 3%}#map{gap:3px}section,aside{padding:12px}}
+</style>
+<main>
+<header>jhh / ROUTEMIND　·　D10Q <strong>HOLD　禁止上电、投产</strong></header>
+<h1>420 个球位，逐个核对网络</h1>
+<p>切换三个版本，检查 U2 的 H1、J2。三版在试验规则下都没有飞线，原版却把参考电压接到了地。</p>
+<nav><button id="before">D10P-R · 错误对照</button><button id="fixed">仅修接地</button><button id="after">D10Q · 接地和校准</button></nav>
+<div id="status"></div>
+<div class="split">
+<section>
+<div class="row"><h2>封装顶视图</h2><nav><button id="U1">U1 处理器</button><button id="U2">U2 内存</button></nav></div>
+<div id="map"></div>
+<small><i class="matched"></i>网名符合　<i class="missing"></i>缺连接　<i class="conflict"></i>错接　<i class="open"></i>待定　<i class="nc"></i>NC / 专项核对</small>
+<div><small>以器件 A1 在左上为准，板上 U2 旋转了 180°。</small></div>
+</section>
+<aside>
+<div class="row"><h2>定位问题</h2><select id="filter" aria-label="复核分类"></select></div>
+<div id="card" aria-live="polite"></div>
+<div id="list"></div>
+</aside></div>
+<footer><h2>独立重开后的检查</h2><p id="proof"></p>
+<p>本页只核对固定样板的球位和网络。参考电压尚未生成，系统电源、复位、时钟等仍待设计。电阻为试验封装，未做阻抗、时序及实物验证。</p></footer>
+</main>
+<script>
+const data={{DATA}},get=id=>document.getElementById(id)
+const labels={issues:'缺连接和错接',supply:'DDR 电源和地',signal:'DDR 信号',reference:'DDR 参考电压',calibration:'校准',power:'其他电源及参考',system:'系统与时钟',io:'接口及复用',reserved:'保留或未使用地址',nc:'内存 NC'}
+const state={matched:'网名符合',missing:'缺少连接',conflict:'连接冲突',open:'待系统定义',nc:'按手册留空',reserved:'单独复核'}
+function add(el,tag,text){
+ const x=document.createElement(tag);x.textContent=text;el.append(x);return x
+}
+let key='after',selected='U2.H1'
+for(const [k,n] of Object.entries(labels))add(get('filter'),'option',n).value=k
+get('filter').value='issues'
+function draw(){
+ const v=data[key],pin=v.rows.find(p=>p.label===selected),ref=pin.ref,part=ref==='U1'
+ const hit=v.states.conflict||0
+ get('status').textContent='网名符合 '+v.states.matched+'　·　错接 '+hit+'　·　缺连接 '+v.states.missing+'　·　未分配合计 '+v.unassigned+'（含 5 个 NC）'
+ for(const k of ['before','fixed','after','U1','U2'])get(k).setAttribute('aria-pressed',String(k===key||k===ref))
+ const m=get('map'),n=part?18:9
+ m.replaceChildren();m.style.gridTemplateColumns='repeat('+(n+1)+',1fr)'
+ m.style.maxWidth=part?'460px':'278px'
+ for(let i=0;i<=n;i++)add(m,'span',i||'')
+ for(const a of part?'ABCDEFGHJKLMNPRTUV':'ABCDEFGHJKLMNPRT'){
+  add(m,'span',a)
+  for(let i=1;i<=n;i++){
+   const t=v.rows.find(r=>r.label===ref+'.'+a+i)
+   if(!t){add(m,'span','');continue}
+   const b=add(m,'button','')
+   b.className=t.state+(t===pin?' on':'');b.title=t.label+' '+t.name+' '+state[t.state]
+   b.setAttribute('aria-label',b.title);b.onclick=()=>{selected=t.label;draw()}
+  }
+ }
+ const c=get('card');c.replaceChildren()
+ add(c,'b',pin.label+' / '+pin.name)
+ add(c,'div',labels[pin.kind]+'　·　'+state[pin.state])
+ add(c,'div','当前 '+(pin.actual||'未分配')+'　目标 '+((pin.expected??'待定义') || '本版留空'))
+ add(c,'small','PCB 坐标 '+pin.xy.map(n=>n.toFixed(2)).join(', ')+' mil')
+ const list=get('list'),f=get('filter').value;list.replaceChildren()
+ for(const t of v.rows.filter(t=>f==='issues'?['missing','conflict'].includes(t.state):t.kind===f)){
+  const b=add(list,'button',t.label+'　'+t.name+'　'+state[t.state]);b.onclick=()=>{selected=t.label;draw()}
+ }
+ const p=key==='fixed'?data.control:data.proof
+ get('proof').textContent=key==='before'?'旧版为错误对照。默认规则 698 项，试验规则 0 项。H1 不可接地，J2 必须接地。':
+ (key==='fixed'?'J2 已接地，未加校准电阻。':'R1 为 49.9 Ω，R2 为 240 Ω。')+'试验规则 '+p.errors+' 项，飞线 '+p.ratlines+' 条，默认规则 '+p.baseline.errors+' 项。49 条原始 DDR 信号中有 '+p.reference.affected+' 条涉及 '+p.reference.gaps+' 个中段，待查共 '+p.reference.interior.toFixed(2)+' mm。'
+}
+for(const k of ['before','fixed','after'])get(k).onclick=()=>{key=k;draw()}
+get('U1').onclick=()=>{selected='U1.J3';draw()}
+get('U2').onclick=()=>{selected='U2.H1';draw()}
+get('filter').onchange=draw
+draw()
+</script>
+</html>

@@ -80,7 +80,8 @@ test('portable start page contains only the shipped examples, local page uses th
  }
  assert.doesNotMatch(page,/replay\/|jialicuan|packages\//i)
  const demos=new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(m=>m[1].split('#')[0]))
- assert.equal(demos.size,15)
+ assert.equal(demos.size,16)
+ assert.ok(demos.has('demo/ten-calibration.html'))
  assert.ok(demos.has('demo/ten-return.html'))
  assert.ok(demos.has('demo/ten-power.html'))
  assert.ok(demos.has('demo/ten-ddr.html'))

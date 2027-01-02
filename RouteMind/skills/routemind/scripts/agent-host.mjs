@@ -57,13 +57,16 @@ export function workspace(out){
 export function inspectCopy(root,meta,src,nets,run=execFileSync,cam=true,sch){
  return sessionCopy(root,meta,src,nets,run,cam,false,sch);
 }
-// Only the synthetic D10P fixture may begin with disconnected supply vias.
+// Only these two synthetic fixtures may start with disconnected supply vias.
 // Rebuilding must close every ratline before saving the isolated copy.
 export function pourD10Copy(root,meta,src,run=execFileSync){
  const board=parseBoard(src)
- check(board.inventory.POUR===4&&!board.inventory.POURED&&board.inventory.COMPONENT===38&&
-  board.inventory.VIA===254&&board.nets.has('VDDS_DDR')&&board.nets.has('GND')&&
-  JSON.parse(meta).name==='jhh-D10P','非 D10P 独立样板')
+ const name=JSON.parse(meta).name
+ const {POUR,POURED,COMPONENT,VIA,PAD_NET}=board.inventory
+ const p=name==='jhh-D10P'&&COMPONENT===38&&VIA===254&&PAD_NET===492
+ const q=name==='jhh-D10Q'&&COMPONENT===40&&VIA===260&&PAD_NET===496&&
+  board.nets.has('DDR_VTP')&&board.nets.has('DRAM_ZQ')
+ check(POUR===4&&!POURED&&(p||q)&&board.nets.has('VDDS_DDR')&&board.nets.has('GND'),'非 D10P 或 D10Q 独立样板')
  return sessionCopy(root,meta,src,undefined,run,false,true,undefined,undefined,{d10:true})
 }
 export function repourCopy(root,meta,src,run=execFileSync,sch){

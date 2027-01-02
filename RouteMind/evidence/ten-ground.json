@@ -1,0 +1,249 @@
+{
+  "source": "d4ad7c99f46616c723d11f5e1d4a91372a81f8de9d05d21b56f4f77a6e4eff2e",
+  "b": "df8d7a2a51730b83d37b90905fd364a5b9af40f4b246c12a25e425ef6c8c2a39",
+  "errors": 0,
+  "ratlines": 0,
+  "baseline": {
+    "clearance": 443,
+    "size": 254,
+    "errors": 697
+  },
+  "groups": [
+    {
+      "index": 0,
+      "target": 24,
+      "spreadMil": 0.000004
+    },
+    {
+      "index": 1,
+      "target": 28.8,
+      "spreadMil": 0.000006
+    }
+  ],
+  "format": {
+    "error": 0,
+    "warning": 0,
+    "info": 1,
+    "byCode": {
+      "REF_UNVERIFIABLE": 1
+    }
+  },
+  "measures": [
+    {
+      "net": "DDR_CK",
+      "mil": 860.274284
+    },
+    {
+      "net": "DDR_CKn",
+      "mil": 860.274283
+    },
+    {
+      "net": "DDR_DQS0",
+      "mil": 944.881892
+    },
+    {
+      "net": "DDR_DQSn0",
+      "mil": 944.88189
+    },
+    {
+      "net": "DDR_DQSn1",
+      "mil": 1133.858268
+    },
+    {
+      "net": "DDR_DQS1",
+      "mil": 1133.858273
+    },
+    {
+      "net": "DDR_D7",
+      "mil": 944.88189
+    },
+    {
+      "net": "DDR_D5",
+      "mil": 944.88189
+    },
+    {
+      "net": "DDR_D1",
+      "mil": 944.881892
+    },
+    {
+      "net": "DDR_D3",
+      "mil": 944.881892
+    },
+    {
+      "net": "DDR_D14",
+      "mil": 1133.858268
+    },
+    {
+      "net": "DDR_D10",
+      "mil": 1133.858271
+    },
+    {
+      "net": "DDR_D4",
+      "mil": 944.881889
+    },
+    {
+      "net": "DDR_DQM0",
+      "mil": 944.881891
+    },
+    {
+      "net": "DDR_D12",
+      "mil": 1133.858269
+    },
+    {
+      "net": "DDR_D11",
+      "mil": 1133.858267
+    },
+    {
+      "net": "DDR_CKE",
+      "mil": 902.578088
+    },
+    {
+      "net": "DDR_D15",
+      "mil": 1133.858269
+    },
+    {
+      "net": "DDR_A12",
+      "mil": 839.585962
+    },
+    {
+      "net": "DDR_D0",
+      "mil": 944.881891
+    },
+    {
+      "net": "DDR_D2",
+      "mil": 944.881893
+    },
+    {
+      "net": "DDR_D8",
+      "mil": 1133.85827
+    },
+    {
+      "net": "DDR_A6",
+      "mil": 907.981958
+    },
+    {
+      "net": "DDR_A8",
+      "mil": 876.485895
+    },
+    {
+      "net": "DDR_A4",
+      "mil": 839.585962
+    },
+    {
+      "net": "DDR_D6",
+      "mil": 944.881891
+    },
+    {
+      "net": "DDR_D13",
+      "mil": 1133.858268
+    },
+    {
+      "net": "DDR_A10",
+      "mil": 871.082025
+    },
+    {
+      "net": "DDR_A1",
+      "mil": 776.593835
+    },
+    {
+      "net": "DDR_A13",
+      "mil": 984.020181
+    },
+    {
+      "net": "DDR_A14",
+      "mil": 1110.004432
+    },
+    {
+      "net": "DDR_BA1",
+      "mil": 795.043802
+    },
+    {
+      "net": "DDR_D9",
+      "mil": 1133.858271
+    },
+    {
+      "net": "DDR_BA0",
+      "mil": 921.028054
+    },
+    {
+      "net": "DDR_DQM1",
+      "mil": 1133.858268
+    },
+    {
+      "net": "DDR_A7",
+      "mil": 624.517391
+    },
+    {
+      "net": "DDR_A11",
+      "mil": 781.997706
+    },
+    {
+      "net": "DDR_WEn",
+      "mil": 1004.708503
+    },
+    {
+      "net": "DDR_RESETn",
+      "mil": 1553.18767
+    },
+    {
+      "net": "DDR_A0",
+      "mil": 687.509517
+    },
+    {
+      "net": "DDR_A2",
+      "mil": 719.00558
+    },
+    {
+      "net": "DDR_RASn",
+      "mil": 758.143869
+    },
+    {
+      "net": "DDR_A3",
+      "mil": 1230.584815
+    },
+    {
+      "net": "DDR_BA2",
+      "mil": 1199.08875
+    },
+    {
+      "net": "DDR_ODT",
+      "mil": 587.617458
+    },
+    {
+      "net": "DDR_CSn0",
+      "mil": 624.517391
+    },
+    {
+      "net": "DDR_A5",
+      "mil": 700.555614
+    },
+    {
+      "net": "DDR_A9",
+      "mil": 637.563487
+    },
+    {
+      "net": "DDR_CASn",
+      "mil": 663.65568
+    }
+  ],
+  "keys": [
+    "4a39f50d3acb0bbb18e866cb59c30d64c74c531386574a0071c13d22639f44d9",
+    "872101fc166e7045bc03ab2bf351e430b8e01744c88a799d243ff8114831c9ec",
+    "322289bbe095778fd8ce93f088c7b13df9da09096bb5c9b22b5a7752484760bd",
+    "95291c821bfa9208843e1786392694db6b945d7af473cf8946724616207d0cdf",
+    "7e019f881e1c3438f070cb9c90feafe73cd3f6ae99db131f3578b5a7794461ef",
+    "6bc49e5c206f29ead52f7651e869cdfa9859a26a56ae4a962c4c1b52f6b60453",
+    "6f6782c74489ed2637e9aa42d1bbd858c0e9480e5bc656ffb6fa0a0d2a291f74",
+    "fe5bb1bdf06b266139bfd4c0c52d4164f728920896812f2df5386dbd1fdde2c4",
+    "6dbd0db806ac5e0bec94f03a448297905a4ae42ed3308bfadec0ce4e6c14ff49",
+    "2cee3be7619575514750373213e7002143542d531e97a744d0d21c14e4fa9237"
+  ],
+  "reference": {
+    "nets": 49,
+    "affected": 33,
+    "gaps": 43,
+    "interior": 91.384711,
+    "terminal": 154.373452,
+    "worst": 4.097505
+  }
+}

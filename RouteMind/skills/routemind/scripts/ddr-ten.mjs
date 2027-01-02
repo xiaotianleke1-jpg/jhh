@@ -200,7 +200,7 @@ export function render(plan,stage='routed',profile='bga'){
  assert.ok(['bga','default'].includes(profile))
  assert.ok(['blank','placed','routed'].includes(stage))
  const variant=plan.variant??''
- assert.ok(['','B','P'].includes(variant))
+ assert.ok(['','B','P','Q'].includes(variant))
  const id=x=>sha('jhh/D10/'+(variant||'a')+'/'+x).slice(0,16)
  const pcb=id('pcb'),board=id('board'),W=mil(plan.W),H=mil(plan.H)
  const rows=[]

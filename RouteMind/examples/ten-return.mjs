@@ -22,7 +22,7 @@ export function summary(traces){
  return {nets:traces.length,affected:traces.filter(t=>t.interiorMil>0).length,gaps:spans.length,
   interior:mm('interiorMil'),terminal:mm('terminalMil'),worst:round(Math.max(0,...spans.map(r=>r.spanMil))*.0254)}
 }
-function board(dir,plan,full){
+export function board(dir,plan,full){
  const src=project(join(dir,'routed')),saved=project(join(dir,'poured'))
  const raw=json(join(dir,'pour.json')).value
  assert.equal(raw.target.uuid,src.b.uuid)
@@ -67,7 +67,7 @@ export function accept(base,mid,end){
  for(const k of ['clearance','size','errors'])assert.ok(end.proof.baseline[k]<=base.proof.baseline[k],'默认规则回退 '+k)
  for(const m of base.proof.measures)assert.ok(Math.abs(m.mil-end.proof.measures.find(t=>t.net===m.net).mil)<.00001)
 }
-function produce(dir,plan,full){
+export function produce(dir,plan,full){
  create(dir,plan)
  const f=project(join(dir,'routed'))
  const {raw,saved}=pourD10Copy(join(dir,'poured'),f.meta,f.src)

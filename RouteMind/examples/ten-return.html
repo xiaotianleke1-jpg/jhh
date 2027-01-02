@@ -19,7 +19,7 @@ td,th{text-align:right;padding:7px 12px;border-bottom:1px solid #e1ebe9}th{backg
 <main>
 <header>jhh &nbsp; / &nbsp; ROUTEMIND <strong>HOLD · 待复核</strong></header>
 <h1>参考铜复核</h1>
-<p id="intro"></p>
+<p id="intro"></p><p id="legacy"></p>
 <nav id="steps" aria-label="对照版本"></nav>
 <div id="stats"></div>
 <section>
@@ -39,6 +39,7 @@ td,th{text-align:right;padding:7px 12px;border-bottom:1px solid #e1ebe9}th{backg
 const report={{DATA}},el=id=>document.getElementById(id),mm=n=>(n*.0254).toFixed(3)
 const put=(p,tag,s)=>{const e=document.createElement(tag);e.textContent=s;p.append(e);return e}
 let selected,version
+if(report.base)el('legacy').textContent='历史错误对照 · D10P 与 D10P-R 的 U2.H1 误接地，U2.J2 漏接地。参见 D10Q。禁止打样。'
 el('intro').textContent=report.base?'D10P / 十层 DDR3L · 固定 49 条主走线的端点、层别和长度。切换版本对照同一条线，或点击表中的区间定位。':'工程副本 / L'+report.end.layer+' → L'+report.end.ref+' · '+report.end.net+' · 同网孔见证 '+report.end.witnesses
 const versions=report.base?[['base','原版细度 5 mil'],['mid','重铺细度 4 mil'],['end','重铺 + 等长移线']]:[['end','单层复核']]
 function detail(t,focus){

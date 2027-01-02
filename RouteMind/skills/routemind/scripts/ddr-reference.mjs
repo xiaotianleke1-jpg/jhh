@@ -84,15 +84,18 @@ export function verifyPower(plan,text,data,original,control){
   if(k!=='fmt')assert.deepEqual(v.value.target,target)
  }
  assert.ok(data.fmt.value.ok&&!data.fmt.value.summary.error&&!data.fmt.value.summary.warning)
- for(const [k,n] of Object.entries({COMPONENT:38,PAD_NET:492,VIA:254,POUR:4,POURED:4}))assert.equal(b.inventory[k],n)
+ const q=plan.variant==='Q'
+ const population=q?{COMPONENT:40,PAD_NET:496,VIA:260}:{COMPONENT:38,PAD_NET:492,VIA:254}
+ const unassigned=q?236:238
+ for(const [k,n] of Object.entries({...population,POUR:4,POURED:4}))assert.equal(b.inventory[k],n)
  const lines=expected.shapes.filter(t=>!t.via),vias=expected.shapes.filter(t=>t.via)
  const pads=expected.features.filter(t=>t.kind==='PAD')
- assert.equal(pads.length,492)
- assert.equal(pads.filter(t=>!t.net).length,238)
+ assert.equal(pads.length,population.PAD_NET)
+ assert.equal(pads.filter(t=>!t.net).length,unassigned)
  match(data.lines.value.shapes.map(fields),lines.map(t=>[t.id,t.net,t.layer,...t.a,...t.b,t.r*2,false]))
  match(data.bus.value.vias.map(fields),vias.map(t=>[t.id,t.net,...t.a,16,8,false,0]))
  const host=new Map(data.pads.value.components.flatMap(t=>t.pads.map(p=>[t.ref+'.'+p.num,p])))
- assert.equal(host.size,492)
+ assert.equal(host.size,pads.length)
  const nets=data.net.value.netlist
  assert.equal(nets.projectId,target.parentProjectUuid)
  match(Object.values(nets.components).flatMap(c=>Object.values(c.pinInfoMap).map(p=>[c.props.Designator+'.'+p.number,p.net])),pads.map(t=>[t.label,t.net]))
@@ -127,10 +130,14 @@ export function verifyPower(plan,text,data,original,control){
  match(measures.map(t=>t.net),plan.routes.map(t=>t.net))
  for(const t of plan.routes)near(measures.find(a=>a.net===t.net).mil*.0254,t.mm,.00001)
  const groups=nominal(plan,measures)
- const refs=projectTraces(plan,files,b)
+ // Keep the DDR comparison on the same 49 signals. Calibration
+ // paths are measured by the host but are outside both byte lanes.
+ const comparison=q?plan.routes.filter(t=>!['DDR_VTP','DRAM_ZQ'].includes(t.net)):plan.routes
+ assert.equal(comparison.length,49)
+ const refs=projectTraces({...plan,routes:comparison},files,b)
  const caps=plan.devices.filter(t=>t.uf)
  for(const cap of caps.filter(t=>t.uf===.1))assert.ok(Math.max(cap.toPower,cap.toGround)<=(cap.owner==='U1'?10.16:3.81))
- return {source:expected.digest,b:b.digest,lines:lines.length,vias:vias.length,pins:pads.length,unassigned:238,format:data.fmt.value.summary,
+ return {source:expected.digest,b:b.digest,lines:lines.length,vias:vias.length,pins:pads.length,unassigned,format:data.fmt.value.summary,
   errors:rows.length,ratlines:rats.length,baseline:{clearance,size,errors:baseline.rows.length},keys,groups,measures,
   planes:refs.planes,affected:refs.affected,gaps:refs.gaps,original:groupStats(route().routes)}
 }

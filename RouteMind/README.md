@@ -2,6 +2,8 @@
 
 #嘉立创EDA AI生态热身赛
 
+[D10Q 球位复核](DDR-CALIBRATION.md) 发现并修正了原版 D10P 和 D10P-R 的内存接地错误。旧版仅供错误对照。当前仍缺 DDR 参考电压和完整系统供电，所有版本禁止投产或上电。
+
 [十层 DDR 参考铜复核](DDR-RETURN.md) 可逐段查看实测光绘与过孔位置。用 `node examples/ten-return.mjs --check` 核验三组结果，用 `--audit` 复核自己的目录工程。
 
 [D10B 与 D10P 十层 DDR3L 实验](DDR-POWER.md) 分别匹配两个字节组，D10P 新增三个地平面、一个 DDR 电源平面和 36 颗电容。重铺前后电源飞线 154 → 0。默认规则 698 项报错，试验规则 0 项。光绘另有 43 处参考铜待查。运行 `node examples/ten-power.mjs --html D:/test/review.html` 比较三版，点“定位最长段”查看坐标。仅局部设计，禁止投产或上电。

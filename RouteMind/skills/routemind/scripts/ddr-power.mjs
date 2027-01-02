@@ -3,6 +3,8 @@ import {render} from './ddr-ten.mjs'
 import {tune} from './ddr-match.mjs'
 // U1 includes only VDDS_DDR and digital VSS, not VSS_OSC or VSSA.
 // U2 includes VDD/VDDQ and VSS/VSSQ. No implicit VREF connections.
+// Historical D10P negative control only. H1 is VREFDQ; J2 is VSS.
+// The current D10Q corrects both assignments and routes in ground().
 export const banks=[
  {GND:'A18 F8 A1 L13 G12 H12 L12 M12 G11 J11 K11 L11 H10 J10 K10 L10 M10 G9 H9 J9 K9 M9 G8 H8 J8 M8 H7 J7 K7 M7 H6 J6 M6 V18 N11 N10 N7 V1',VDDS_DDR:'E5 F5 G5 H5 J5 K5 L5'},
  {GND:'B1 B3 D1 E1 E2 G1 H1 M1 P1 T1 A9 B9 D8 E8 F9 G8 G9 J8 M9 P9 T9',VDDS_DDR:'A1 B2 C1 D2 F1 H2 K2 N1 R1 A8 C9 D9 E9 G7 H9 K8 N9 R9'}
@@ -25,7 +27,7 @@ export function feeds(devices){
 // preferences added by the editor, never reuse a cache on changed geometry.
 export function completed(plan,raw,saved){
  const {manifest,src}=render(plan)
- assert.equal(plan.variant,'P')
+ assert.ok(['P','Q'].includes(plan.variant))
  assert.equal(raw,src)
  const titles=text=>text.split('\n').filter(t=>t.startsWith('{"type":"POUR"')).sort()
  assert.deepEqual(titles(src),titles(saved))
